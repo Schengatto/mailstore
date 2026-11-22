@@ -1,0 +1,9 @@
+{
+  "maxLines": 180,
+  "maxLinesPerFunction": 40,
+  "complexity": 10,
+  "maxDepth": 3,
+  "maxParams": 4,
+  "debt": [],
+  "commentAllowlist": []
+}

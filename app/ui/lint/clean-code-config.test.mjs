@@ -1,0 +1,144 @@
+import { fileURLToPath } from 'node:url'
+import { ESLint } from 'eslint'
+import { describe, expect, it } from 'vitest'
+import { buildCleanCodeConfig } from './clean-code-config.mjs'
+
+const uiDirectory = fileURLToPath(new URL('..', import.meta.url))
+
+const defaultSettings = {
+  maxLines: 180,
+  maxLinesPerFunction: 40,
+  complexity: 10,
+  maxDepth: 3,
+  maxParams: 4,
+  debt: [],
+  commentAllowlist: [],
+}
+
+async function lintRuleIds(code, filePath = 'src/Fixture.tsx', settings = defaultSettings) {
+  const eslint = new ESLint({
+    cwd: uiDirectory,
+    overrideConfigFile: true,
+    overrideConfig: buildCleanCodeConfig(settings),
+  })
+  const [result] = await eslint.lintText(code, { filePath })
+  return result.messages.map((message) => message.ruleId)
+}
+
+function statements(count) {
+  return Array.from({ length: count }, (_, index) => `export const value${index} = ${index}`)
+}
+
+function functionWithBodyLines(bodyLineCount) {
+  const body = Array.from({ length: bodyLineCount }, (_, index) => `  total += ${index}`)
+  return ['export function sum() {', '  let total = 0', ...body, '  return total', '}'].join('\n')
+}
+
+function functionWithIfs(ifCount) {
+  const branches = Array.from(
+    { length: ifCount },
+    (_, index) => `  if (input === ${index}) return ${index}`,
+  )
+  return ['export function pick(input: number) {', ...branches, '  return -1', '}'].join('\n')
+}
+
+function nestedIfs(depth) {
+  const openings = Array.from({ length: depth }, (_, level) => `${'  '.repeat(level + 1)}if (flag) {`)
+  const closings = Array.from({ length: depth }, (_, level) => `${'  '.repeat(depth - level)}}`)
+  return ['export function nest(flag: boolean) {', ...openings, ...closings, '}'].join('\n')
+}
+
+describe('clean-code ESLint config', () => {
+  it('reports a file with 181 code lines', async () => {
+    expect(await lintRuleIds(statements(181).join('\n'))).toContain('max-lines')
+  })
+
+  it('does not count blank lines toward the file limit', async () => {
+    expect(await lintRuleIds(statements(180).join('\n\n'))).not.toContain('max-lines')
+  })
+
+  it('reports a function with 41 lines', async () => {
+    expect(await lintRuleIds(functionWithBodyLines(37))).toContain('max-lines-per-function')
+  })
+
+  it('accepts a function with 40 lines', async () => {
+    expect(await lintRuleIds(functionWithBodyLines(36))).not.toContain('max-lines-per-function')
+  })
+
+  it('reports complexity 11', async () => {
+    expect(await lintRuleIds(functionWithIfs(10))).toContain('complexity')
+  })
+
+  it('accepts complexity 10', async () => {
+    expect(await lintRuleIds(functionWithIfs(9))).not.toContain('complexity')
+  })
+
+  it('reports nesting depth 4', async () => {
+    expect(await lintRuleIds(nestedIfs(4))).toContain('max-depth')
+  })
+
+  it('accepts nesting depth 3', async () => {
+    expect(await lintRuleIds(nestedIfs(3))).not.toContain('max-depth')
+  })
+
+  it('reports 5 parameters', async () => {
+    const code = 'export const add = (a: number, b: number, c: number, d: number, e: number) => a'
+    expect(await lintRuleIds(code)).toContain('max-params')
+  })
+
+  it('accepts 4 parameters', async () => {
+    const code = 'export const add = (a: number, b: number, c: number, d: number) => a'
+    expect(await lintRuleIds(code)).not.toContain('max-params')
+  })
+
+  it('reports line, block, JSDoc and eslint-disable comments', async () => {
+    const code = [
+      '// a',
+      '/* b */',
+      '/** c */',
+      '// eslint-disable-next-line no-console',
+      'export const value = 1',
+    ].join('\n')
+    const ruleIds = await lintRuleIds(code)
+    expect(ruleIds.filter((ruleId) => ruleId === 'clean-code/no-comments')).toHaveLength(4)
+  })
+
+  it('ignores // inside strings and template literals', async () => {
+    const code = "export const url = 'https://x.dev'\nexport const joined = `a//b`"
+    expect(await lintRuleIds(code)).not.toContain('clean-code/no-comments')
+  })
+
+  it.each([
+    ['text node', 'export const view = <p>Hello</p>'],
+    ['string expression', "export const view = <p>{'Hello'}</p>"],
+    ['alt attribute', 'export const view = <img alt="Logo" />'],
+  ])('reports literal text in JSX: %s', async (_, code) => {
+    expect(await lintRuleIds(code)).toContain('no-restricted-syntax')
+  })
+
+  it.each([
+    ['translated text', "export const view = <p>{t('greeting')}</p>"],
+    ['whitespace only', 'export const view = <p> </p>'],
+  ])('accepts JSX without literal text: %s', async (_, code) => {
+    expect(await lintRuleIds(code)).not.toContain('no-restricted-syntax')
+  })
+
+  it('exempts test files from thresholds but not from the comment ban', async () => {
+    const code = [...statements(181), '// x'].join('\n')
+    expect(await lintRuleIds(code, 'src/Fixture.test.tsx')).toEqual(['clean-code/no-comments'])
+  })
+
+  it('exempts debt files from thresholds', async () => {
+    const settings = { ...defaultSettings, debt: ['src/Legacy.tsx'] }
+    const ruleIds = await lintRuleIds(statements(181).join('\n'), 'src/Legacy.tsx', settings)
+    expect(ruleIds).not.toContain('max-lines')
+  })
+
+  it('exempts allowlisted files from the comment ban', async () => {
+    const settings = { ...defaultSettings, commentAllowlist: ['src/Crypto.tsx'] }
+    const code = '// secret\nexport const value = 1'
+    expect(await lintRuleIds(code, 'src/Crypto.tsx', settings)).not.toContain(
+      'clean-code/no-comments',
+    )
+  })
+})

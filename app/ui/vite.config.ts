@@ -10,7 +10,24 @@ export default defineConfig({
     strictPort: true,
   },
   test: {
-    environment: 'jsdom',
-    setupFiles: ['./vitest.setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'ui',
+          environment: 'jsdom',
+          include: ['src/**/*.test.{ts,tsx}'],
+          setupFiles: ['./vitest.setup.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'checks',
+          environment: 'node',
+          include: ['lint/**/*.test.mjs'],
+        },
+      },
+    ],
   },
 })
