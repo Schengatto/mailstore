@@ -1,0 +1,237 @@
+use std::io::{self, Read, Write};
+
+use aead_stream::DecryptorBE32;
+use chacha20poly1305::XChaCha20Poly1305;
+use chacha20poly1305::aead::Payload;
+use mailstore_vault::{
+    ArchiveId, BlobReader, BlobWriter, Dek, Subkeys, VaultError, derive_subkeys,
+};
+use secrecy::ExposeSecret;
+
+const CHUNK: usize = 65552;
+const HEADER: usize = 24;
+
+fn known_subkeys() -> Subkeys {
+    derive_subkeys(&known_dek(), &known_archive_id()).unwrap()
+}
+
+fn known_dek() -> Dek {
+    Dek::from_bytes(core::array::from_fn(|index| index as u8))
+}
+
+fn known_archive_id() -> ArchiveId {
+    ArchiveId::from_bytes(core::array::from_fn(|index| 0xa0 + index as u8))
+}
+
+fn noise(len: usize, seed: u64) -> Vec<u8> {
+    let mut state = seed;
+    (0..len)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 24) as u8
+        })
+        .collect()
+}
+
+fn seal(message: &[u8]) -> Vec<u8> {
+    let mut writer =
+        BlobWriter::encrypted(Vec::new(), &known_subkeys(), &known_archive_id()).unwrap();
+    writer.write_all(message).unwrap();
+    writer.finish().unwrap()
+}
+
+fn open_with(file: &[u8], subkeys: &Subkeys, archive_id: &ArchiveId) -> io::Result<Vec<u8>> {
+    let mut reader = BlobReader::encrypted(file, subkeys, archive_id)?;
+    let mut message = Vec::new();
+    reader.read_to_end(&mut message)?;
+    Ok(message)
+}
+
+fn open(file: &[u8]) -> io::Result<Vec<u8>> {
+    open_with(file, &known_subkeys(), &known_archive_id())
+}
+
+fn vault_error(err: &io::Error) -> &VaultError {
+    err.get_ref().unwrap().downcast_ref().unwrap()
+}
+
+fn assert_corrupted(file: &[u8]) {
+    let err = open(file).unwrap_err();
+    assert!(matches!(vault_error(&err), VaultError::BlobCorrupted));
+}
+
+fn assert_truncated(file: &[u8]) {
+    let err = open(file).unwrap_err();
+    assert!(matches!(vault_error(&err), VaultError::BlobTruncated));
+}
+
+fn multi_chunk_file() -> Vec<u8> {
+    seal(&noise(300_000, 7))
+}
+
+fn streamed_frame_len(message: &[u8]) -> usize {
+    let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 3).unwrap();
+    encoder.write_all(message).unwrap();
+    encoder.finish().unwrap().len()
+}
+
+fn exact_multiple_message() -> Vec<u8> {
+    (131_072 - 64..=131_072)
+        .map(|len| noise(len, 11))
+        .find(|message| streamed_frame_len(message) == 131_072)
+        .unwrap()
+}
+
+#[test]
+fn empty_message_round_trips() {
+    let file = seal(b"");
+    assert_eq!(open(&file).unwrap(), b"");
+    assert_eq!(&file[..5], b"MSBE\x01");
+    assert_eq!(
+        file.len(),
+        HEADER + zstd::encode_all(&b""[..], 3).unwrap().len() + 16
+    );
+}
+
+#[test]
+fn single_chunk_round_trips() {
+    let message = noise(1000, 1);
+    let file = seal(&message);
+    assert_eq!(open(&file).unwrap(), message);
+    assert!(file.len() < HEADER + CHUNK);
+}
+
+#[test]
+fn multi_chunk_round_trips() {
+    let message = noise(300_000, 7);
+    let file = seal(&message);
+    assert_eq!(open(&file).unwrap(), message);
+    assert!(file.len() > HEADER + 4 * CHUNK);
+}
+
+#[test]
+fn exact_chunk_multiple_round_trips_and_ends_with_empty_last_chunk() {
+    let message = exact_multiple_message();
+    let file = seal(&message);
+    assert_eq!(open(&file).unwrap(), message);
+    assert_eq!(file.len(), HEADER + 2 * CHUNK + 16);
+}
+
+#[test]
+fn file_decrypts_with_reference_stream_construction() {
+    let message = noise(1000, 3);
+    let file = seal(&message);
+    let subkeys = known_subkeys();
+    let nonce_prefix: [u8; 19] = file[5..HEADER].try_into().unwrap();
+    let associated_data = [&b"mailstore-blob/v1/"[..], known_archive_id().as_bytes()].concat();
+    let decryptor = DecryptorBE32::<XChaCha20Poly1305>::new(
+        subkeys.blob_key().expose_secret().into(),
+        &nonce_prefix.into(),
+    );
+    let compressed = decryptor
+        .decrypt_last(Payload {
+            msg: &file[HEADER..],
+            aad: &associated_data,
+        })
+        .unwrap();
+    assert_eq!(zstd::decode_all(&compressed[..]).unwrap(), message);
+}
+
+#[test]
+fn bit_flip_is_rejected() {
+    let mut file = multi_chunk_file();
+    file[HEADER + 100] ^= 1;
+    assert_corrupted(&file);
+}
+
+#[test]
+fn chunk_reorder_is_rejected() {
+    let mut file = multi_chunk_file();
+    let first = file[HEADER..HEADER + CHUNK].to_vec();
+    let second = file[HEADER + CHUNK..HEADER + 2 * CHUNK].to_vec();
+    file[HEADER..HEADER + CHUNK].copy_from_slice(&second);
+    file[HEADER + CHUNK..HEADER + 2 * CHUNK].copy_from_slice(&first);
+    assert_corrupted(&file);
+}
+
+#[test]
+fn truncated_after_full_chunk_is_rejected() {
+    let exact = seal(&exact_multiple_message());
+    assert_truncated(&exact[..HEADER + 2 * CHUNK]);
+    assert_truncated(&multi_chunk_file()[..HEADER + CHUNK]);
+}
+
+#[test]
+fn truncated_inside_last_chunk_is_rejected() {
+    let file = seal(&noise(1000, 1));
+    assert_corrupted(&file[..file.len() - 1]);
+}
+
+#[test]
+fn trailing_bytes_are_rejected() {
+    let mut file = seal(&noise(1000, 1));
+    file.push(0);
+    assert_corrupted(&file);
+}
+
+#[test]
+fn short_header_is_truncated() {
+    for file in [&b""[..], &b"MSBE\x01"[..]] {
+        let err = BlobReader::encrypted(file, &known_subkeys(), &known_archive_id())
+            .err()
+            .unwrap();
+        assert!(matches!(vault_error(&err), VaultError::BlobTruncated));
+    }
+}
+
+#[test]
+fn bad_magic_is_rejected() {
+    let mut file = seal(b"hello");
+    file[0] = b'X';
+    assert_corrupted(&file);
+}
+
+#[test]
+fn unknown_version_is_rejected() {
+    let mut file = seal(b"hello");
+    file[4] = 2;
+    let err = open(&file).unwrap_err();
+    assert!(matches!(
+        vault_error(&err),
+        VaultError::UnsupportedBlobVersion(2)
+    ));
+}
+
+#[test]
+fn wrong_key_is_rejected() {
+    let file = seal(b"hello");
+    let other = derive_subkeys(&Dek::from_bytes([7; 32]), &known_archive_id()).unwrap();
+    let err = open_with(&file, &other, &known_archive_id()).unwrap_err();
+    assert!(matches!(vault_error(&err), VaultError::BlobCorrupted));
+}
+
+#[test]
+fn wrong_archive_id_is_rejected() {
+    let file = seal(b"hello");
+    let other = ArchiveId::from_bytes([9; 16]);
+    let err = open_with(&file, &known_subkeys(), &other).unwrap_err();
+    assert!(matches!(vault_error(&err), VaultError::BlobCorrupted));
+}
+
+#[test]
+fn writer_dropped_without_finish_reads_as_truncated() {
+    let mut file = Vec::new();
+    let mut writer =
+        BlobWriter::encrypted(&mut file, &known_subkeys(), &known_archive_id()).unwrap();
+    writer.write_all(&noise(1000, 1)).unwrap();
+    drop(writer);
+    assert_truncated(&file);
+}
+
+#[test]
+fn two_seals_of_same_message_differ() {
+    let message = noise(1000, 1);
+    assert_ne!(seal(&message), seal(&message));
+}

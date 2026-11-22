@@ -1,5 +1,10 @@
 mod archive_id;
+mod blob_header;
 mod blob_name;
+mod blob_reader;
+mod blob_writer;
+mod chunk_opener;
+mod chunk_sealer;
 mod encoding;
 mod error;
 mod header;
@@ -13,6 +18,8 @@ mod vault;
 
 pub use archive_id::ArchiveId;
 pub use blob_name::BlobName;
+pub use blob_reader::BlobReader;
+pub use blob_writer::BlobWriter;
 pub use error::VaultError;
 pub use header::{FORMAT_NAME, FORMAT_VERSION, VaultHeader, VaultMode};
 pub use kdf::{Argon2idParams, calibrate, measure_default_cost};
