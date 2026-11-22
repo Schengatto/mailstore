@@ -30,6 +30,6 @@ pub enum VaultError {
 
 impl From<VaultError> for std::io::Error {
     fn from(error: VaultError) -> Self {
-        std::io::Error::other(error)
+        std::io::Error::new(std::io::ErrorKind::InvalidData, error)
     }
 }
