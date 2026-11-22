@@ -301,3 +301,31 @@ fn truncation_errors_have_invalid_data_kind() {
         ErrorKind::InvalidData
     );
 }
+
+#[test]
+fn plaintext_round_trips_and_is_bare_zstd() {
+    let message = noise(300_000, 5);
+    let mut writer = BlobWriter::plaintext(Vec::new()).unwrap();
+    writer.write_all(&message).unwrap();
+    let file = writer.finish().unwrap();
+    assert_eq!(&file[..4], &[0x28, 0xb5, 0x2f, 0xfd]);
+    assert_eq!(zstd::decode_all(&file[..]).unwrap(), message);
+    let mut round_trip = Vec::new();
+    BlobReader::plaintext(&file[..])
+        .unwrap()
+        .read_to_end(&mut round_trip)
+        .unwrap();
+    assert_eq!(round_trip, message);
+}
+
+#[test]
+fn header_only_file_is_truncated() {
+    let file = seal(b"hello");
+    assert_truncated(&file[..HEADER]);
+}
+
+#[test]
+fn header_plus_partial_tag_is_corrupted() {
+    let file = seal(b"hello");
+    assert_corrupted(&file[..HEADER + 5]);
+}

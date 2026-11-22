@@ -1,4 +1,4 @@
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read};
 
 use zstd::stream::read::Decoder;
 
@@ -10,6 +10,7 @@ use crate::keys::Subkeys;
 
 enum ReaderInner<R: Read> {
     Encrypted(Decoder<'static, ChunkOpener<R>>),
+    Plaintext(Decoder<'static, BufReader<R>>),
 }
 
 pub struct BlobReader<R: Read> {
@@ -24,6 +25,12 @@ impl<R: Read> BlobReader<R> {
         let opener = ChunkOpener::new(input, subkeys, archive_id, &nonce_prefix);
         Ok(Self {
             inner: ReaderInner::Encrypted(Decoder::with_buffer(opener)?),
+        })
+    }
+
+    pub fn plaintext(input: R) -> io::Result<Self> {
+        Ok(Self {
+            inner: ReaderInner::Plaintext(Decoder::new(input)?),
         })
     }
 }
@@ -48,6 +55,7 @@ impl<R: Read> Read for BlobReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match &mut self.inner {
             ReaderInner::Encrypted(decoder) => read_verified(decoder, buf),
+            ReaderInner::Plaintext(decoder) => decoder.read(buf),
         }
     }
 }

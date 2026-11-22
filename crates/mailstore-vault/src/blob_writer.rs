@@ -12,6 +12,7 @@ const COMPRESSION_LEVEL: i32 = 3;
 
 enum WriterInner<W: Write> {
     Encrypted(Encoder<'static, ChunkSealer<W>>),
+    Plaintext(Encoder<'static, W>),
 }
 
 pub struct BlobWriter<W: Write> {
@@ -29,9 +30,16 @@ impl<W: Write> BlobWriter<W> {
         })
     }
 
+    pub fn plaintext(out: W) -> io::Result<Self> {
+        Ok(Self {
+            inner: WriterInner::Plaintext(Encoder::new(out, COMPRESSION_LEVEL)?),
+        })
+    }
+
     pub fn finish(self) -> io::Result<W> {
         match self.inner {
             WriterInner::Encrypted(encoder) => encoder.finish()?.finish(),
+            WriterInner::Plaintext(encoder) => encoder.finish(),
         }
     }
 }
@@ -40,12 +48,14 @@ impl<W: Write> Write for BlobWriter<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match &mut self.inner {
             WriterInner::Encrypted(encoder) => encoder.write(buf),
+            WriterInner::Plaintext(encoder) => encoder.write(buf),
         }
     }
 
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.inner {
             WriterInner::Encrypted(encoder) => encoder.flush(),
+            WriterInner::Plaintext(encoder) => encoder.flush(),
         }
     }
 }
