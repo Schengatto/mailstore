@@ -1,0 +1,106 @@
+use std::time::Duration;
+
+use mailstore_core::{CoreError, IdleTimeout, VaultSession};
+use support::{FakeClock, new_session, unlock};
+
+#[cfg(test)]
+mod support {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    use mailstore_core::{Clock, IdleTimeout, TempAttachments, UnlockedVault, VaultSession};
+    use mailstore_vault::create_plaintext_vault;
+
+    static NEXT_DIRECTORY: AtomicU32 = AtomicU32::new(0);
+
+    #[derive(Clone)]
+    pub struct FakeClock {
+        now: Arc<Mutex<Instant>>,
+    }
+
+    impl FakeClock {
+        pub fn advance(&self, duration: Duration) {
+            *self.now.lock().unwrap() += duration;
+        }
+    }
+
+    impl Clock for FakeClock {
+        fn now(&self) -> Instant {
+            *self.now.lock().unwrap()
+        }
+    }
+
+    fn unique_directory() -> PathBuf {
+        let sequence = NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "mailstore-core-locked-{}-{sequence}",
+            std::process::id()
+        ))
+    }
+
+    pub fn new_session() -> (VaultSession<FakeClock>, FakeClock) {
+        let clock = FakeClock {
+            now: Arc::new(Mutex::new(Instant::now())),
+        };
+        let attachments = TempAttachments::new(unique_directory());
+        let session = VaultSession::new(clock.clone(), IdleTimeout::default(), attachments);
+        (session, clock)
+    }
+
+    pub fn unlock(session: &mut VaultSession<FakeClock>) {
+        let header = create_plaintext_vault().unwrap();
+        session
+            .unlock(UnlockedVault::plaintext(&header).unwrap())
+            .unwrap();
+    }
+}
+
+type DataCommand = fn(&mut VaultSession<FakeClock>) -> Result<(), CoreError>;
+
+const DATA_COMMANDS: &[(&str, DataCommand)] = &[
+    ("unlocked", |session| session.unlocked().map(|_| ())),
+    ("record_activity", |session| session.record_activity()),
+    ("temp_attachment_path", |session| {
+        session.temp_attachment_path("report.pdf").map(|_| ())
+    }),
+];
+
+fn assert_every_command_is_locked(session: &mut VaultSession<FakeClock>) {
+    for (name, command) in DATA_COMMANDS {
+        let result = command(session);
+        assert!(
+            matches!(result, Err(CoreError::VaultLocked)),
+            "command {name} must fail with VaultLocked"
+        );
+    }
+}
+
+#[test]
+fn every_data_command_fails_on_a_new_session() {
+    let (mut session, _clock) = new_session();
+
+    assert_every_command_is_locked(&mut session);
+}
+
+#[test]
+fn every_data_command_fails_after_lock() {
+    let (mut session, _clock) = new_session();
+    unlock(&mut session);
+
+    session.lock().unwrap();
+
+    assert_every_command_is_locked(&mut session);
+}
+
+#[test]
+fn every_data_command_fails_after_idle_timeout() {
+    let (mut session, clock) = new_session();
+    unlock(&mut session);
+    session.set_idle_timeout(IdleTimeout::After(Duration::from_secs(60)));
+
+    clock.advance(Duration::from_secs(60));
+
+    assert_every_command_is_locked(&mut session);
+}
