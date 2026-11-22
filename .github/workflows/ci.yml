@@ -10,12 +10,13 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
     name: checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -78,4 +79,4 @@ jobs:
 
       - name: Check iOS target
         if: runner.os == 'macOS'
-        run: cargo check --workspace --exclude mailstore-app --target aarch64-apple-ios
+        run: cargo check --workspace --exclude mailstore-app --exclude xtask --target aarch64-apple-ios
