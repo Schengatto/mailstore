@@ -14,6 +14,7 @@ const DEFAULT_ITERATIONS: u128 = 3;
 const MAX_CALIBRATED_ITERATIONS: u128 = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Argon2idParams {
     pub memory_kib: u32,
     pub iterations: u32,

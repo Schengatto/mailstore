@@ -168,6 +168,12 @@ fn from_json_rejects_unknown_slot_field() {
 }
 
 #[test]
+fn from_json_rejects_unknown_argon2id_field() {
+    let params = json!({"memory_kib": 65_536, "iterations": 3, "parallelism": 1, "extra": 1});
+    assert_malformed(&encrypted_header_json(params));
+}
+
+#[test]
 fn from_json_rejects_unknown_header_field() {
     let mut document: Value =
         serde_json::from_slice(&encrypted_header_json(default_params())).unwrap();
