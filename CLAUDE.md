@@ -11,6 +11,7 @@ session.
 - **Design**: `docs/superpowers/specs/2026-11-22-rust-tauri-port-design.md`.
 - **Coding standard**: `docs/architecture/clean-code.md`. It is binding.
 - **Vault format**: `docs/architecture/vault-format.md`.
+- **Blob format**: `docs/architecture/blob-format.md`.
 - **Legacy app**: `Schengatto/mailstore-linux` (Electron). Read it for behaviour to port;
   never copy its Italian identifiers or comments.
 
