@@ -19,6 +19,7 @@ imap
 ispdb
 jsdom
 mailstore
+mklink
 msvc
 normalisation
 normalises

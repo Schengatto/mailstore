@@ -24,6 +24,33 @@ impl TempTree {
     }
 }
 
+#[cfg(windows)]
+impl TempTree {
+    pub fn link_directory(&self, link_relative_path: &str, target_relative_path: &str) -> bool {
+        let link = self.root.join(link_relative_path);
+        let target = self.root.join(target_relative_path);
+        std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(link.components().collect::<PathBuf>())
+            .arg(target.components().collect::<PathBuf>())
+            .output()
+            .is_ok_and(|output| output.status.success())
+    }
+}
+
+#[cfg(unix)]
+impl TempTree {
+    pub fn link_directory(&self, link_relative_path: &str, target_relative_path: &str) -> bool {
+        std::os::unix::fs::symlink(
+            self.root.join(target_relative_path),
+            self.root.join(link_relative_path),
+        )
+        .is_ok()
+    }
+}
+
 impl Drop for TempTree {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.root);

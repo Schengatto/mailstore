@@ -217,6 +217,22 @@ mod tests {
     }
 
     #[test]
+    fn scans_source_module_named_target() {
+        let tree = repo("guard-source-target");
+        tree.write(
+            "crates/a/src/target/mod.rs",
+            "// no
+",
+        );
+        let violations = run_guard(tree.root()).unwrap();
+        assert_eq!(violations.len(), 1);
+        assert_eq!(
+            violations[0].path,
+            PathBuf::from("crates/a/src/target/mod.rs")
+        );
+    }
+
+    #[test]
     fn skips_target_node_modules_and_fixtures() {
         let tree = repo("guard-skips");
         tree.write("crates/a/target/debug/x.rs", "// no\n");

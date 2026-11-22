@@ -1,10 +1,11 @@
 use ra_ap_rustc_lexer::{FrontmatterAllowed, TokenKind, tokenize};
 use std::collections::HashSet;
 
-const TEST_MODULE_MARKER: &str = "#[cfg(test)]";
+const TEST_ATTRIBUTE: [&str; 7] = ["#", "[", "cfg", "(", "test", ")", "]"];
 
-struct LocatedToken {
+struct LocatedToken<'source> {
     kind: TokenKind,
+    text: &'source str,
     first_line: usize,
     last_line: usize,
 }
@@ -18,10 +19,18 @@ pub fn comment_lines(source: &str) -> Vec<usize> {
 }
 
 pub fn code_line_count(source: &str) -> usize {
+    let tokens: Vec<LocatedToken> = locate_tokens(source)
+        .into_iter()
+        .filter(|token| !is_comment(&token.kind) && !matches!(token.kind, TokenKind::Whitespace))
+        .collect();
     let mut code_lines = HashSet::new();
-    for token in locate_tokens(production_source(source)) {
-        if !is_comment(&token.kind) && !matches!(token.kind, TokenKind::Whitespace) {
-            code_lines.extend(token.first_line..=token.last_line);
+    let mut index = 0;
+    while index < tokens.len() {
+        if let Some(module_end) = test_module_end(&tokens, index) {
+            index = module_end + 1;
+        } else {
+            code_lines.extend(tokens[index].first_line..=tokens[index].last_line);
+            index += 1;
         }
     }
     code_lines.len()
@@ -34,17 +43,19 @@ fn is_comment(kind: &TokenKind) -> bool {
     )
 }
 
-fn locate_tokens(source: &str) -> Vec<LocatedToken> {
+fn locate_tokens(source: &str) -> Vec<LocatedToken<'_>> {
     let mut line = 1;
     let mut offset = 0;
     tokenize(source, FrontmatterAllowed::No)
         .map(|token| {
             let end = offset + token.len as usize;
+            let text = &source[offset..end];
             let first_line = line;
-            line += source[offset..end].matches('\n').count();
+            line += text.matches('\n').count();
             offset = end;
             LocatedToken {
                 kind: token.kind,
+                text,
                 first_line,
                 last_line: line,
             }
@@ -52,15 +63,42 @@ fn locate_tokens(source: &str) -> Vec<LocatedToken> {
         .collect()
 }
 
-fn production_source(source: &str) -> &str {
-    let mut offset = 0;
-    for line in source.split_inclusive('\n') {
-        if line.trim() == TEST_MODULE_MARKER {
-            return &source[..offset];
-        }
-        offset += line.len();
+fn test_module_end(tokens: &[LocatedToken], start: usize) -> Option<usize> {
+    let attribute_matches = TEST_ATTRIBUTE.iter().enumerate().all(|(offset, text)| {
+        tokens
+            .get(start + offset)
+            .is_some_and(|token| token.text == *text)
+    });
+    let module_keyword = start + TEST_ATTRIBUTE.len();
+    let body_start = module_keyword + 2;
+    let declares_module = tokens
+        .get(module_keyword)
+        .is_some_and(|token| token.text == "mod")
+        && tokens
+            .get(module_keyword + 1)
+            .is_some_and(|token| matches!(token.kind, TokenKind::Ident))
+        && tokens
+            .get(body_start)
+            .is_some_and(|token| token.text == "{");
+    if !(attribute_matches && declares_module) {
+        return None;
     }
-    source
+    matching_brace(tokens, body_start)
+}
+
+fn matching_brace(tokens: &[LocatedToken], open_index: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (index, token) in tokens.iter().enumerate().skip(open_index) {
+        match token.text {
+            "{" => depth += 1,
+            "}" => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return Some(index);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -71,6 +109,12 @@ mod tests {
     fn flags_line_block_and_doc_comments() {
         let source = "// a\n/* b */\n/// c\n//! d\n";
         assert_eq!(comment_lines(source), vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn flags_outer_and_inner_block_doc_comments() {
+        let source = "/** a */\n/*! b */\n";
+        assert_eq!(comment_lines(source), vec![1, 2]);
     }
 
     #[test]
@@ -92,9 +136,34 @@ mod tests {
     }
 
     #[test]
-    fn stops_counting_at_cfg_test() {
+    fn ignores_multiline_block_comment_but_counts_code_after_it() {
+        let source = "/* a\nb\nc */ let x = 1;\n";
+        assert_eq!(code_line_count(source), 1);
+    }
+
+    #[test]
+    fn stops_counting_inside_cfg_test_module() {
         let source = "fn a() {}\n#[cfg(test)]\nmod tests {\n    fn b() {}\n}\n";
         assert_eq!(code_line_count(source), 1);
+    }
+
+    #[test]
+    fn counts_code_after_test_module() {
+        let source =
+            "#[cfg(test)]\nmod tests {\n    fn b() { if true { } }\n}\nfn a() {}\nfn c() {}\n";
+        assert_eq!(code_line_count(source), 2);
+    }
+
+    #[test]
+    fn counts_code_after_cfg_test_use_at_top() {
+        let source = "#[cfg(test)]\nuse std::fmt;\nfn a() {}\nfn b() {}\n";
+        assert_eq!(code_line_count(source), 4);
+    }
+
+    #[test]
+    fn ignores_cfg_test_text_inside_strings() {
+        let source = "let s = \"a\n#[cfg(test)]\nmod tests {\";\nfn b() {}\n";
+        assert_eq!(code_line_count(source), 4);
     }
 
     #[test]
