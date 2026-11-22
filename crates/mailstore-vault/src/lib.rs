@@ -8,6 +8,7 @@ mod random;
 mod recovery;
 mod slot;
 mod slot_cipher;
+mod vault;
 
 pub use archive_id::ArchiveId;
 pub use error::VaultError;
@@ -16,3 +17,4 @@ pub use kdf::{Argon2idParams, calibrate, measure_default_cost};
 pub use keys::{Dek, Subkeys, derive_subkeys};
 pub use recovery::RecoveryCode;
 pub use slot::{KeySlot, SlotKind};
+pub use vault::{CreatedVault, Credential, create_encrypted_vault, create_plaintext_vault};

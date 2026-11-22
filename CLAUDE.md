@@ -10,6 +10,7 @@ session.
 - **Memory**: Archivist, project `mailstore`. Search before non-trivial work.
 - **Design**: `docs/superpowers/specs/2026-11-22-rust-tauri-port-design.md`.
 - **Coding standard**: `docs/architecture/clean-code.md`. It is binding.
+- **Vault format**: `docs/architecture/vault-format.md`.
 - **Legacy app**: `Schengatto/mailstore-linux` (Electron). Read it for behaviour to port;
   never copy its Italian identifiers or comments.
 

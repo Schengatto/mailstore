@@ -39,7 +39,7 @@ fn header_json(mode: &str, slots: Vec<Value>) -> Vec<u8> {
         "mode": mode,
         "slots": slots,
     });
-    serde_json::to_vec(&document).unwrap()
+    document.to_string().into_bytes()
 }
 
 fn encrypted_header_json(params: Value) -> Vec<u8> {

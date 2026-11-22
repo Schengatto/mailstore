@@ -6,6 +6,7 @@ base16ct
 base64ct
 behaviour
 blake
+byzqrm
 cdylib
 chacha
 clippy
@@ -19,6 +20,7 @@ egui
 eprintln
 fastmail
 getrandom
+goxe
 guida
 hkdf
 hmac
