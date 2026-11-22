@@ -2,8 +2,6 @@ use std::fs::{self, DirBuilder};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use mailstore_vault::VaultError;
-
 use crate::error::CoreError;
 
 const FORBIDDEN_NAME_CHARS: [char; 3] = ['/', '\\', ':'];
@@ -25,7 +23,7 @@ impl TempAttachments {
 
     pub fn in_os_temp_dir() -> Result<Self, CoreError> {
         let mut random = [0u8; RANDOM_NAME_BYTES];
-        getrandom::fill(&mut random).map_err(|_| VaultError::RandomUnavailable)?;
+        getrandom::fill(&mut random).map_err(std::io::Error::other)?;
         let suffix: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
         Ok(Self::new(
             std::env::temp_dir().join(format!("mailstore-{suffix}")),

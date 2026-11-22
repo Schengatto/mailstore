@@ -54,7 +54,11 @@ fn in_os_temp_dir_names_are_unique_and_random() {
     for attachments in [&first, &second] {
         let random = random_part(attachments);
         assert_eq!(random.len(), 32);
-        assert!(random.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
+        assert!(
+            random
+                .chars()
+                .all(|character| matches!(character, '0'..='9' | 'a'..='f'))
+        );
         assert_eq!(
             attachments.directory().parent(),
             Some(std::env::temp_dir().as_path())
@@ -70,7 +74,10 @@ fn pre_existing_temp_directory_is_refused() {
 
     let result = session.temp_attachment_path("report.pdf");
 
+    session.lock().unwrap();
+    let foreign_directory_survived = directory.exists();
     fs::remove_dir(&directory).unwrap();
+    assert!(foreign_directory_survived);
     assert!(
         matches!(&result, Err(CoreError::TempStorage(error)) if error.kind() == ErrorKind::AlreadyExists),
         "pre-existing directory must be refused"
