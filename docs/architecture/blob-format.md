@@ -68,6 +68,29 @@ A blob in a plaintext archive is a bare zstd frame (level 3). It has no header, 
 chunks and no tag. The first four bytes are the zstd magic `28 b5 2f fd`. The plaintext
 reader is a zstd decoder over the input; it can detect only what zstd detects.
 
+Zstd level 3 is a writer choice. A reader does not depend on it: any valid zstd frame
+decodes.
+
+## Mode selection
+
+The mode of a blob comes from the archive (`mode` in `vault.json`), not from the blob
+file. A plaintext file carries no header, so it cannot be told apart from a damaged
+encrypted file. The caller must open each blob with the reader for the archive mode.
+
+Reading a blob with the wrong mode never succeeds silently. The error depends on the
+direction:
+
+| Reader | Blob | Result |
+|---|---|---|
+| `BlobReader::plaintext` | encrypted | `io::Error` of kind `Other`, "Unknown frame descriptor", from zstd; no `VaultError` |
+| `BlobReader::encrypted` | plaintext, 24 bytes or more | `BlobCorrupted` from `BlobReader::encrypted` (the magic is not `MSBE`) |
+| `BlobReader::encrypted` | plaintext, fewer than 24 bytes | `BlobTruncated` from `BlobReader::encrypted` |
+| `BlobReader::plaintext` | empty or cut file | `io::Error` of kind `UnexpectedEof`, "incomplete frame", from zstd |
+
+A plaintext blob is short when the message is tiny or empty: the zstd frame of empty input
+is 9 or 18 bytes. Such a blob read as encrypted reports `BlobTruncated`, not
+`BlobCorrupted`.
+
 ## Names
 
 A blob file name is derived from the SHA-256 digest of the message (the uncompressed
@@ -85,8 +108,13 @@ name matches its content is the job of the store (MAIL-28), not of this crate.
 ## Reader errors
 
 `BlobReader::encrypted` reads the 24-byte header at once. Reading the chunks happens
-later, in `read`. Errors are `io::Error` of kind `InvalidData` that wrap a `VaultError`;
-read them with `err.get_ref()` and `downcast_ref::<VaultError>()`.
+later, in `read`. Errors of the encrypted reader are `io::Error` of kind `InvalidData`
+that wrap a `VaultError`; read them with `err.get_ref()` and
+`downcast_ref::<VaultError>()`.
+
+The plaintext reader returns the `io::Error` of zstd as it is (for example kinds `Other`
+and `UnexpectedEof`). Its errors are not `VaultError`. The table below applies to the
+encrypted reader only.
 
 | Condition | Error | When it fires |
 |---|---|---|
@@ -144,6 +172,9 @@ needs a new version byte. A reader must reject a version it does not know with
   written blob with `aead-stream` directly, using the nonce prefix from the header and the
   associated data above, and checks the zstd output. It fixes the layout without using
   the reader.
-- `tests/blob_stream.rs` also covers each row of the error table, sticky failures, the
-  empty last chunk and the plaintext layout.
-- `tests/blob_large.rs` streams 100 MiB through the writer and the reader.
+- `tests/blob_stream.rs` also covers the error table except the row "Zstd decoder reports
+  end of data but the last chunk was never verified", which has no distinct test. It
+  covers sticky failures, the empty last chunk, the plaintext layout and reads with the
+  wrong mode.
+- `tests/blob_large.rs` streams 100 MiB through the writer and the reader with no
+  whole-input buffer.

@@ -319,6 +319,28 @@ fn plaintext_round_trips_and_is_bare_zstd() {
 }
 
 #[test]
+fn encrypted_blob_read_as_plaintext_fails() {
+    let file = seal(&noise(5000, 21));
+    let mut output = Vec::new();
+    let result =
+        BlobReader::plaintext(&file[..]).and_then(|mut reader| reader.read_to_end(&mut output));
+    assert!(result.is_err());
+}
+
+#[test]
+fn plaintext_blob_read_as_encrypted_is_corrupted() {
+    let mut writer = BlobWriter::plaintext(Vec::new()).unwrap();
+    writer.write_all(&noise(1000, 22)).unwrap();
+    let file = writer.finish().unwrap();
+    assert!(file.len() >= HEADER);
+    let mut output = Vec::new();
+    let err = BlobReader::encrypted(&file[..], &known_subkeys(), &known_archive_id())
+        .and_then(|mut reader| reader.read_to_end(&mut output))
+        .unwrap_err();
+    assert!(matches!(vault_error(&err), VaultError::BlobCorrupted));
+}
+
+#[test]
 fn header_only_file_is_truncated() {
     let file = seal(b"hello");
     assert_truncated(&file[..HEADER]);
