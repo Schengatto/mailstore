@@ -46,8 +46,10 @@ nvmrc
 patchelf
 pkce
 qkxze
-replayable
+relock
+relocks
 reparsed
+replayable
 reserializes
 rlib
 rolldown
@@ -88,5 +90,6 @@ xorshift
 xtask
 zeroize
 zeroized
+zeroizes
 zeroizing
 zstd
