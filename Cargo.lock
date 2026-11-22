@@ -2008,6 +2008,7 @@ name = "mailstore-app"
 version = "0.1.0"
 dependencies = [
  "mailstore-core",
+ "mailstore-vault",
  "tauri",
  "tauri-build",
 ]

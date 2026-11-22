@@ -16,5 +16,8 @@ tauri-build = { version = "2.7.4", features = [] }
 mailstore-core = { path = "../../crates/mailstore-core" }
 tauri = { version = "2.12.5", features = [] }
 
+[dev-dependencies]
+mailstore-vault = { path = "../../crates/mailstore-vault" }
+
 [lints]
 workspace = true

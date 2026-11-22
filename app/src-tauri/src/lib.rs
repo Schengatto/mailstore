@@ -44,3 +44,27 @@ pub fn run() {
         .unwrap_or_else(|error| exit_with_error("error while running MailStore", error));
     app.run(move |_, event| lock_on_exit(&session, &event));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mailstore_vault::create_plaintext_vault;
+
+    #[test]
+    fn exit_event_locks_the_session_and_removes_temp_files() {
+        let session = new_shared_session().unwrap();
+        let header = create_plaintext_vault().unwrap();
+        let attachment = {
+            let mut guard = session.lock().unwrap();
+            guard.unlock_plaintext(&header).unwrap();
+            let path = guard.temp_attachment_path("report.pdf").unwrap();
+            std::fs::write(&path, b"attachment").unwrap();
+            path
+        };
+
+        lock_on_exit(&session, &RunEvent::Exit);
+
+        assert!(session.lock().unwrap().is_locked());
+        assert!(!attachment.parent().unwrap().exists());
+    }
+}
