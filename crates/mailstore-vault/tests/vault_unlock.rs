@@ -294,6 +294,21 @@ fn password_change_to_empty_password_returns_empty_password() {
 }
 
 #[test]
+fn change_password_with_out_of_bounds_params_returns_kdf_params_out_of_bounds_before_unlock() {
+    let mut created = new_vault("old pass");
+    let params = Argon2idParams {
+        memory_kib: 19_455,
+        ..TEST_PARAMS
+    };
+    let result = created.header.change_password(
+        Credential::Password(&secret("wrong")),
+        &secret("new pass"),
+        params,
+    );
+    assert!(matches!(result, Err(VaultError::KdfParamsOutOfBounds)));
+}
+
+#[test]
 fn password_change_on_plaintext_vault_returns_not_encrypted() {
     let mut header = create_plaintext_vault().unwrap();
     let result = header.change_password(

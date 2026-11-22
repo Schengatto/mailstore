@@ -21,21 +21,25 @@ password slot, so the archive data is not re-encrypted.
 {
   "format": "mailstore-vault",
   "version": 1,
-  "archive_id": "87429c6ab72cf7e1a9cfc7d7dcab38ec",
+  "archive_id": "19bfa45321555fd39917186964f7a84d",
   "mode": "encrypted",
   "slots": [
     {
       "kind": "password",
-      "argon2id": { "memory_kib": 19456, "iterations": 2, "parallelism": 1 },
-      "salt": "1ZyUD64qAOJnlK7Sl2lp0g==",
-      "nonce": "W+GeZyx6IkrJAwmEVzDrMIZ3fmNiGmC7",
-      "wrapped_dek": "qenDLmE23t68knyJnrJDt43ypxyZDo73vhW1LFCeGQvED0OfLJORLJwFcoNa/+co"
+      "argon2id": {
+        "memory_kib": 19456,
+        "iterations": 2,
+        "parallelism": 1
+      },
+      "salt": "y0Ex/uCJmSDYK0kCYAEIng==",
+      "nonce": "350hoVitRWSQQkxze4cK5beyUeygAUIw",
+      "wrapped_dek": "JHMwsFjx4SEXaVKVxu/B+q4524iike5Hnz82dgBu9BzS1VIHnSYT7jP3yjgGeRPF"
     },
     {
       "kind": "recovery",
-      "salt": "POT8feoD+zb4goxePTrwVQ==",
-      "nonce": "5qmk+BYZQRM22Us2ofSWdMHSyDnf7ZFP",
-      "wrapped_dek": "MFBZcxIcesHImiSpcsB9K0hmts7QKHNcsXgeNwOncZFScejFFZ+1m8eYR6Mam7B8"
+      "salt": "6Om7j8GeuT/gJNIRNREu5Q==",
+      "nonce": "9T7NcFfVshuTnd/wsrl72vgJAr437ZfV",
+      "wrapped_dek": "dKvC87EOQgkGzpBQx4fiSO7LgMGc8BDc5XQaofYGe3BlA8+0XXQDyZhcHtDjSPvL"
     }
   ]
 }
@@ -57,7 +61,7 @@ this.
 | `mode` | string | `encrypted` or `plaintext` | |
 | `slots` | array | see below | Empty in plaintext mode. |
 | `kind` | string | `password` or `recovery` | Selects the slot variant. |
-| `argon2id.memory_kib` | integer | 19456 to 1048576 | Password slot only. |
+| `argon2id.memory_kib` | integer | 19456 to 262144 | Password slot only. |
 | `argon2id.iterations` | integer | 1 to 16 | Password slot only. |
 | `argon2id.parallelism` | integer | 1 to 4 | Password slot only. |
 | `salt` | string | base64, 16 bytes | Random per slot and per seal. |
@@ -119,7 +123,7 @@ parameters stored in the slot, the slot `salt` and a 32-byte output.
 
 The recovery code is 16 random bytes. It is shown to the user once, as 32 uppercase
 hexadecimal digits in 8 groups of 4 separated by dashes, for example
-`1EE7-8C8A-0151-10A1-FDC1-0165-F1A7-BE47`.
+`1962-0139-3D33-A14E-6266-BC64-2147-E6E9`.
 
 When parsing, every ASCII whitespace character and every dash is ignored, and the
 remaining text is read as hexadecimal in either case. It must decode to exactly 16 bytes.
@@ -157,11 +161,19 @@ wrong secret from a tampered header.
 `unlock` takes either the password or the recovery code. A plaintext vault returns
 `NotEncrypted`. A recovery code with no recovery slot returns `InvalidCredentials`.
 
-`change_password` first unlocks with the current credential. The current credential can be
-the recovery code, which resets a forgotten password. It rejects an empty new password,
-then seals a new password slot for the same DEK, with a new salt, a new nonce and the given
-Argon2id parameters, and replaces the old password slot. The recovery slot and the DEK stay
-unchanged. If any step fails, the header is not modified.
+`change_password` runs these steps in order. A plaintext vault returns `NotEncrypted`
+first.
+
+1. Reject an empty new password with `EmptyPassword` and out-of-bounds Argon2id
+   parameters with `KdfParamsOutOfBounds`. This happens before any key derivation, so a
+   bad request costs no Argon2id run.
+2. Unlock with the current credential. It can be the recovery code, which resets a
+   forgotten password.
+3. Seal a new password slot for the same DEK, with a new salt, a new nonce and the given
+   Argon2id parameters, and replace the old password slot.
+
+The recovery slot and the DEK stay unchanged. If any step fails, the header is not
+modified.
 
 ## What is never stored
 
@@ -178,7 +190,9 @@ version number.
 ## Test vectors
 
 `crates/mailstore-vault/tests/vectors/` holds one vault created with the password in
-`vault-v1-expected.json` and Argon2id parameters `{19456, 2, 1}`.
+`vault-v1-expected.json` and Argon2id parameters `{19456, 2, 1}`. The password is in
+decomposed form (`e` followed by U+0301). The same vault must also unlock with the
+composed form (U+00E9), which pins the NFC normalization.
 
 - `vault-v1.json` is the header.
 - `vault-v1-expected.json` holds the password, the printed recovery code and the three

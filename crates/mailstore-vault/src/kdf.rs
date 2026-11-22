@@ -29,7 +29,7 @@ impl Argon2idParams {
     };
 
     pub fn validate(&self) -> Result<(), VaultError> {
-        let within_bounds = (19_456..=1_048_576).contains(&self.memory_kib)
+        let within_bounds = (19_456..=262_144).contains(&self.memory_kib)
             && (1..=16).contains(&self.iterations)
             && (1..=4).contains(&self.parallelism);
         if within_bounds {

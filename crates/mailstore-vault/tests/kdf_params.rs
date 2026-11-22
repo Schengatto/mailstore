@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use mailstore_vault::{Argon2idParams, VaultError, calibrate};
+use mailstore_vault::{Argon2idParams, VaultError, calibrate, measure_default_cost};
 
 fn params(memory_kib: u32, iterations: u32, parallelism: u32) -> Argon2idParams {
     Argon2idParams {
@@ -35,11 +35,16 @@ fn calibrate_keeps_default_memory_and_parallelism() {
 }
 
 #[test]
+fn measure_default_cost_returns_positive_duration() {
+    assert!(measure_default_cost().unwrap() > Duration::ZERO);
+}
+
+#[test]
 fn validate_accepts_default_and_bounds() {
     for accepted in [
         Argon2idParams::DEFAULT,
         params(19_456, 1, 1),
-        params(1_048_576, 16, 4),
+        params(262_144, 16, 4),
     ] {
         assert!(accepted.validate().is_ok(), "{accepted:?}");
     }
@@ -49,7 +54,7 @@ fn validate_accepts_default_and_bounds() {
 fn validate_rejects_out_of_bounds_params() {
     let rejected = [
         params(19_455, 3, 1),
-        params(1_048_577, 3, 1),
+        params(262_145, 3, 1),
         params(65_536, 0, 1),
         params(65_536, 17, 1),
         params(65_536, 3, 0),

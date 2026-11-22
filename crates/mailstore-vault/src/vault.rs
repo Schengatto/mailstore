@@ -81,6 +81,7 @@ impl VaultHeader {
     ) -> Result<(), VaultError> {
         self.require_encrypted()?;
         reject_empty_password(new_password)?;
+        params.validate()?;
         let dek = self.unlock(current)?;
         let slot = seal_password_slot(&dek, self.archive_id(), new_password, params)?;
         self.replace_password_slot(slot);

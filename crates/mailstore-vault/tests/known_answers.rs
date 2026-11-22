@@ -45,6 +45,14 @@ fn committed_vector_unlocks_with_password_to_expected_subkeys() {
 }
 
 #[test]
+fn committed_vector_unlocks_with_nfc_form_of_password() {
+    let header = committed_header();
+    let password = SecretString::from("caf\u{e9} correct horse battery staple");
+    let dek = header.unlock(Credential::Password(&password)).unwrap();
+    assert_subkeys_match_expected(&dek, &header);
+}
+
+#[test]
 fn committed_vector_unlocks_with_recovery_code_to_expected_subkeys() {
     let header = committed_header();
     let code = RecoveryCode::parse(&expected_text("recovery_code")).unwrap();

@@ -1,7 +1,7 @@
 {
   "format": "mailstore-vault",
   "version": 1,
-  "archive_id": "87429c6ab72cf7e1a9cfc7d7dcab38ec",
+  "archive_id": "19bfa45321555fd39917186964f7a84d",
   "mode": "encrypted",
   "slots": [
     {
@@ -11,15 +11,15 @@
         "iterations": 2,
         "parallelism": 1
       },
-      "salt": "1ZyUD64qAOJnlK7Sl2lp0g==",
-      "nonce": "W+GeZyx6IkrJAwmEVzDrMIZ3fmNiGmC7",
-      "wrapped_dek": "qenDLmE23t68knyJnrJDt43ypxyZDo73vhW1LFCeGQvED0OfLJORLJwFcoNa/+co"
+      "salt": "y0Ex/uCJmSDYK0kCYAEIng==",
+      "nonce": "350hoVitRWSQQkxze4cK5beyUeygAUIw",
+      "wrapped_dek": "JHMwsFjx4SEXaVKVxu/B+q4524iike5Hnz82dgBu9BzS1VIHnSYT7jP3yjgGeRPF"
     },
     {
       "kind": "recovery",
-      "salt": "POT8feoD+zb4goxePTrwVQ==",
-      "nonce": "5qmk+BYZQRM22Us2ofSWdMHSyDnf7ZFP",
-      "wrapped_dek": "MFBZcxIcesHImiSpcsB9K0hmts7QKHNcsXgeNwOncZFScejFFZ+1m8eYR6Mam7B8"
+      "salt": "6Om7j8GeuT/gJNIRNREu5Q==",
+      "nonce": "9T7NcFfVshuTnd/wsrl72vgJAr437ZfV",
+      "wrapped_dek": "dKvC87EOQgkGzpBQx4fiSO7LgMGc8BDc5XQaofYGe3BlA8+0XXQDyZhcHtDjSPvL"
     }
   ]
 }
