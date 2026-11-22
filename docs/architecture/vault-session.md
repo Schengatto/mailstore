@@ -68,7 +68,7 @@ An attachment that the user opens in an external viewer is written to a temp dir
   MAIL-56.
 - `SystemClock` uses `Instant`. On Linux and macOS it does not count time while the machine
   is suspended, so after a resume the session can stay unlocked for the rest of the
-  timeout. On Windows sleep is counted. A suspend-aware clock is tracked in MAIL-56.
+  timeout. On Windows sleep is normally counted. A suspend-aware clock is tracked in MAIL-56.
 
 ## Rule for new data commands
 
