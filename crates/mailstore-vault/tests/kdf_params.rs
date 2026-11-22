@@ -3,7 +3,11 @@ use std::time::Duration;
 use mailstore_vault::{Argon2idParams, VaultError, calibrate};
 
 fn params(memory_kib: u32, iterations: u32, parallelism: u32) -> Argon2idParams {
-    Argon2idParams { memory_kib, iterations, parallelism }
+    Argon2idParams {
+        memory_kib,
+        iterations,
+        parallelism,
+    }
 }
 
 #[test]
@@ -32,7 +36,11 @@ fn calibrate_keeps_default_memory_and_parallelism() {
 
 #[test]
 fn validate_accepts_default_and_bounds() {
-    for accepted in [Argon2idParams::DEFAULT, params(19_456, 1, 1), params(1_048_576, 16, 4)] {
+    for accepted in [
+        Argon2idParams::DEFAULT,
+        params(19_456, 1, 1),
+        params(1_048_576, 16, 4),
+    ] {
         assert!(accepted.validate().is_ok(), "{accepted:?}");
     }
 }
@@ -48,6 +56,9 @@ fn validate_rejects_out_of_bounds_params() {
         params(65_536, 3, 5),
     ];
     for candidate in rejected {
-        assert!(matches!(candidate.validate(), Err(VaultError::KdfParamsOutOfBounds)), "{candidate:?}");
+        assert!(
+            matches!(candidate.validate(), Err(VaultError::KdfParamsOutOfBounds)),
+            "{candidate:?}"
+        );
     }
 }

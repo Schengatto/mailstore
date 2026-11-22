@@ -12,6 +12,7 @@ clippy
 codepress
 contentless
 dedup
+deks
 desynchronise
 dpapi
 egui
@@ -38,6 +39,8 @@ ntfs
 nvmrc
 patchelf
 pkce
+reparsed
+reserializes
 rlib
 rolldown
 rusqlite
@@ -53,6 +56,8 @@ slint
 specta
 sqlcipher
 staticlib
+stdlib
+subkey
 subkeys
 tauri
 thiserror
@@ -64,8 +69,10 @@ usize
 virgilio
 vitest
 worktrees
+xchacha
 xoauth
 xtask
 zeroize
 zeroized
+zeroizing
 zstd

@@ -16,9 +16,18 @@ fn hex(key: &SecretBox<[u8; 32]>) -> String {
 #[test]
 fn derive_subkeys_matches_independent_hkdf_vectors() {
     let subkeys = derive_subkeys(&known_dek(), &known_archive_id()).unwrap();
-    assert_eq!(hex(subkeys.db_key()), "4c423ca2e47dd46168079b22467ef0131f4146b7f4b5d84723af01462313c60f");
-    assert_eq!(hex(subkeys.blob_key()), "1234302c749cd008b7c9ef7f0ed0efe5c53261378a4d0ff770eb581415c3b8b8");
-    assert_eq!(hex(subkeys.blob_name_key()), "856ccd1cf7edf43020a2164912650a0595ad3929e583ea71ca20d040a39e5bb0");
+    assert_eq!(
+        hex(subkeys.db_key()),
+        "4c423ca2e47dd46168079b22467ef0131f4146b7f4b5d84723af01462313c60f"
+    );
+    assert_eq!(
+        hex(subkeys.blob_key()),
+        "1234302c749cd008b7c9ef7f0ed0efe5c53261378a4d0ff770eb581415c3b8b8"
+    );
+    assert_eq!(
+        hex(subkeys.blob_name_key()),
+        "856ccd1cf7edf43020a2164912650a0595ad3929e583ea71ca20d040a39e5bb0"
+    );
 }
 
 #[test]
@@ -32,14 +41,26 @@ fn derive_subkeys_differs_per_archive_id() {
 #[test]
 fn archive_id_hex_round_trips() {
     let archive_id = ArchiveId::generate().unwrap();
-    assert_eq!(ArchiveId::from_hex(&archive_id.to_hex()).unwrap(), archive_id);
-    assert_eq!(known_archive_id().to_hex(), "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf");
+    assert_eq!(
+        ArchiveId::from_hex(&archive_id.to_hex()).unwrap(),
+        archive_id
+    );
+    assert_eq!(
+        known_archive_id().to_hex(),
+        "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+    );
 }
 
 #[test]
 fn archive_id_from_hex_rejects_wrong_length() {
     let valid = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf";
-    let wrong_lengths = [&valid[..31], &valid[..30], &valid[..28], "", &format!("{valid}ab")];
+    let wrong_lengths = [
+        &valid[..31],
+        &valid[..30],
+        &valid[..28],
+        "",
+        &format!("{valid}ab"),
+    ];
     for hex in wrong_lengths {
         let error = ArchiveId::from_hex(hex).unwrap_err();
         assert!(matches!(error, VaultError::MalformedHeader(_)), "{hex:?}");
@@ -50,7 +71,10 @@ fn archive_id_from_hex_rejects_wrong_length() {
 fn archive_id_serializes_as_hex_string() {
     let json = serde_json::to_string(&known_archive_id()).unwrap();
     assert_eq!(json, "\"a0a1a2a3a4a5a6a7a8a9aaabacadaeaf\"");
-    assert_eq!(serde_json::from_str::<ArchiveId>(&json).unwrap(), known_archive_id());
+    assert_eq!(
+        serde_json::from_str::<ArchiveId>(&json).unwrap(),
+        known_archive_id()
+    );
 }
 
 #[test]
@@ -63,5 +87,8 @@ fn generated_deks_differ() {
 
 #[test]
 fn invalid_credentials_message_is_lowercase_without_period() {
-    assert_eq!(VaultError::InvalidCredentials.to_string(), "wrong credential or tampered vault header");
+    assert_eq!(
+        VaultError::InvalidCredentials.to_string(),
+        "wrong credential or tampered vault header"
+    );
 }

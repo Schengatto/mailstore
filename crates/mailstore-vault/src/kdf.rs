@@ -100,22 +100,34 @@ mod tests {
 
     #[test]
     fn password_kek_is_deterministic_for_same_salt() {
-        assert_eq!(kek_bytes("secret", &[1; 16]).unwrap(), kek_bytes("secret", &[1; 16]).unwrap());
+        assert_eq!(
+            kek_bytes("secret", &[1; 16]).unwrap(),
+            kek_bytes("secret", &[1; 16]).unwrap()
+        );
     }
 
     #[test]
     fn password_kek_differs_per_salt() {
-        assert_ne!(kek_bytes("secret", &[1; 16]).unwrap(), kek_bytes("secret", &[2; 16]).unwrap());
+        assert_ne!(
+            kek_bytes("secret", &[1; 16]).unwrap(),
+            kek_bytes("secret", &[2; 16]).unwrap()
+        );
     }
 
     #[test]
     fn nfc_and_nfd_passwords_derive_the_same_kek() {
-        assert_eq!(kek_bytes("caf\u{e9}", &[3; 16]).unwrap(), kek_bytes("cafe\u{301}", &[3; 16]).unwrap());
+        assert_eq!(
+            kek_bytes("caf\u{e9}", &[3; 16]).unwrap(),
+            kek_bytes("cafe\u{301}", &[3; 16]).unwrap()
+        );
     }
 
     #[test]
     fn derive_rejects_out_of_bounds_params_before_hashing() {
-        let params = Argon2idParams { memory_kib: 19_455, ..FAST_PARAMS };
+        let params = Argon2idParams {
+            memory_kib: 19_455,
+            ..FAST_PARAMS
+        };
         let result = derive_password_kek(&SecretString::from("secret"), &[0; 16], &params);
         assert!(matches!(result, Err(VaultError::KdfParamsOutOfBounds)));
     }

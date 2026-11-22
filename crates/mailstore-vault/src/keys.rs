@@ -57,7 +57,10 @@ pub fn derive_subkeys(dek: &Dek, archive_id: &ArchiveId) -> Result<Subkeys, Vaul
     })
 }
 
-pub(crate) fn expand_subkey(hkdf: &Hkdf<Sha256>, info: &[u8]) -> Result<SecretBox<[u8; 32]>, VaultError> {
+pub(crate) fn expand_subkey(
+    hkdf: &Hkdf<Sha256>,
+    info: &[u8],
+) -> Result<SecretBox<[u8; 32]>, VaultError> {
     let mut key = Box::new([0u8; 32]);
     hkdf.expand(info, key.as_mut_slice())
         .map_err(|_| VaultError::KeyDerivation)?;
