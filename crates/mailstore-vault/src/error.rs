@@ -18,4 +18,18 @@ pub enum VaultError {
     RandomUnavailable,
     #[error("key derivation failed")]
     KeyDerivation,
+    #[error("blob is corrupted or belongs to another archive")]
+    BlobCorrupted,
+    #[error("blob is truncated")]
+    BlobTruncated,
+    #[error("unsupported blob version {0}")]
+    UnsupportedBlobVersion(u8),
+    #[error("blob is too large")]
+    BlobTooLarge,
+}
+
+impl From<VaultError> for std::io::Error {
+    fn from(error: VaultError) -> Self {
+        std::io::Error::other(error)
+    }
 }
