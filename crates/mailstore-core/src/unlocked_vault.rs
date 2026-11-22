@@ -9,7 +9,10 @@ pub struct UnlockedVault {
 }
 
 impl UnlockedVault {
-    pub fn encrypted(header: &VaultHeader, credential: Credential<'_>) -> Result<Self, CoreError> {
+    pub(crate) fn encrypted(
+        header: &VaultHeader,
+        credential: Credential<'_>,
+    ) -> Result<Self, CoreError> {
         let dek = header.unlock(credential)?;
         let subkeys = derive_subkeys(&dek, header.archive_id())?;
         Ok(Self {
@@ -18,7 +21,7 @@ impl UnlockedVault {
         })
     }
 
-    pub fn plaintext(header: &VaultHeader) -> Result<Self, CoreError> {
+    pub(crate) fn plaintext(header: &VaultHeader) -> Result<Self, CoreError> {
         match header.mode() {
             VaultMode::Plaintext => Ok(Self {
                 archive_id: *header.archive_id(),

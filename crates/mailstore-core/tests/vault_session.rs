@@ -1,6 +1,4 @@
-use mailstore_core::{
-    CoreError, IdleTimeout, SystemClock, TempAttachments, UnlockedVault, VaultSession,
-};
+use mailstore_core::{CoreError, IdleTimeout, SystemClock, TempAttachments, VaultSession};
 use mailstore_vault::{Credential, VaultError, create_plaintext_vault};
 use support::{
     new_session, new_vault, secret, unique_directory, unlocked_plaintext_session,
@@ -12,7 +10,7 @@ mod support {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use mailstore_core::{IdleTimeout, SystemClock, TempAttachments, UnlockedVault, VaultSession};
+    use mailstore_core::{IdleTimeout, SystemClock, TempAttachments, VaultSession};
     use mailstore_vault::{
         Argon2idParams, CreatedVault, create_encrypted_vault, create_plaintext_vault,
     };
@@ -46,7 +44,7 @@ mod support {
     pub fn unlocked_plaintext_session() -> VaultSession<SystemClock> {
         let mut session = new_session();
         let header = create_plaintext_vault().unwrap();
-        session.unlock(UnlockedVault::plaintext(&header).unwrap());
+        session.unlock_plaintext(&header).unwrap();
         session
     }
 
@@ -66,9 +64,10 @@ fn new_session_is_locked() {
 fn encrypted_unlock_exposes_subkeys() {
     let created = new_vault("correct horse");
     let password = secret("correct horse");
-    let vault = UnlockedVault::encrypted(&created.header, Credential::Password(&password)).unwrap();
     let mut session = new_session();
-    session.unlock(vault);
+    session
+        .unlock_encrypted(&created.header, Credential::Password(&password))
+        .unwrap();
 
     let unlocked = session.unlocked().unwrap();
 
@@ -81,12 +80,28 @@ fn wrong_password_is_rejected() {
     let created = new_vault("correct horse");
     let password = secret("wrong horse");
 
-    let result = UnlockedVault::encrypted(&created.header, Credential::Password(&password));
+    let mut session = new_session();
+
+    let result = session.unlock_encrypted(&created.header, Credential::Password(&password));
 
     assert!(matches!(
         result,
         Err(CoreError::Vault(VaultError::InvalidCredentials))
     ));
+}
+
+#[test]
+fn failed_unlock_keeps_the_running_session() {
+    let created = new_vault("correct horse");
+    let password = secret("wrong horse");
+    let mut session = unlocked_plaintext_session();
+    let path = write_temp_attachment(&mut session);
+
+    let result = session.unlock_encrypted(&created.header, Credential::Password(&password));
+
+    assert!(result.is_err());
+    assert!(!session.is_locked());
+    assert!(path.exists());
 }
 
 #[test]
@@ -100,7 +115,9 @@ fn plaintext_vault_has_no_subkeys() {
 fn plaintext_open_of_encrypted_header_requires_credential() {
     let created = new_vault("correct horse");
 
-    let result = UnlockedVault::plaintext(&created.header);
+    let mut session = new_session();
+
+    let result = session.unlock_plaintext(&created.header);
 
     assert!(matches!(result, Err(CoreError::CredentialRequired)));
 }
@@ -162,7 +179,7 @@ fn unlock_over_unlocked_session_clears_previous_temp_files() {
     let path = write_temp_attachment(&mut session);
     let header = create_plaintext_vault().unwrap();
 
-    session.unlock(UnlockedVault::plaintext(&header).unwrap());
+    session.unlock_plaintext(&header).unwrap();
 
     assert!(!path.exists());
     assert!(!session.is_locked());
@@ -190,7 +207,7 @@ fn safe_attachment_name_resolves_inside_temp_directory() {
     let attachments = TempAttachments::new(directory.clone());
     let mut session = VaultSession::new(SystemClock, IdleTimeout::Never, attachments);
     let header = create_plaintext_vault().unwrap();
-    session.unlock(UnlockedVault::plaintext(&header).unwrap());
+    session.unlock_plaintext(&header).unwrap();
 
     let path = session.temp_attachment_path("report.pdf").unwrap();
 

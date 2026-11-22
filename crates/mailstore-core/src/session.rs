@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
+use mailstore_vault::{Credential, VaultHeader};
+
 use crate::clock::Clock;
 use crate::error::CoreError;
 use crate::idle_timeout::IdleTimeout;
@@ -44,7 +46,23 @@ impl<C: Clock> VaultSession<C> {
         self.idle_timeout = idle_timeout;
     }
 
-    pub fn unlock(&mut self, vault: UnlockedVault) {
+    pub fn unlock_encrypted(
+        &mut self,
+        header: &VaultHeader,
+        credential: Credential<'_>,
+    ) -> Result<(), CoreError> {
+        let vault = UnlockedVault::encrypted(header, credential)?;
+        self.install(vault);
+        Ok(())
+    }
+
+    pub fn unlock_plaintext(&mut self, header: &VaultHeader) -> Result<(), CoreError> {
+        let vault = UnlockedVault::plaintext(header)?;
+        self.install(vault);
+        Ok(())
+    }
+
+    fn install(&mut self, vault: UnlockedVault) {
         self.state = SessionState::Locked;
         let _ = self.temp_attachments.clear();
         self.state = SessionState::Unlocked {
