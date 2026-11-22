@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ''
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check Rust formatting
+        run: cargo fmt --check
+
+      - name: Lint Rust
+        run: cargo lint
+
+      - name: Check source guard
+        run: cargo guard
+
+      - name: Test Rust workspace
+        run: cargo test --workspace
+
+      - name: Lint UI
+        run: pnpm lint
+
+      - name: Typecheck UI
+        run: pnpm typecheck
+
+      - name: Check UI formatting
+        run: pnpm format:check
+
+      - name: Check spelling
+        run: pnpm spell
+
+      - name: Test UI
+        run: pnpm --filter @mailstore/ui exec vitest run
+
+      - name: Build app without bundling
+        run: pnpm tauri build --ci --no-bundle
+
+      - name: Check iOS target
+        if: runner.os == 'macOS'
+        run: cargo check --workspace --exclude mailstore-app --target aarch64-apple-ios

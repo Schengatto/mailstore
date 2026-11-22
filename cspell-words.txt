@@ -30,6 +30,7 @@ normalisation
 normalises
 nsis
 ntfs
+nvmrc
 patchelf
 pkce
 rlib
