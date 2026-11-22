@@ -1,0 +1,27 @@
+# CLAUDE.md
+
+Guide for coding agents working in this repository. It holds only what applies to every
+session.
+
+## Where the rest lives
+
+- **Board**: Workspace project `MAIL` (milestones M1 Windows, M2 Linux, M3 iOS). Task
+  history and decisions are in task descriptions and comments.
+- **Memory**: Archivist, project `mailstore`. Search before non-trivial work.
+- **Design**: `docs/superpowers/specs/2026-11-22-rust-tauri-port-design.md`.
+- **Coding standard**: `docs/architecture/clean-code.md`. It is binding.
+- **Legacy app**: `Schengatto/mailstore-linux` (Electron). Read it for behaviour to port;
+  never copy its Italian identifiers or comments.
+
+## Invariants
+
+- The IMAP layer never mutates server state: only EXAMINE and `BODY.PEEK[]` fetches.
+- In encrypted mode no plaintext reaches the archive media.
+- While the vault is locked, every data command fails with `VaultLocked`.
+- Business logic is shared by every target; only `PlatformServices` implementations differ.
+- English only; no code comments except the two exceptions in the coding standard.
+
+## Stack
+
+Rust (Cargo workspace), Tauri 2, React + TypeScript (pnpm), SQLCipher via rusqlite,
+RustCrypto primitives, async-imap on tokio.

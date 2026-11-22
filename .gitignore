@@ -1,0 +1,13 @@
+/target/
+node_modules/
+dist/
+.tmp/
+.superpowers/
+.worktrees/
+.vscode/
+.idea/
+.env
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
