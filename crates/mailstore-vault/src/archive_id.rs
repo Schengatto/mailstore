@@ -24,9 +24,9 @@ impl ArchiveId {
     }
 
     pub fn from_hex(hex: &str) -> Result<Self, VaultError> {
-        let mut bytes = [0u8; 16];
-        base16ct::mixed::decode(hex, &mut bytes)
-            .map_err(|_| VaultError::MalformedHeader("invalid archive id".to_owned()))?;
+        let malformed = || VaultError::MalformedHeader("invalid archive id".to_owned());
+        let decoded = base16ct::mixed::decode_vec(hex).map_err(|_| malformed())?;
+        let bytes = <[u8; 16]>::try_from(decoded).map_err(|_| malformed())?;
         Ok(Self(bytes))
     }
 }

@@ -38,8 +38,12 @@ fn archive_id_hex_round_trips() {
 
 #[test]
 fn archive_id_from_hex_rejects_wrong_length() {
-    let error = ArchiveId::from_hex("a0a1a2a3a4a5a6a7a8a9aaabacadaea").unwrap_err();
-    assert!(matches!(error, VaultError::MalformedHeader(_)));
+    let valid = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf";
+    let wrong_lengths = [&valid[..31], &valid[..30], &valid[..28], "", &format!("{valid}ab")];
+    for hex in wrong_lengths {
+        let error = ArchiveId::from_hex(hex).unwrap_err();
+        assert!(matches!(error, VaultError::MalformedHeader(_)), "{hex:?}");
+    }
 }
 
 #[test]
