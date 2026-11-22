@@ -1,4 +1,5 @@
 mod archive_id;
+mod blob_name;
 mod encoding;
 mod error;
 mod header;
@@ -11,6 +12,7 @@ mod slot_cipher;
 mod vault;
 
 pub use archive_id::ArchiveId;
+pub use blob_name::BlobName;
 pub use error::VaultError;
 pub use header::{FORMAT_NAME, FORMAT_VERSION, VaultHeader, VaultMode};
 pub use kdf::{Argon2idParams, calibrate, measure_default_cost};
