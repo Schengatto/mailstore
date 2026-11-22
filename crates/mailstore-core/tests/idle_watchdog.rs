@@ -12,9 +12,7 @@ mod support {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use mailstore_core::{
-        Clock, IdleTimeout, SharedSession, TempAttachments, UnlockedVault, VaultSession,
-    };
+    use mailstore_core::{Clock, IdleTimeout, SharedSession, TempAttachments, VaultSession};
     use mailstore_vault::create_plaintext_vault;
 
     static NEXT_DIRECTORY: AtomicU32 = AtomicU32::new(0);
@@ -53,7 +51,7 @@ mod support {
         let attachments = TempAttachments::new(unique_directory());
         let mut session = VaultSession::new(clock.clone(), idle_timeout, attachments);
         let header = create_plaintext_vault().unwrap();
-        session.unlock(UnlockedVault::plaintext(&header).unwrap());
+        session.unlock_plaintext(&header).unwrap();
         (Arc::new(Mutex::new(session)), clock)
     }
 

@@ -1,4 +1,4 @@
-use mailstore_core::{CoreError, TempAttachments, UnlockedVault};
+use mailstore_core::{CoreError, TempAttachments};
 use mailstore_vault::create_plaintext_vault;
 use std::fs;
 use std::io::ErrorKind;
@@ -9,7 +9,7 @@ mod support {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use mailstore_core::{IdleTimeout, SystemClock, TempAttachments, UnlockedVault, VaultSession};
+    use mailstore_core::{IdleTimeout, SystemClock, TempAttachments, VaultSession};
     use mailstore_vault::create_plaintext_vault;
 
     static NEXT_DIRECTORY: AtomicU32 = AtomicU32::new(0);
@@ -25,7 +25,7 @@ mod support {
     pub fn unlocked_session_over(attachments: TempAttachments) -> VaultSession<SystemClock> {
         let mut session = VaultSession::new(SystemClock, IdleTimeout::default(), attachments);
         let header = create_plaintext_vault().unwrap();
-        session.unlock(UnlockedVault::plaintext(&header).unwrap());
+        session.unlock_plaintext(&header).unwrap();
         session
     }
 
@@ -92,7 +92,7 @@ fn relock_and_reuse_recreates_the_directory() {
     assert!(!first.exists());
 
     let header = create_plaintext_vault().unwrap();
-    session.unlock(UnlockedVault::plaintext(&header).unwrap());
+    session.unlock_plaintext(&header).unwrap();
     let second = write_temp_attachment(&mut session);
 
     assert!(second.exists());
