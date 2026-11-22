@@ -12,15 +12,18 @@ clippy
 codepress
 contentless
 cyae
+decryptor
 dedup
 deks
 desynchronise
 dpapi
 egui
+encryptor
 eprintln
 fastmail
 getrandom
 guida
+hashlib
 hkdf
 hmac
 icns
@@ -33,6 +36,7 @@ librsvg
 libwebkit
 mailstore
 mklink
+msbe
 msvc
 normalisation
 normalises
@@ -42,6 +46,7 @@ nvmrc
 patchelf
 pkce
 qkxze
+replayable
 reparsed
 reserializes
 rlib
@@ -79,6 +84,7 @@ worktrees
 wsrl
 xchacha
 xoauth
+xorshift
 xtask
 zeroize
 zeroized
