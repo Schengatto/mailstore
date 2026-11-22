@@ -1,3 +1,5 @@
+appimage
+appindicator
 autoconfig
 behaviour
 cdylib
@@ -18,6 +20,9 @@ icns
 imap
 ispdb
 jsdom
+libayatana
+librsvg
+libwebkit
 mailstore
 mklink
 msvc
@@ -25,6 +30,7 @@ normalisation
 normalises
 nsis
 ntfs
+patchelf
 pkce
 rlib
 rolldown
@@ -32,6 +38,7 @@ rusqlite
 rustc
 rustflags
 rustls
+rustup
 sandboxed
 schengatto
 serde
