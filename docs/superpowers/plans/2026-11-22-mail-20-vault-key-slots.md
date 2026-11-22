@@ -94,7 +94,7 @@ Also: `derive_subkeys_differs_per_archive_id`, `archive_id_hex_round_trips`, `ar
 - Produces:
   - `pub struct Argon2idParams { pub memory_kib: u32, pub iterations: u32, pub parallelism: u32 }`, `Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize`.
   - `Argon2idParams::DEFAULT` = `{ memory_kib: 65_536, iterations: 3, parallelism: 1 }`.
-  - `pub fn validate(&self) -> Result<(), VaultError>`: bounds `memory_kib` 19_456..=1_048_576, `iterations` 1..=16, `parallelism` 1..=4; else `KdfParamsOutOfBounds`.
+  - `pub fn validate(&self) -> Result<(), VaultError>`: bounds `memory_kib` 19_456..=262_144, `iterations` 1..=16, `parallelism` 1..=4; else `KdfParamsOutOfBounds`.
   - `pub fn calibrate(default_elapsed: Duration) -> Argon2idParams`: target 1 s; `iterations = clamp(ceil(3 × 1000 ms / elapsed_ms), 3, 12)`, zero elapsed gives 12; memory and parallelism stay default.
   - `pub fn measure_default_cost() -> Result<Duration, VaultError>`: one `derive_password_kek` with `DEFAULT` on a fixed dummy password and zero salt, timed with `Instant`.
   - `pub(crate) fn derive_password_kek(password: &SecretString, salt: &[u8; 16], params: &Argon2idParams) -> Result<SecretBox<[u8; 32]>, VaultError>`: validates params first; NFC-normalizes the password (`unicode-normalization`) into a `Zeroizing<String>`; `Argon2::new(Algorithm::Argon2id, Version::V0x13, Params::new(m, t, p, Some(32)))`, `hash_password_into`; errors map to `KeyDerivation`.
@@ -121,9 +121,9 @@ fn calibrate_caps_iterations_on_fast_devices() {
 #[test]
 fn calibrate_keeps_default_memory_and_parallelism() { /* memory_kib 65_536, parallelism 1 */ }
 #[test]
-fn validate_accepts_default_and_bounds() { /* DEFAULT, {19_456,1,1}, {1_048_576,16,4} are Ok */ }
+fn validate_accepts_default_and_bounds() { /* DEFAULT, {19_456,1,1}, {262_144,16,4} are Ok */ }
 #[test]
-fn validate_rejects_out_of_bounds_params() { /* memory 19_455, memory 1_048_577, iterations 0, iterations 17, parallelism 0, parallelism 5 → KdfParamsOutOfBounds */ }
+fn validate_rejects_out_of_bounds_params() { /* memory 19_455, memory 262_145, iterations 0, iterations 17, parallelism 0, parallelism 5 → KdfParamsOutOfBounds */ }
 ```
 
 `tests/recovery_code.rs`: `printable_code_has_eight_groups_of_four_uppercase_hex` (parse `"00112233445566778899aabbccddeeff"`, `to_printable` exposes `"0011-2233-4455-6677-8899-AABB-CCDD-EEFF"`), `parse_accepts_lowercase_spaces_and_missing_dashes` (`"0011 2233-4455 6677 8899aabb ccdd-eeff"` prints the same), `parse_rejects_wrong_length` (31 and 33 digits), `parse_rejects_non_hex` (`"G011-…"`).
