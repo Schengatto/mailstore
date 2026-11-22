@@ -10,31 +10,8 @@ use crate::archive_id::ArchiveId;
 use crate::blob_header::{
     BlobCipher, CHUNK_CIPHERTEXT_LEN, NONCE_PREFIX_LEN, TAG_LEN, associated_data, fill_buffer,
 };
-use crate::error::VaultError;
+use crate::chunk_failure::Failure;
 use crate::keys::Subkeys;
-
-#[derive(Clone, Copy)]
-enum Failure {
-    Corrupted,
-    Truncated,
-    Io(io::ErrorKind),
-}
-
-impl Failure {
-    fn to_error(self) -> io::Error {
-        match self {
-            Failure::Corrupted => VaultError::BlobCorrupted.into(),
-            Failure::Truncated => VaultError::BlobTruncated.into(),
-            Failure::Io(kind) => kind.into(),
-        }
-    }
-}
-
-impl From<io::Error> for Failure {
-    fn from(error: io::Error) -> Self {
-        Failure::Io(error.kind())
-    }
-}
 
 enum OpenerState {
     Reading(DecryptorBE32<BlobCipher>),
@@ -90,8 +67,8 @@ impl<R: Read> ChunkOpener<R> {
     }
 
     fn fail(&mut self, failure: Failure) -> io::Result<()> {
-        self.state = OpenerState::Failed(failure);
-        Err(failure.to_error())
+        self.state = OpenerState::Failed(failure.replayable());
+        Err(failure.into_error())
     }
 
     fn load_next_chunk(
