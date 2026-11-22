@@ -1,9 +1,46 @@
+use std::fmt::Display;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use mailstore_core::{
+    IdleTimeout, SharedSession, SystemClock, TempAttachments, VaultSession, lock_shared_session,
+    spawn_idle_watchdog,
+};
+use tauri::RunEvent;
+
 pub mod platform;
+
+const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+
+fn new_shared_session() -> SharedSession<SystemClock> {
+    let directory = std::env::temp_dir().join(format!("mailstore-{}", std::process::id()));
+    let attachments = TempAttachments::new(directory);
+    let session = VaultSession::new(SystemClock, IdleTimeout::default(), attachments);
+    Arc::new(Mutex::new(session))
+}
+
+fn exit_with_error(context: &str, error: impl Display) -> ! {
+    eprintln!("{context}: {error}");
+    std::process::exit(1)
+}
+
+fn lock_on_exit(session: &SharedSession<SystemClock>, event: &RunEvent) {
+    if matches!(event, RunEvent::Exit)
+        && let Err(error) = lock_shared_session(session)
+    {
+        eprintln!("could not clear temporary attachments: {error}");
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Err(error) = tauri::Builder::default().run(tauri::generate_context!()) {
-        eprintln!("error while running MailStore: {error}");
-        std::process::exit(1);
+    let session = new_shared_session();
+    if let Err(error) = spawn_idle_watchdog(&session, IDLE_CHECK_INTERVAL) {
+        exit_with_error("error while starting the idle watchdog", error);
     }
+    let app = tauri::Builder::default()
+        .manage(Arc::clone(&session))
+        .build(tauri::generate_context!())
+        .unwrap_or_else(|error| exit_with_error("error while running MailStore", error));
+    app.run(move |_, event| lock_on_exit(&session, &event));
 }
