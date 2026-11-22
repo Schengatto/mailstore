@@ -3,6 +3,7 @@ mod blob_header;
 mod blob_name;
 mod blob_reader;
 mod blob_writer;
+mod chunk_failure;
 mod chunk_opener;
 mod chunk_sealer;
 mod encoding;

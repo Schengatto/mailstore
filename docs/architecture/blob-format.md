@@ -31,7 +31,9 @@ every chunk nonce, so a changed prefix makes every tag fail.
 
 The payload is one zstd frame (level 3) split into chunks. Each chunk is sealed with
 XChaCha20-Poly1305 under the blob key, using the STREAM construction with a 32-bit
-big-endian counter (`StreamBE32` in the `aead-stream` crate).
+big-endian counter (`StreamBE32` in the `aead-stream` crate). The writer emits exactly
+one zstd frame. A reader may accept a sequence of frames (concatenated or skippable),
+which is harmless in encrypted mode because only key holders can write.
 
 | Item | Value |
 |---|---|
@@ -66,10 +68,12 @@ reports `BlobTooLarge`.
 
 A blob in a plaintext archive is a bare zstd frame (level 3). It has no header, no
 chunks and no tag. The first four bytes are the zstd magic `28 b5 2f fd`. The plaintext
-reader is a zstd decoder over the input; it can detect only what zstd detects.
+reader is a zstd decoder over the input; it can detect only what zstd detects. The writer
+emits exactly one zstd frame; a reader may accept a sequence of frames (concatenated or
+skippable).
 
 Zstd level 3 is a writer choice. A reader does not depend on it: any valid zstd frame
-decodes.
+decodes. Legacy (pre-v0.8) zstd formats are not supported.
 
 ## Mode selection
 
@@ -88,7 +92,7 @@ direction:
 | `BlobReader::plaintext` | empty or cut file | `io::Error` of kind `UnexpectedEof`, "incomplete frame", from zstd |
 
 A plaintext blob is short when the message is tiny or empty: the zstd frame of empty input
-is 9 or 18 bytes. Such a blob read as encrypted reports `BlobTruncated`, not
+is 9 bytes with this writer. Such a blob read as encrypted reports `BlobTruncated`, not
 `BlobCorrupted`.
 
 ## Names
@@ -125,7 +129,7 @@ encrypted reader only.
 | 1 to 15 bytes where a chunk is expected | `BlobCorrupted` | `read` |
 | Any tag failure: wrong key, wrong archive id, flipped bit, reordered or swapped chunks, cut inside the last chunk | `BlobCorrupted` | `read` |
 | Bytes after the last chunk | `BlobCorrupted` | `read` |
-| Zstd decoder reports end of data but the last chunk was never verified | `BlobTruncated` | `read` |
+| Zstd decoder reports end of data but the last chunk was never verified (defensive check; a conforming file cannot trigger it) | `BlobTruncated` | `read` |
 
 The reader pulls up to 65552 bytes for each chunk. Bytes after the last chunk are pulled
 into the same read as the last chunk, so its tag fails and the reader reports
@@ -136,7 +140,8 @@ chunk. The reader reports `BlobTruncated`.
 
 Every reader failure is sticky. After `read` returns an error, later reads return the same
 error. A failed reader never turns into a clean end of stream. A failure of the underlying
-input (an I/O error) is sticky too, and keeps only its error kind.
+input (an I/O error) is sticky too: the first error is the original `io::Error`, and later
+reads return an error of the same kind.
 
 A damaged zstd frame inside authenticated data is reported by zstd as an ordinary
 `io::Error`. It cannot happen for a blob this crate wrote.
@@ -178,3 +183,24 @@ needs a new version byte. A reader must reject a version it does not know with
   wrong mode.
 - `tests/blob_large.rs` streams 100 MiB through the writer and the reader with no
   whole-input buffer.
+- `golden_blob_v1_decodes` in `tests/blob_vectors.rs` opens the fixture
+  `tests/vectors/blob-v1.hex`, a blob written once and stored as lowercase hex.
+
+### Test vectors
+
+A second implementation can check itself against these values.
+
+- DEK: `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+- Archive id: `a0a1a2a3a4a5a6a7a8a9aaabacadaeaf`
+- Blob key: `1234302c749cd008b7c9ef7f0ed0efe5c53261378a4d0ff770eb581415c3b8b8`
+- Blob name key: `856ccd1cf7edf43020a2164912650a0595ad3929e583ea71ca20d040a39e5bb0`
+- Message: the bytes of `From: a@example.com\r\n\r\nhello\r\n` (30 bytes).
+- Fixture `tests/vectors/blob-v1.hex`: the encrypted blob of that message, 79 bytes.
+  The header is `MSBE`, version `01`, then the nonce prefix
+  `21ce787fc0ea9698d2f330cd27d0a9d6b3c302` (`file[5..24]`).
+- Name vector 1: message digest SHA-256 of the empty input,
+  `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`; keyed name
+  `6be5fe6f5e3641db8222f6822c3255b36db6371cbec8f8008e392f3f60654939`.
+- Name vector 2: message digest SHA-256 of the message above,
+  `8f4c896b201118e92b6d899fed8c2b5b60dcfc8bfb8dfa3cd1ec08dc6033988d`; keyed name
+  `eaeb3f92aacb4e37497fbaa2f1895e3e644360238529733339c5a707167a5c89`.

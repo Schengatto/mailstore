@@ -322,9 +322,66 @@ fn plaintext_round_trips_and_is_bare_zstd() {
 fn encrypted_blob_read_as_plaintext_fails() {
     let file = seal(&noise(5000, 21));
     let mut output = Vec::new();
-    let result =
-        BlobReader::plaintext(&file[..]).and_then(|mut reader| reader.read_to_end(&mut output));
-    assert!(result.is_err());
+    let err = BlobReader::plaintext(&file[..])
+        .and_then(|mut reader| reader.read_to_end(&mut output))
+        .unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::Other);
+}
+
+fn plaintext_file(message: &[u8]) -> Vec<u8> {
+    let mut writer = BlobWriter::plaintext(Vec::new()).unwrap();
+    writer.write_all(message).unwrap();
+    writer.finish().unwrap()
+}
+
+#[test]
+fn short_plaintext_blob_read_as_encrypted_is_truncated() {
+    let file = plaintext_file(b"");
+    assert!(file.len() < HEADER);
+    let mut output = Vec::new();
+    let err = BlobReader::encrypted(&file[..], &known_subkeys(), &known_archive_id())
+        .and_then(|mut reader| reader.read_to_end(&mut output))
+        .unwrap_err();
+    assert!(matches!(vault_error(&err), VaultError::BlobTruncated));
+}
+
+#[test]
+fn plaintext_reader_rejects_empty_and_cut_files() {
+    let full = plaintext_file(&noise(1000, 23));
+    let cut = &full[..full.len() - 1];
+    for file in [&b""[..], cut] {
+        let mut output = Vec::new();
+        let err = BlobReader::plaintext(file)
+            .and_then(|mut reader| reader.read_to_end(&mut output))
+            .unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::UnexpectedEof);
+    }
+}
+
+struct HeaderThenDiskFailure {
+    header: io::Cursor<Vec<u8>>,
+}
+
+impl Read for HeaderThenDiskFailure {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self.header.read(buf)? {
+            0 => Err(io::Error::other("disk gone")),
+            count => Ok(count),
+        }
+    }
+}
+
+#[test]
+fn io_error_is_returned_unchanged_then_replayed_by_kind() {
+    let input = HeaderThenDiskFailure {
+        header: io::Cursor::new(seal(b"hello")[..HEADER].to_vec()),
+    };
+    let mut reader = BlobReader::encrypted(input, &known_subkeys(), &known_archive_id()).unwrap();
+    let mut output = Vec::new();
+    let first = reader.read_to_end(&mut output).unwrap_err();
+    assert!(first.to_string().contains("disk gone"));
+    let second = reader.read_to_end(&mut output).unwrap_err();
+    assert_eq!(second.kind(), ErrorKind::Other);
 }
 
 #[test]
