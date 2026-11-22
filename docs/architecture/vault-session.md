@@ -11,11 +11,14 @@ A session is either **Locked** or **Unlocked**. A new session is Locked.
 
 | Event | Effect |
 |---|---|
-| `unlock(vault)` | Drops any previous state, tries to remove the previous temp directory, then becomes Unlocked. It cannot fail: a failed removal is ignored and retried by the next lock. |
+| `unlock_encrypted(header, credential)` or `unlock_plaintext(header)` | Opens the vault first, so a wrong credential leaves a running session untouched. Then drops the previous state, tries to remove the previous temp directory, and becomes Unlocked. A failed removal is ignored and retried by the next lock. |
 | `lock()` | Becomes Locked, then removes the temp directory. It reports a failed removal as `TempStorage`. It is idempotent. |
 | Idle timeout | The next check calls `lock()`. See below. |
 | App exit | `RunEvent::Exit` calls `lock_shared_session`. |
 | Drop of the session | Best-effort `lock()`; the error is ignored. |
+
+The session is the only way to unlock: no public function builds an `UnlockedVault` outside
+it, so lock and the idle timeout reach every vault that exists.
 
 An archive in plaintext mode uses the same state machine. Its `UnlockedVault` holds no
 subkeys (`subkeys()` returns `None`). Opening an encrypted header as plaintext fails with
@@ -24,7 +27,7 @@ subkeys (`subkeys()` returns `None`). Opening an encrypted header as plaintext f
 ## What lock releases
 
 - The subkeys. `Subkeys` wraps `SecretBox`, which zeroizes on drop. The DEK never outlives
-  `UnlockedVault::encrypted`: it is derived into subkeys and dropped inside that function.
+  `unlock_encrypted`: it is derived into subkeys and dropped inside that function.
 - The temp attachment directory, with every file in it.
 
 Lock drops the keys first, then removes the directory. If the removal fails, the keys are
@@ -55,8 +58,17 @@ An attachment that the user opens in an external viewer is written to a temp dir
 - File names come from e-mail and are untrusted. A name is rejected with
   `InvalidAttachmentName` when it is empty, `.` or `..`, or contains `/`, `\`, `:` or any
   ASCII control character (NUL included).
-- Known limit: when Tauri's `AppHandle::exit` falls back to `std::process::exit`, it skips
-  `RunEvent::Exit`. The files then stay in the OS temp directory until the OS cleans it.
+## Known limits
+
+- When Tauri's `AppHandle::exit` falls back to `std::process::exit`, it skips
+  `RunEvent::Exit` and runs no destructor. The temp files stay in the OS temp directory
+  until the OS cleans it, and the subkeys are not zeroized.
+- A crash, a panic, SIGKILL, or SIGTERM on Linux leaves decrypted attachments in the OS temp
+  directory until the OS cleans it. Cleanup of stale directories at startup is tracked in
+  MAIL-56.
+- `SystemClock` uses `Instant`. On Linux and macOS it does not count time while the machine
+  is suspended, so after a resume the session can stay unlocked for the rest of the
+  timeout. On Windows sleep is counted. A suspend-aware clock is tracked in MAIL-56.
 
 ## Rule for new data commands
 
