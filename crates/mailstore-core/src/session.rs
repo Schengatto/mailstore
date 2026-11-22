@@ -44,13 +44,13 @@ impl<C: Clock> VaultSession<C> {
         self.idle_timeout = idle_timeout;
     }
 
-    pub fn unlock(&mut self, vault: UnlockedVault) -> Result<(), CoreError> {
-        self.lock()?;
+    pub fn unlock(&mut self, vault: UnlockedVault) {
+        self.state = SessionState::Locked;
+        let _ = self.temp_attachments.clear();
         self.state = SessionState::Unlocked {
             vault,
             last_activity: self.clock.now(),
         };
-        Ok(())
     }
 
     pub fn lock(&mut self) -> Result<(), CoreError> {

@@ -37,5 +37,9 @@ impl TempAttachments {
 }
 
 fn is_safe_file_name(file_name: &str) -> bool {
-    !matches!(file_name, "" | "." | "..") && !file_name.contains(FORBIDDEN_NAME_CHARS)
+    !matches!(file_name, "" | "." | "..")
+        && !file_name.contains(FORBIDDEN_NAME_CHARS)
+        && !file_name
+            .chars()
+            .any(|character| character.is_ascii_control())
 }

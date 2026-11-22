@@ -10,5 +10,7 @@ workspace = true
 
 [dependencies]
 mailstore-vault = { path = "../mailstore-vault" }
-secrecy = "0.10.3"
 thiserror = "2.0.21"
+
+[dev-dependencies]
+secrecy = "0.10.3"

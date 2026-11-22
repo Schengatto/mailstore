@@ -46,9 +46,7 @@ mod support {
     pub fn unlocked_plaintext_session() -> VaultSession<SystemClock> {
         let mut session = new_session();
         let header = create_plaintext_vault().unwrap();
-        session
-            .unlock(UnlockedVault::plaintext(&header).unwrap())
-            .unwrap();
+        session.unlock(UnlockedVault::plaintext(&header).unwrap());
         session
     }
 
@@ -70,7 +68,7 @@ fn encrypted_unlock_exposes_subkeys() {
     let password = secret("correct horse");
     let vault = UnlockedVault::encrypted(&created.header, Credential::Password(&password)).unwrap();
     let mut session = new_session();
-    session.unlock(vault).unwrap();
+    session.unlock(vault);
 
     let unlocked = session.unlocked().unwrap();
 
@@ -164,9 +162,7 @@ fn unlock_over_unlocked_session_clears_previous_temp_files() {
     let path = write_temp_attachment(&mut session);
     let header = create_plaintext_vault().unwrap();
 
-    session
-        .unlock(UnlockedVault::plaintext(&header).unwrap())
-        .unwrap();
+    session.unlock(UnlockedVault::plaintext(&header).unwrap());
 
     assert!(!path.exists());
     assert!(!session.is_locked());
@@ -176,7 +172,10 @@ fn unlock_over_unlocked_session_clears_previous_temp_files() {
 fn unsafe_attachment_names_are_rejected() {
     let mut session = unlocked_plaintext_session();
 
-    for name in ["", ".", "..", "../evil", "a/b", "a\\b", "c:evil", "a\0b"] {
+    let names = [
+        "", ".", "..", "../evil", "a/b", "a\\b", "c:evil", "a\0b", "a\u{7}b", "a\nb",
+    ];
+    for name in names {
         let result = session.temp_attachment_path(name);
         assert!(
             matches!(result, Err(CoreError::InvalidAttachmentName)),
@@ -191,9 +190,7 @@ fn safe_attachment_name_resolves_inside_temp_directory() {
     let attachments = TempAttachments::new(directory.clone());
     let mut session = VaultSession::new(SystemClock, IdleTimeout::Never, attachments);
     let header = create_plaintext_vault().unwrap();
-    session
-        .unlock(UnlockedVault::plaintext(&header).unwrap())
-        .unwrap();
+    session.unlock(UnlockedVault::plaintext(&header).unwrap());
 
     let path = session.temp_attachment_path("report.pdf").unwrap();
 
