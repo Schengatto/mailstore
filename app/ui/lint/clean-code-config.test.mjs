@@ -103,6 +103,16 @@ describe('clean-code ESLint config', () => {
     expect(ruleIds.filter((ruleId) => ruleId === 'clean-code/no-comments')).toHaveLength(4)
   })
 
+  it('reports a block eslint-disable directive instead of honouring it', async () => {
+    const ruleIds = await lintRuleIds('/* eslint-disable */\nexport const value = 1')
+    expect(ruleIds).toContain('clean-code/no-comments')
+  })
+
+  it('reports a trailing eslint-disable-line directive instead of honouring it', async () => {
+    const ruleIds = await lintRuleIds('export const value = 1 // eslint-disable-line')
+    expect(ruleIds).toContain('clean-code/no-comments')
+  })
+
   it('ignores // inside strings and template literals', async () => {
     const code = "export const url = 'https://x.dev'\nexport const joined = `a//b`"
     expect(await lintRuleIds(code)).not.toContain('clean-code/no-comments')

@@ -34,6 +34,7 @@ export function buildCleanCodeConfig(settings) {
 
   const config = [
     { ignores: ['dist/**', 'node_modules/**'] },
+    { linterOptions: { noInlineConfig: true } },
     js.configs.recommended,
     ...tseslint.configs.recommended,
     { files: ['src/**'], languageOptions: { globals: globals.browser } },
