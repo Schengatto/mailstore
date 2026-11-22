@@ -1,0 +1,38 @@
+use mailstore_vault::{ArchiveId, Credential, Subkeys, VaultHeader, VaultMode, derive_subkeys};
+
+use crate::error::CoreError;
+
+#[derive(Debug)]
+pub struct UnlockedVault {
+    archive_id: ArchiveId,
+    subkeys: Option<Subkeys>,
+}
+
+impl UnlockedVault {
+    pub fn encrypted(header: &VaultHeader, credential: Credential<'_>) -> Result<Self, CoreError> {
+        let dek = header.unlock(credential)?;
+        let subkeys = derive_subkeys(&dek, header.archive_id())?;
+        Ok(Self {
+            archive_id: *header.archive_id(),
+            subkeys: Some(subkeys),
+        })
+    }
+
+    pub fn plaintext(header: &VaultHeader) -> Result<Self, CoreError> {
+        match header.mode() {
+            VaultMode::Plaintext => Ok(Self {
+                archive_id: *header.archive_id(),
+                subkeys: None,
+            }),
+            VaultMode::Encrypted => Err(CoreError::CredentialRequired),
+        }
+    }
+
+    pub fn archive_id(&self) -> &ArchiveId {
+        &self.archive_id
+    }
+
+    pub fn subkeys(&self) -> Option<&Subkeys> {
+        self.subkeys.as_ref()
+    }
+}
