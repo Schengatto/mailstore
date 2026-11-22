@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum GuardError {
@@ -19,4 +19,11 @@ pub enum GuardError {
     },
     #[error("{path} has no key {key}")]
     MissingKey { path: PathBuf, key: String },
+}
+
+impl GuardError {
+    pub fn io(path: &Path) -> impl FnOnce(std::io::Error) -> Self {
+        let path = path.to_path_buf();
+        move |source| Self::Io { path, source }
+    }
 }

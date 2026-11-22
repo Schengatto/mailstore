@@ -92,3 +92,27 @@ are tracked as board tasks to pay back.
 - TypeScript: Prettier with `semi: false`, `singleQuote: true`, `tabWidth: 2`,
   `trailingComma: "all"`, `printWidth: 100`.
 - Related lines stay together; declarations sit next to their first use.
+
+## Enforcement
+
+Every command runs from the repository root and must exit 0 before work is integrated.
+
+| Command | Enforces |
+|---|---|
+| `cargo fmt --check` | Rust formatting |
+| `cargo lint` | clippy with `-D warnings`: function length, complexity, nesting, parameters, no `unwrap`/`expect` in production code |
+| `cargo guard` | Rust comment ban, file length, `[lints] workspace = true` in every member, `clippy.toml` and `eslint.clean-code.json` matching the thresholds |
+| `cargo test --workspace` | unit tests, including the clippy fixture that proves each lint fires |
+| `pnpm lint` | ESLint: thresholds, comment ban, i18n strings |
+| `pnpm typecheck` | TypeScript |
+| `pnpm format:check` | Prettier |
+| `pnpm spell` | cspell over code and docs |
+| `pnpm --filter @mailstore/ui exec vitest run` | UI tests |
+
+- Clippy counts the function body and the enclosing `impl` or `mod` as nesting levels, so
+  `clippy.toml` sets `excessive-nesting-threshold` to the clean-code nesting plus 2.
+- `source-guard.json` is the Rust allowlist and debt file: `commentAllowlist` lists files
+  that may hold comments, `fileLengthDebt` lists files allowed to exceed the file length.
+  Paths are repo-relative with forward slashes. Both lists are empty today.
+- The comment ban applies to tests too. Files under `tests/` and `#[cfg(test)]` tails are
+  exempt from file length only.

@@ -25,3 +25,17 @@ session.
 
 Rust (Cargo workspace), Tauri 2, React + TypeScript (pnpm), SQLCipher via rusqlite,
 RustCrypto primitives, async-imap on tokio.
+
+## Checks
+
+Run from the repository root; all must exit 0 before integrating.
+
+- `cargo fmt --check`
+- `cargo lint`
+- `cargo guard`
+- `cargo test --workspace`
+- `pnpm lint`
+- `pnpm typecheck`
+- `pnpm format:check`
+- `pnpm spell`
+- `pnpm --filter @mailstore/ui exec vitest run`

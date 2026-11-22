@@ -29,6 +29,7 @@ rlib
 rolldown
 rusqlite
 rustc
+rustflags
 rustls
 sandboxed
 schengatto
