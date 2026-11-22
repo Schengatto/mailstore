@@ -47,9 +47,7 @@ mod support {
         let attachments = TempAttachments::new(unique_directory());
         let mut session = VaultSession::new(clock.clone(), idle_timeout, attachments);
         let header = create_plaintext_vault().unwrap();
-        session
-            .unlock(UnlockedVault::plaintext(&header).unwrap())
-            .unwrap();
+        session.unlock(UnlockedVault::plaintext(&header).unwrap());
         (session, clock)
     }
 

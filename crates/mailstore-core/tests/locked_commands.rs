@@ -51,9 +51,7 @@ mod support {
 
     pub fn unlock(session: &mut VaultSession<FakeClock>) {
         let header = create_plaintext_vault().unwrap();
-        session
-            .unlock(UnlockedVault::plaintext(&header).unwrap())
-            .unwrap();
+        session.unlock(UnlockedVault::plaintext(&header).unwrap());
     }
 }
 
