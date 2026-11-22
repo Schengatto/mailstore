@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -99,9 +99,10 @@ fn watchdog_locks_an_idle_session() {
 
 #[test]
 fn watchdog_keeps_an_active_session_unlocked() {
-    let (session, _clock) = unlocked_shared_session(TEN_MINUTES);
+    let (session, clock) = unlocked_shared_session(TEN_MINUTES);
     spawn_idle_watchdog(&session, INTERVAL).unwrap();
 
+    clock.advance(Duration::from_secs(599));
     thread::sleep(INTERVAL * 10);
 
     assert!(!is_locked(&session));
@@ -146,7 +147,7 @@ fn lock_shared_session_recovers_a_poisoned_mutex() {
     assert!(
         session
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(PoisonError::into_inner)
             .is_locked()
     );
 }
