@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "build": "pnpm run typecheck && vite build",
     "lint": "eslint --max-warnings 0 .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "format:check": "prettier --check .",
+    "spell": "cspell --no-progress --gitignore --root ../.. --config ../../cspell.json \"../../**\""
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -23,9 +25,12 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "cspell": "^10.5.2",
+    "cspell-lib": "^10.5.2",
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
     "jsdom": "^31.0.1",
+    "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.73.0",
     "vite": "^8.3.8",

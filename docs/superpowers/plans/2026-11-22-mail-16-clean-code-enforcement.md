@@ -105,7 +105,7 @@ Run: `pnpm --filter @mailstore/ui exec vitest run lint/clean-code-config.test.mj
 - [ ] **Step 1: Write the failing tests**
 
 `prettier.test.mjs`: `rejects code that breaks the repository style` → `prettier.check('const a = "x";\n', { ...(await prettier.resolveConfig(<app/ui/src/Fixture.ts>)), filepath: 'Fixture.ts' })` is `false`; `accepts code in the repository style` → `"const a = 'x'\n"` is `true`.
-`cspell.test.mjs`, via `cspell-lib` `spellCheckDocument` with the root `cspell.json`: `flags a misspelled word in code` → text `const recieveMessage = 1` yields an issue with text `recieve`; `accepts words from cspell-words.txt` → `const tauriVault = 1` yields no issues; `ignores locale files` → document uri `app/ui/src/locales/it.json` with `"Benvenuto"` is reported as excluded (`checked: false`).
+`cspell.test.mjs`, via `cspell-lib` `spellCheckDocument` with the root `cspell.json`: `flags a misspelled word in code` → a declaration whose identifier starts with a transposed-letter misspelling of "receive" yields an issue with exactly that misspelled word; `accepts words from cspell-words.txt` → `const tauriVault = 1` yields no issues; `ignores locale files` → document uri `app/ui/src/locales/it.json` with an Italian word is reported as excluded (`checked: false`).
 
 - [ ] **Step 2: Run to verify failure**
 

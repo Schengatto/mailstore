@@ -3,7 +3,11 @@
   "private": true,
   "packageManager": "pnpm@12.18.0",
   "scripts": {
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "lint": "pnpm --filter @mailstore/ui lint",
+    "typecheck": "pnpm --filter @mailstore/ui typecheck",
+    "format:check": "pnpm --filter @mailstore/ui format:check",
+    "spell": "pnpm --filter @mailstore/ui spell"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.6"

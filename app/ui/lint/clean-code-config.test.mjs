@@ -43,7 +43,10 @@ function functionWithIfs(ifCount) {
 }
 
 function nestedIfs(depth) {
-  const openings = Array.from({ length: depth }, (_, level) => `${'  '.repeat(level + 1)}if (flag) {`)
+  const openings = Array.from(
+    { length: depth },
+    (_, level) => `${'  '.repeat(level + 1)}if (flag) {`,
+  )
   const closings = Array.from({ length: depth }, (_, level) => `${'  '.repeat(depth - level)}}`)
   return ['export function nest(flag: boolean) {', ...openings, ...closings, '}'].join('\n')
 }
