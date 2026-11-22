@@ -1,4 +1,4 @@
-use std::io::{self, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 
 use aead_stream::DecryptorBE32;
 use chacha20poly1305::XChaCha20Poly1305;
@@ -234,4 +234,70 @@ fn writer_dropped_without_finish_reads_as_truncated() {
 fn two_seals_of_same_message_differ() {
     let message = noise(1000, 1);
     assert_ne!(seal(&message), seal(&message));
+}
+
+fn error_of_retried_read(file: &[u8]) -> (io::Error, io::Error) {
+    let mut reader = BlobReader::encrypted(file, &known_subkeys(), &known_archive_id()).unwrap();
+    let first = reader.read_to_end(&mut Vec::new()).unwrap_err();
+    let second = reader.read(&mut [0u8; 64]).unwrap_err();
+    (first, second)
+}
+
+fn assert_failure_is_sticky(file: &[u8], expected: fn(&VaultError) -> bool) {
+    let (first, second) = error_of_retried_read(file);
+    assert!(expected(vault_error(&first)));
+    assert!(expected(vault_error(&second)));
+}
+
+fn is_corrupted(error: &VaultError) -> bool {
+    matches!(error, VaultError::BlobCorrupted)
+}
+
+fn is_truncated(error: &VaultError) -> bool {
+    matches!(error, VaultError::BlobTruncated)
+}
+
+#[test]
+fn bit_flip_in_single_last_chunk_stays_failed_on_retry() {
+    let mut file = seal(&noise(1000, 1));
+    file[HEADER + 10] ^= 1;
+    assert_failure_is_sticky(&file, is_corrupted);
+}
+
+#[test]
+fn bit_flip_in_last_chunk_of_multi_chunk_blob_stays_failed_on_retry() {
+    let mut file = multi_chunk_file();
+    let last = file.len() - 5;
+    file[last] ^= 1;
+    assert_failure_is_sticky(&file, is_corrupted);
+}
+
+#[test]
+fn trailing_bytes_stay_failed_on_retry() {
+    let mut file = seal(&noise(1000, 1));
+    file.push(0);
+    assert_failure_is_sticky(&file, is_corrupted);
+}
+
+#[test]
+fn truncation_stays_failed_on_retry() {
+    let exact = seal(&exact_multiple_message());
+    assert_failure_is_sticky(&exact[..HEADER + 2 * CHUNK], is_truncated);
+    assert_failure_is_sticky(&multi_chunk_file()[..HEADER + CHUNK], is_truncated);
+}
+
+#[test]
+fn corruption_errors_have_invalid_data_kind() {
+    let mut file = seal(&noise(1000, 1));
+    file[HEADER + 10] ^= 1;
+    assert_eq!(open(&file).unwrap_err().kind(), ErrorKind::InvalidData);
+}
+
+#[test]
+fn truncation_errors_have_invalid_data_kind() {
+    let file = multi_chunk_file();
+    assert_eq!(
+        open(&file[..HEADER + CHUNK]).unwrap_err().kind(),
+        ErrorKind::InvalidData
+    );
 }

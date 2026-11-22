@@ -1,4 +1,5 @@
 use std::io::{self, BufRead, Read};
+use std::mem;
 
 use aead_stream::DecryptorBE32;
 use chacha20poly1305::aead::Payload;
@@ -12,9 +13,38 @@ use crate::blob_header::{
 use crate::error::VaultError;
 use crate::keys::Subkeys;
 
+#[derive(Clone, Copy)]
+enum Failure {
+    Corrupted,
+    Truncated,
+    Io(io::ErrorKind),
+}
+
+impl Failure {
+    fn to_error(self) -> io::Error {
+        match self {
+            Failure::Corrupted => VaultError::BlobCorrupted.into(),
+            Failure::Truncated => VaultError::BlobTruncated.into(),
+            Failure::Io(kind) => kind.into(),
+        }
+    }
+}
+
+impl From<io::Error> for Failure {
+    fn from(error: io::Error) -> Self {
+        Failure::Io(error.kind())
+    }
+}
+
+enum OpenerState {
+    Reading(DecryptorBE32<BlobCipher>),
+    Verified,
+    Failed(Failure),
+}
+
 pub(crate) struct ChunkOpener<R: Read> {
     input: R,
-    decryptor: Option<DecryptorBE32<BlobCipher>>,
+    state: OpenerState,
     associated_data: Vec<u8>,
     ciphertext: Vec<u8>,
     plaintext: Zeroizing<Vec<u8>>,
@@ -30,7 +60,7 @@ impl<R: Read> ChunkOpener<R> {
     ) -> Self {
         Self {
             input,
-            decryptor: Some(DecryptorBE32::new(
+            state: OpenerState::Reading(DecryptorBE32::new(
                 subkeys.blob_key().expose_secret().into(),
                 &(*nonce_prefix).into(),
             )),
@@ -42,57 +72,88 @@ impl<R: Read> ChunkOpener<R> {
     }
 
     pub(crate) fn last_chunk_verified(&self) -> bool {
-        self.decryptor.is_none()
+        matches!(self.state, OpenerState::Verified)
     }
 
-    fn load_next_chunk(&mut self) -> io::Result<()> {
+    fn advance(&mut self) -> io::Result<()> {
+        match mem::replace(&mut self.state, OpenerState::Verified) {
+            OpenerState::Reading(decryptor) => match self.load_next_chunk(decryptor) {
+                Ok(state) => {
+                    self.state = state;
+                    Ok(())
+                }
+                Err(failure) => self.fail(failure),
+            },
+            OpenerState::Verified => Ok(()),
+            OpenerState::Failed(failure) => self.fail(failure),
+        }
+    }
+
+    fn fail(&mut self, failure: Failure) -> io::Result<()> {
+        self.state = OpenerState::Failed(failure);
+        Err(failure.to_error())
+    }
+
+    fn load_next_chunk(
+        &mut self,
+        decryptor: DecryptorBE32<BlobCipher>,
+    ) -> Result<OpenerState, Failure> {
         let filled = fill_buffer(&mut self.input, &mut self.ciphertext)?;
         match filled {
-            CHUNK_CIPHERTEXT_LEN => self.open_next_chunk(),
-            0 => Err(VaultError::BlobTruncated.into()),
-            1..TAG_LEN => Err(VaultError::BlobCorrupted.into()),
-            _ => self.open_last_chunk(filled),
+            CHUNK_CIPHERTEXT_LEN => self.open_next_chunk(decryptor),
+            0 => Err(Failure::Truncated),
+            1..TAG_LEN => Err(Failure::Corrupted),
+            _ => self.open_last_chunk(decryptor, filled),
         }
     }
 
-    fn open_next_chunk(&mut self) -> io::Result<()> {
-        let decryptor = self.decryptor.as_mut().ok_or(VaultError::BlobCorrupted)?;
-        let opened = decryptor
-            .decrypt_next(Payload {
-                msg: &self.ciphertext,
-                aad: &self.associated_data,
-            })
-            .map_err(|_| VaultError::BlobCorrupted)?;
+    fn open_next_chunk(
+        &mut self,
+        mut decryptor: DecryptorBE32<BlobCipher>,
+    ) -> Result<OpenerState, Failure> {
+        let opened = Zeroizing::new(
+            decryptor
+                .decrypt_next(Payload {
+                    msg: &self.ciphertext,
+                    aad: &self.associated_data,
+                })
+                .map_err(|_| Failure::Corrupted)?,
+        );
         self.replace_plaintext(opened);
-        Ok(())
+        Ok(OpenerState::Reading(decryptor))
     }
 
-    fn open_last_chunk(&mut self, filled: usize) -> io::Result<()> {
-        let decryptor = self.decryptor.take().ok_or(VaultError::BlobCorrupted)?;
-        let opened = decryptor
-            .decrypt_last(Payload {
-                msg: &self.ciphertext[..filled],
-                aad: &self.associated_data,
-            })
-            .map_err(|_| VaultError::BlobCorrupted)?;
-        self.replace_plaintext(opened);
+    fn open_last_chunk(
+        &mut self,
+        decryptor: DecryptorBE32<BlobCipher>,
+        filled: usize,
+    ) -> Result<OpenerState, Failure> {
+        let opened = Zeroizing::new(
+            decryptor
+                .decrypt_last(Payload {
+                    msg: &self.ciphertext[..filled],
+                    aad: &self.associated_data,
+                })
+                .map_err(|_| Failure::Corrupted)?,
+        );
         let mut probe = [0u8; 1];
         if fill_buffer(&mut self.input, &mut probe)? != 0 {
-            return Err(VaultError::BlobCorrupted.into());
+            return Err(Failure::Corrupted);
         }
-        Ok(())
+        self.replace_plaintext(opened);
+        Ok(OpenerState::Verified)
     }
 
-    fn replace_plaintext(&mut self, opened: Vec<u8>) {
-        self.plaintext = Zeroizing::new(opened);
+    fn replace_plaintext(&mut self, opened: Zeroizing<Vec<u8>>) {
+        self.plaintext = opened;
         self.cursor = 0;
     }
 }
 
 impl<R: Read> BufRead for ChunkOpener<R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
-        if self.cursor == self.plaintext.len() && !self.last_chunk_verified() {
-            self.load_next_chunk()?;
+        if self.cursor == self.plaintext.len() {
+            self.advance()?;
         }
         Ok(&self.plaintext[self.cursor..])
     }
