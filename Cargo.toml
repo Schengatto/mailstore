@@ -15,3 +15,9 @@ excessive_nesting = "warn"
 too_many_arguments = "warn"
 unwrap_used = "warn"
 expect_used = "warn"
+
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

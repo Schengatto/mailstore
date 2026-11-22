@@ -1,7 +1,11 @@
 appimage
 appindicator
+argon
 autoconfig
+base16ct
+base64ct
 behaviour
+blake
 cdylib
 chacha
 clippy
@@ -13,6 +17,7 @@ dpapi
 egui
 eprintln
 fastmail
+getrandom
 guida
 hkdf
 hmac
@@ -42,6 +47,7 @@ rustls
 rustup
 sandboxed
 schengatto
+secrecy
 serde
 slint
 specta
