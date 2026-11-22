@@ -10,7 +10,7 @@
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
     "format:check": "prettier --check .",
-    "spell": "cspell --no-progress --gitignore --root ../.. --config ../../cspell.json \"../../**\""
+    "spell": "cspell --no-progress --gitignore --dot --root ../.. --config ../../cspell.json \"../../**\""
   },
   "dependencies": {
     "react": "^19.3.1",

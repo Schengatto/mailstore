@@ -45,4 +45,13 @@ describe('cspell repository configuration', () => {
     )
     expect(result.checked).toBe(false)
   })
+
+  it('flags the same text outside the locale folder', async () => {
+    const result = await checkDocument(
+      'app/ui/src/Fixture.json',
+      `{ "welcome": "${italianWord}" }\n`,
+      'json',
+    )
+    expect(result.issues.map((issue) => issue.text)).toContain(italianWord)
+  })
 })
