@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 use xtask::run_guard;
 
-const USAGE: &str = "usage: cargo xtask guard";
+const USAGE: &str = "usage: cargo guard";
 
 fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {

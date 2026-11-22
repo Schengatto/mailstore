@@ -2,7 +2,7 @@ use crate::guard_error::GuardError;
 use crate::thresholds::{CLIPPY_NESTING_OFFSET, Thresholds};
 use std::path::PathBuf;
 
-const ESLINT_CONFIG: &str = "app/ui/eslint.clean-code.json";
+pub(crate) const ESLINT_CONFIG: &str = "app/ui/eslint.clean-code.json";
 
 pub fn check_clippy_config(text: &str, thresholds: &Thresholds) -> Vec<String> {
     let table: toml::Table = match text.parse() {

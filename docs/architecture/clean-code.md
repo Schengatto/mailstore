@@ -20,8 +20,10 @@ Every rule below is enforced in CI. A rule that is not enforced is a wish, not a
 Rust thresholds live in `clippy.toml`, TypeScript thresholds in `eslint.clean-code.json`.
 The source guard repeats them, so relaxing one is a visible change in two places, with the
 reason in the commit message. Known exceptions go in the `debt` list of
-`eslint.clean-code.json` or as a `#[expect(clippy::..., reason = "...")]` on the item; both
-are tracked as board tasks to pay back.
+`eslint.clean-code.json` (paths relative to `app/ui`), in `fileLengthDebt` of
+`source-guard.json` (Rust file length only, repo-relative paths), or as a
+`#[expect(clippy::..., reason = "...")]` on the item; all are tracked as board tasks to pay
+back.
 
 ## Language
 
@@ -41,8 +43,8 @@ are tracked as board tasks to pay back.
   2. the public API of something meant to be reused outside this repository (none today).
 - No commented-out code, no TODOs, no dates, ticket ids or decision history in code:
   those belong in commits, the board and Archivist.
-- The source guard fails on `//` or `/* */` comments in production code outside an
-  explicit allowlist.
+- The Rust source guard (`cargo guard`) fails on any comment token in Rust files, tests
+  included, outside an explicit allowlist; ESLint enforces the same ban on TypeScript.
 
 ## Names
 
@@ -109,8 +111,11 @@ Every command runs from the repository root and must exit 0 before work is integ
 | `pnpm spell` | cspell over code and docs |
 | `pnpm --filter @mailstore/ui exec vitest run` | UI tests |
 
-- Clippy counts the function body and the enclosing `impl` or `mod` as nesting levels, so
-  `clippy.toml` sets `excessive-nesting-threshold` to the clean-code nesting plus 2.
+- Clippy flags a block when its depth exceeds `excessive-nesting-threshold`, and the
+  enclosing `impl` or `mod` counts as a level. `clippy.toml` sets the threshold to 5: methods
+  inside an `impl` get 3 nested blocks, free functions get 4, and a method inside an inline
+  `mod` plus `impl` gets only 2. This is a known clippy limit; the TypeScript limit stays 3.
+  The fixture under `xtask/fixtures` pins both boundaries.
 - `source-guard.json` is the Rust allowlist and debt file: `commentAllowlist` lists files
   that may hold comments, `fileLengthDebt` lists files allowed to exceed the file length.
   Paths are repo-relative with forward slashes. Both lists are empty today.

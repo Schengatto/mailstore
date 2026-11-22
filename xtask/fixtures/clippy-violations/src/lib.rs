@@ -117,3 +117,33 @@ pub fn unwrap_function(value: Option<u32>) -> u32 {
 pub fn expect_function(value: Option<u32>) -> u32 {
     value.expect("x")
 }
+
+pub fn free_function_at_limit() -> u32 {
+    let mut total = 0;
+    {
+        {
+            {
+                {
+                    total += 1;
+                }
+            }
+        }
+    }
+    total
+}
+
+pub fn deep_free_function() -> u32 {
+    let mut total = 0;
+    {
+        {
+            {
+                {
+                    {
+                        total += 1;
+                    }
+                }
+            }
+        }
+    }
+    total
+}

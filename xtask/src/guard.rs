@@ -1,4 +1,4 @@
-use crate::config_mirror::{check_clippy_config, check_eslint_config};
+use crate::config_mirror::{ESLINT_CONFIG, check_clippy_config, check_eslint_config};
 use crate::file_system::{read_text, rust_files_under, slash_path};
 use crate::guard_error::GuardError;
 use crate::rust_source::{code_line_count, comment_lines};
@@ -11,7 +11,6 @@ use std::path::{Path, PathBuf};
 const SCANNED_DIRECTORIES: [&str; 3] = ["crates", "app/src-tauri", "xtask"];
 const GUARD_CONFIG: &str = "source-guard.json";
 const CLIPPY_CONFIG: &str = "clippy.toml";
-const ESLINT_CONFIG: &str = "app/ui/eslint.clean-code.json";
 
 struct SourceGuardConfig {
     comment_allowlist: HashSet<String>,
