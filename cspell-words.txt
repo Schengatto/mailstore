@@ -1,12 +1,14 @@
 appimage
 appindicator
 argon
+attachmentword
 autoconfig
 autoincrement
 base16ct
 base64ct
 behaviour
 blake
+bodyword
 cdylib
 chacha
 clippy
@@ -23,6 +25,7 @@ encryptor
 eprintln
 fastmail
 ffee
+foreignkey
 fsync
 getrandom
 guida
@@ -31,6 +34,7 @@ hkdf
 hmac
 icns
 imap
+invo
 ispdb
 jnirnr
 jsdom
@@ -43,6 +47,10 @@ mkfifo
 mklink
 msbe
 msvc
+newattachment
+newbody
+newsender
+newsubject
 noclobber
 normalisation
 normalises
@@ -51,9 +59,15 @@ nsis
 ntfs
 ntlm
 nvmrc
+oldattachment
+oldbody
+oldsender
+oldsubject
 patchelf
+perché
 pkce
 qkxze
+randomblob
 relock
 relocks
 reparsed
@@ -77,6 +91,7 @@ specta
 sqlcipher
 staticlib
 stdlib
+subjectword
 subkey
 subkeys
 tauri
@@ -86,8 +101,10 @@ tombstoned
 ueyg
 uidnext
 uidvalidity
+unindexed
 unixepoch
 unreviewed
+upserts
 usize
 virgilio
 vitest
