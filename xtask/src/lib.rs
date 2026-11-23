@@ -2,6 +2,7 @@ pub mod config_mirror;
 pub mod file_system;
 pub mod guard;
 pub mod guard_error;
+pub mod release_versions;
 pub mod rust_source;
 pub mod thresholds;
 pub mod workspace_lints;

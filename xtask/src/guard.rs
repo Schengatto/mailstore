@@ -1,6 +1,7 @@
 use crate::config_mirror::{ESLINT_CONFIG, check_clippy_config, check_eslint_config};
 use crate::file_system::{read_text, rust_files_under, slash_path};
 use crate::guard_error::GuardError;
+use crate::release_versions::release_version_violations;
 use crate::rust_source::{code_line_count, comment_lines};
 use crate::thresholds::{CLEAN_CODE, Violation};
 use crate::workspace_members::member_manifest_violations;
@@ -20,6 +21,7 @@ struct SourceGuardConfig {
 pub fn run_guard(repo_root: &Path) -> Result<Vec<Violation>, GuardError> {
     let config = load_config(repo_root)?;
     let mut violations = member_manifest_violations(repo_root)?;
+    violations.extend(release_version_violations(repo_root)?);
     violations.extend(config_mirror_violations(repo_root)?);
     for directory in SCANNED_DIRECTORIES {
         for file in rust_files_under(repo_root, &repo_root.join(directory))? {
