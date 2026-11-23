@@ -14,9 +14,15 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 mailstore-core = { path = "../../crates/mailstore-core" }
-tauri = { version = "2.12.5", features = [] }
+serde = { version = "1.0.229", features = ["derive"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+specta-typescript = "=0.0.15"
+tauri = { version = "2.12.5", features = ["specta"] }
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 
 [dev-dependencies]
+serde_json = "1.0.154"
+tauri = { version = "2.12.5", features = ["test"] }
 mailstore-vault = { path = "../../crates/mailstore-vault" }
 
 [lints]

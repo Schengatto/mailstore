@@ -8,6 +8,7 @@ use mailstore_core::{
 };
 use tauri::RunEvent;
 
+pub mod ipc;
 pub mod platform;
 
 const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
@@ -38,8 +39,14 @@ pub fn run() {
     if let Err(error) = spawn_idle_watchdog(&session, IDLE_CHECK_INTERVAL) {
         exit_with_error("error while starting the idle watchdog", error);
     }
+    let bindings = ipc::bindings_builder();
     let app = tauri::Builder::default()
+        .invoke_handler(bindings.invoke_handler())
         .manage(Arc::clone(&session))
+        .setup(move |app| {
+            bindings.mount_events(app);
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .unwrap_or_else(|error| exit_with_error("error while running MailStore", error));
     app.run(move |_, event| lock_on_exit(&session, &event));
