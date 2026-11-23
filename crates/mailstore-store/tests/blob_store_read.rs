@@ -2,7 +2,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use mailstore_store::{
-    BlobSealing, BlobStore, MemoryTombstones, MessageDigest, StoreError, Stored, Tombstones,
+    BlobSealing, BlobStore, MemoryTombstones, MessageDigest, MessageRef, StoreError, Stored,
+    Tombstones,
 };
 use mailstore_vault::{ArchiveId, Dek, VaultError, derive_subkeys};
 use sha2::{Digest, Sha256};
@@ -41,7 +42,7 @@ mod support {
         found
     }
 
-    pub fn put_new(store: &BlobStore<'_>, root: &Path, message: &[u8]) -> (MessageDigest, PathBuf) {
+    pub fn put_new(store: &BlobStore<'_>, root: &Path, message: &[u8]) -> (MessageRef, PathBuf) {
         let before = blob_files(root);
         let stored = store.put(message, &MemoryTombstones::default()).unwrap();
         assert!(matches!(stored, Stored::New(_)));
@@ -49,7 +50,7 @@ mod support {
             .into_iter()
             .find(|path| !before.contains(path))
             .unwrap();
-        (*stored.digest(), created)
+        (*stored.message_ref(), created)
     }
 
     pub fn pseudo_random_bytes(len: usize) -> Vec<u8> {
@@ -77,9 +78,9 @@ mod support {
         assert!(status.success());
     }
 
-    pub fn read_all(store: &BlobStore<'_>, digest: &MessageDigest) -> Vec<u8> {
+    pub fn read_all(store: &BlobStore<'_>, message: &MessageRef) -> Vec<u8> {
         let mut bytes = Vec::new();
-        let Ok(mut reader) = store.open(digest) else {
+        let Ok(mut reader) = store.open(message) else {
             panic!("blob must open");
         };
         reader.read_to_end(&mut bytes).unwrap();
@@ -98,8 +99,92 @@ fn open_returns_the_stored_bytes() {
         let large = store.put(&message[..], &tombstones).unwrap();
         let empty = store.put(&b""[..], &tombstones).unwrap();
 
-        assert_eq!(support::read_all(&store, large.digest()), message);
-        assert!(support::read_all(&store, empty.digest()).is_empty());
+        assert_eq!(support::read_all(&store, large.message_ref()), message);
+        assert!(support::read_all(&store, empty.message_ref()).is_empty());
+    });
+}
+
+#[test]
+fn put_reports_the_raw_length() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let message = support::pseudo_random_bytes(70_000);
+
+        let stored = store
+            .put(&message[..], &MemoryTombstones::default())
+            .unwrap();
+
+        assert_eq!(stored.message_ref().length, 70_000);
+    });
+}
+
+#[test]
+fn reader_stops_at_a_shorter_catalog_length() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let message = support::pseudo_random_bytes(200_000);
+        let stored = store
+            .put(&message[..], &MemoryTombstones::default())
+            .unwrap();
+        let capped = MessageRef {
+            length: 10,
+            ..*stored.message_ref()
+        };
+
+        let mut reader = store.open(&capped).unwrap();
+        let mut delivered = 0;
+        let mut chunk = [0u8; 4096];
+        let error = loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => panic!("the cap must fail before end of stream"),
+                Ok(read_len) => delivered += read_len,
+                Err(error) => break error,
+            }
+        };
+
+        assert!(delivered <= 10);
+        assert!(matches!(
+            StoreError::from_read_error(error),
+            StoreError::DigestMismatch
+        ));
+    });
+}
+
+#[test]
+fn reader_fails_when_blob_is_shorter_than_catalog_length() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let stored = store
+            .put(&b"From: a\r\n\r\nhello"[..], &MemoryTombstones::default())
+            .unwrap();
+        let inflated = MessageRef {
+            length: stored.message_ref().length + 1,
+            ..*stored.message_ref()
+        };
+
+        let mut reader = store.open(&inflated).unwrap();
+        let error = reader.read_to_end(&mut Vec::new()).unwrap_err();
+
+        assert!(matches!(
+            StoreError::from_read_error(error),
+            StoreError::DigestMismatch
+        ));
+    });
+}
+
+#[test]
+fn empty_message_round_trips() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+
+        let stored = store.put(&b""[..], &MemoryTombstones::default()).unwrap();
+
+        assert_eq!(stored.message_ref().length, 0);
+        assert!(support::read_all(&store, stored.message_ref()).is_empty());
     });
 }
 
@@ -108,11 +193,11 @@ fn swapped_blob_fails_digest_check() {
     support::for_each_sealing(|sealing| {
         let root = tempfile::tempdir().unwrap();
         let store = BlobStore::new(root.path(), sealing);
-        let (digest_a, path_a) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
+        let (message_a, path_a) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
         let (_, path_b) = support::put_new(&store, root.path(), b"From: b\r\n\r\nsecond");
         std::fs::copy(&path_b, &path_a).unwrap();
 
-        let mut reader = store.open(&digest_a).ok().unwrap();
+        let mut reader = store.open(&message_a).ok().unwrap();
         let error = reader.read_to_end(&mut Vec::new()).unwrap_err();
 
         assert!(matches!(
@@ -132,11 +217,11 @@ fn truncated_encrypted_blob_reports_vault_error() {
         let root = tempfile::tempdir().unwrap();
         let store = BlobStore::new(root.path(), sealing);
         let message = support::pseudo_random_bytes(1024);
-        let (digest, path) = support::put_new(&store, root.path(), &message);
+        let (message_ref, path) = support::put_new(&store, root.path(), &message);
         let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
         file.set_len(file.metadata().unwrap().len() - 10).unwrap();
 
-        let mut reader = store.open(&digest).ok().unwrap();
+        let mut reader = store.open(&message_ref).ok().unwrap();
         let error = reader.read_to_end(&mut Vec::new()).unwrap_err();
 
         assert!(matches!(
@@ -152,7 +237,10 @@ fn open_unknown_digest_is_not_found() {
         let root = tempfile::tempdir().unwrap();
         let store = BlobStore::new(root.path(), sealing);
 
-        let result = store.open(&MessageDigest::from_bytes([9; 32]));
+        let result = store.open(&MessageRef {
+            digest: MessageDigest::from_bytes([9; 32]),
+            length: 0,
+        });
 
         let Some(StoreError::Io(error)) = result.err() else {
             panic!("expected an I/O error");
@@ -176,7 +264,7 @@ fn delete_removes_blob_and_records_tombstone() {
         assert!(tombstones.contains(stored.digest()).unwrap());
         assert_eq!(
             store.put(&message[..], &tombstones).unwrap(),
-            Stored::Tombstoned(*stored.digest())
+            Stored::Tombstoned(*stored.message_ref())
         );
     });
 }
@@ -226,14 +314,17 @@ fn missing_archive_root_is_unavailable() {
         let parent = tempfile::tempdir().unwrap();
         let missing_root = parent.path().join("does-not-exist");
         let store = BlobStore::new(&missing_root, sealing);
-        let digest = MessageDigest::from_bytes(Sha256::digest(b"hello").into());
+        let message_ref = MessageRef {
+            digest: MessageDigest::from_bytes(Sha256::digest(b"hello").into()),
+            length: 5,
+        };
 
         assert!(matches!(
-            store.contains(&digest),
+            store.contains(&message_ref.digest),
             Err(StoreError::ArchiveUnavailable)
         ));
         assert!(matches!(
-            store.open(&digest),
+            store.open(&message_ref),
             Err(StoreError::ArchiveUnavailable)
         ));
         assert!(matches!(
@@ -267,16 +358,16 @@ fn directory_at_blob_path_is_rejected() {
     support::for_each_sealing(|sealing| {
         let root = tempfile::tempdir().unwrap();
         let store = BlobStore::new(root.path(), sealing);
-        let (digest, path) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
+        let (message_ref, path) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
 
         assert!(matches!(
-            store.contains(&digest),
+            store.contains(&message_ref.digest),
             Err(StoreError::UnexpectedEntry)
         ));
         assert!(matches!(
-            store.open(&digest),
+            store.open(&message_ref),
             Err(StoreError::UnexpectedEntry)
         ));
     });
@@ -288,17 +379,17 @@ fn symlinked_blob_is_rejected() {
     support::for_each_sealing(|sealing| {
         let root = tempfile::tempdir().unwrap();
         let store = BlobStore::new(root.path(), sealing);
-        let (digest_a, path_a) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
+        let (message_a, path_a) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
         let (_, path_b) = support::put_new(&store, root.path(), b"From: b\r\n\r\nsecond");
         std::fs::remove_file(&path_a).unwrap();
         std::os::unix::fs::symlink(&path_b, &path_a).unwrap();
 
         assert!(matches!(
-            store.contains(&digest_a),
+            store.contains(&message_a.digest),
             Err(StoreError::UnexpectedEntry)
         ));
         assert!(matches!(
-            store.open(&digest_a),
+            store.open(&message_a),
             Err(StoreError::UnexpectedEntry)
         ));
     });
@@ -311,7 +402,7 @@ fn symlinked_shard_dir_is_rejected() {
         let root = tempfile::tempdir().unwrap();
         let store = BlobStore::new(root.path(), sealing);
         let message = b"From: a\r\n\r\nfirst";
-        let (digest, path) = support::put_new(&store, root.path(), message);
+        let (message_ref, path) = support::put_new(&store, root.path(), message);
         let shard_dir = path.parent().unwrap().to_path_buf();
         let moved_shard = root.path().join("moved-shard");
         std::fs::rename(&shard_dir, &moved_shard).unwrap();
@@ -322,7 +413,7 @@ fn symlinked_shard_dir_is_rejected() {
             Err(StoreError::UnexpectedEntry)
         ));
         assert!(matches!(
-            store.open(&digest),
+            store.open(&message_ref),
             Err(StoreError::UnexpectedEntry)
         ));
     });
@@ -334,7 +425,7 @@ fn fifo_blob_is_rejected() {
     support::for_each_sealing(|sealing| {
         let root = tempfile::tempdir().unwrap();
         let store = BlobStore::new(root.path(), sealing);
-        let (digest, path) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
+        let (message_ref, path) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
         std::fs::remove_file(&path).unwrap();
         let created = std::process::Command::new("mkfifo")
             .arg(&path)
@@ -343,11 +434,11 @@ fn fifo_blob_is_rejected() {
         assert!(created.success());
 
         assert!(matches!(
-            store.contains(&digest),
+            store.contains(&message_ref.digest),
             Err(StoreError::UnexpectedEntry)
         ));
         assert!(matches!(
-            store.open(&digest),
+            store.open(&message_ref),
             Err(StoreError::UnexpectedEntry)
         ));
     });
@@ -360,7 +451,7 @@ fn junctioned_shard_dir_is_rejected() {
         let root = tempfile::tempdir().unwrap();
         let store = BlobStore::new(root.path(), sealing);
         let message = b"From: a\r\n\r\nfirst";
-        let (digest, path) = support::put_new(&store, root.path(), message);
+        let (message_ref, path) = support::put_new(&store, root.path(), message);
         let shard_dir = path.parent().unwrap().to_path_buf();
         let moved_shard = root.path().join("moved-shard");
         std::fs::rename(&shard_dir, &moved_shard).unwrap();
@@ -371,11 +462,11 @@ fn junctioned_shard_dir_is_rejected() {
             Err(StoreError::UnexpectedEntry)
         ));
         assert!(matches!(
-            store.contains(&digest),
+            store.contains(&message_ref.digest),
             Err(StoreError::UnexpectedEntry)
         ));
         assert!(matches!(
-            store.open(&digest),
+            store.open(&message_ref),
             Err(StoreError::UnexpectedEntry)
         ));
     });
@@ -398,6 +489,6 @@ fn junctioned_archive_root_is_accepted() {
             .unwrap();
 
         assert!(matches!(stored, Stored::New(_)));
-        assert_eq!(support::read_all(&store, stored.digest()), message);
+        assert_eq!(support::read_all(&store, stored.message_ref()), message);
     });
 }

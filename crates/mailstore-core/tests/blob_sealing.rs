@@ -47,7 +47,7 @@ mod support {
         let store = BlobStore::new(archive_root, sealing);
         let stored = store.put(MESSAGE, &MemoryTombstones::default()).unwrap();
         let mut read_back = Vec::new();
-        let Ok(mut reader) = store.open(stored.digest()) else {
+        let Ok(mut reader) = store.open(stored.message_ref()) else {
             panic!("stored blob must open");
         };
         reader.read_to_end(&mut read_back).unwrap();
