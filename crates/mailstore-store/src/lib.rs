@@ -3,6 +3,7 @@ mod digest;
 mod durability;
 mod error;
 mod hashing;
+mod media_checks;
 mod sealing;
 mod stored;
 mod temp_files;

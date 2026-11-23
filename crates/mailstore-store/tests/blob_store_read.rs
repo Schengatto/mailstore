@@ -206,3 +206,136 @@ fn leftover_temp_file_is_invisible_and_swept() {
         assert!(store.contains(stored.digest()).unwrap());
     });
 }
+
+#[test]
+fn missing_archive_root_is_unavailable() {
+    support::for_each_sealing(|sealing| {
+        let parent = tempfile::tempdir().unwrap();
+        let missing_root = parent.path().join("does-not-exist");
+        let store = BlobStore::new(&missing_root, sealing);
+        let digest = MessageDigest::from_bytes(Sha256::digest(b"hello").into());
+
+        assert!(matches!(
+            store.contains(&digest),
+            Err(StoreError::ArchiveUnavailable)
+        ));
+        assert!(matches!(
+            store.open(&digest),
+            Err(StoreError::ArchiveUnavailable)
+        ));
+        assert!(matches!(
+            store.sweep_temp_files(),
+            Err(StoreError::ArchiveUnavailable)
+        ));
+        assert!(!missing_root.exists());
+    });
+}
+
+#[test]
+fn delete_under_missing_archive_root_leaves_tombstones_untouched() {
+    support::for_each_sealing(|sealing| {
+        let parent = tempfile::tempdir().unwrap();
+        let missing_root = parent.path().join("does-not-exist");
+        let store = BlobStore::new(&missing_root, sealing);
+        let digest = MessageDigest::from_bytes(Sha256::digest(b"hello").into());
+        let mut tombstones = MemoryTombstones::default();
+
+        assert!(matches!(
+            store.delete(&digest, &mut tombstones),
+            Err(StoreError::ArchiveUnavailable)
+        ));
+        assert!(!tombstones.contains(&digest).unwrap());
+        assert!(!missing_root.exists());
+    });
+}
+
+#[test]
+fn directory_at_blob_path_is_rejected() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let (digest, path) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+
+        assert!(matches!(
+            store.contains(&digest),
+            Err(StoreError::UnexpectedEntry)
+        ));
+        assert!(matches!(
+            store.open(&digest),
+            Err(StoreError::UnexpectedEntry)
+        ));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_blob_is_rejected() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let (digest_a, path_a) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
+        let (_, path_b) = support::put_new(&store, root.path(), b"From: b\r\n\r\nsecond");
+        std::fs::remove_file(&path_a).unwrap();
+        std::os::unix::fs::symlink(&path_b, &path_a).unwrap();
+
+        assert!(matches!(
+            store.contains(&digest_a),
+            Err(StoreError::UnexpectedEntry)
+        ));
+        assert!(matches!(
+            store.open(&digest_a),
+            Err(StoreError::UnexpectedEntry)
+        ));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_shard_dir_is_rejected() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let message = b"From: a\r\n\r\nfirst";
+        let (digest, path) = support::put_new(&store, root.path(), message);
+        let shard_dir = path.parent().unwrap().to_path_buf();
+        let moved_shard = root.path().join("moved-shard");
+        std::fs::rename(&shard_dir, &moved_shard).unwrap();
+        std::os::unix::fs::symlink(&moved_shard, &shard_dir).unwrap();
+
+        assert!(matches!(
+            store.put(&message[..], &MemoryTombstones::default()),
+            Err(StoreError::UnexpectedEntry)
+        ));
+        assert!(matches!(
+            store.open(&digest),
+            Err(StoreError::UnexpectedEntry)
+        ));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn fifo_blob_is_rejected() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let (digest, path) = support::put_new(&store, root.path(), b"From: a\r\n\r\nfirst");
+        std::fs::remove_file(&path).unwrap();
+        let created = std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(created.success());
+
+        assert!(matches!(
+            store.contains(&digest),
+            Err(StoreError::UnexpectedEntry)
+        ));
+        assert!(matches!(
+            store.open(&digest),
+            Err(StoreError::UnexpectedEntry)
+        ));
+    });
+}

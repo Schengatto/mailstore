@@ -8,6 +8,10 @@ use crate::digest::MessageDigest;
 use crate::durability::sync_directory;
 use crate::error::StoreError;
 use crate::hashing::HashingReader;
+use crate::media_checks::{
+    ensure_real_directory, open_regular_file, require_archive_root, require_real_directory,
+    require_regular_file,
+};
 use crate::sealing::BlobSealing;
 use crate::stored::Stored;
 use crate::temp_files;
@@ -18,6 +22,7 @@ const BLOBS_DIR: &str = "blobs";
 const SHARD_LEN: usize = 2;
 
 pub struct BlobStore<'vault> {
+    archive_root: PathBuf,
     blobs_dir: PathBuf,
     sealing: BlobSealing<'vault>,
 }
@@ -25,6 +30,7 @@ pub struct BlobStore<'vault> {
 impl<'vault> BlobStore<'vault> {
     pub fn new(archive_root: &Path, sealing: BlobSealing<'vault>) -> Self {
         Self {
+            archive_root: archive_root.to_path_buf(),
             blobs_dir: archive_root.join(BLOBS_DIR),
             sealing,
         }
@@ -35,7 +41,8 @@ impl<'vault> BlobStore<'vault> {
         message: impl Read,
         tombstones: &impl Tombstones,
     ) -> Result<Stored, StoreError> {
-        fs::create_dir_all(&self.blobs_dir)?;
+        require_archive_root(&self.archive_root)?;
+        ensure_real_directory(&self.blobs_dir)?;
         let (staged, digest) = self.stage(message)?;
         if tombstones.contains(&digest)? {
             return Ok(Stored::Tombstoned(digest));
@@ -47,7 +54,10 @@ impl<'vault> BlobStore<'vault> {
     }
 
     pub fn contains(&self, digest: &MessageDigest) -> Result<bool, StoreError> {
-        Ok(self.blob_path(digest).try_exists()?)
+        match self.blob_path_in_real_shard(digest)? {
+            Some(blob_path) => require_regular_file(&blob_path),
+            None => Ok(false),
+        }
     }
 
     pub(crate) fn blob_path(&self, digest: &MessageDigest) -> PathBuf {
@@ -62,8 +72,25 @@ impl<'vault> BlobStore<'vault> {
         (shard_dir, blob_path)
     }
 
-    pub fn open(&self, digest: &MessageDigest) -> Result<VerifiedBlobReader<File>, StoreError> {
-        let file = File::open(self.blob_path(digest))?;
+    fn blob_path_in_real_shard(
+        &self,
+        digest: &MessageDigest,
+    ) -> Result<Option<PathBuf>, StoreError> {
+        require_archive_root(&self.archive_root)?;
+        let (shard_dir, blob_path) = self.locate(digest);
+        let shard_is_real =
+            require_real_directory(&self.blobs_dir)? && require_real_directory(&shard_dir)?;
+        Ok(shard_is_real.then_some(blob_path))
+    }
+
+    pub fn open(
+        &self,
+        digest: &MessageDigest,
+    ) -> Result<VerifiedBlobReader<'vault, File>, StoreError> {
+        if !self.contains(digest)? {
+            return Err(io::Error::from(ErrorKind::NotFound).into());
+        }
+        let file = open_regular_file(&self.blob_path(digest))?;
         let reader = self
             .sealing
             .open_reader(file)
@@ -76,14 +103,22 @@ impl<'vault> BlobStore<'vault> {
         digest: &MessageDigest,
         tombstones: &mut impl Tombstones,
     ) -> Result<(), StoreError> {
+        let blob_path = self.blob_path_in_real_shard(digest)?;
         tombstones.insert(*digest)?;
-        match fs::remove_file(self.blob_path(digest)) {
+        let Some(blob_path) = blob_path else {
+            return Ok(());
+        };
+        match fs::remove_file(blob_path) {
             Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         }
     }
 
     pub fn sweep_temp_files(&self) -> Result<usize, StoreError> {
+        require_archive_root(&self.archive_root)?;
+        if !require_real_directory(&self.blobs_dir)? {
+            return Ok(0);
+        }
         temp_files::sweep(&self.blobs_dir)
     }
 
@@ -102,8 +137,7 @@ impl<'vault> BlobStore<'vault> {
 
     fn publish(&self, staged: NamedTempFile, digest: MessageDigest) -> Result<Stored, StoreError> {
         let (shard_dir, blob_path) = self.locate(&digest);
-        let shard_is_new = !shard_dir.try_exists()?;
-        fs::create_dir_all(&shard_dir)?;
+        let shard_is_new = ensure_real_directory(&shard_dir)?;
         match staged.persist_noclobber(&blob_path) {
             Ok(_) => {}
             Err(failure) if failure.error.kind() == ErrorKind::AlreadyExists => {
