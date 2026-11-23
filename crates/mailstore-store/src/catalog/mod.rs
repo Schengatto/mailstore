@@ -13,6 +13,7 @@ mod search;
 mod tombstones;
 
 pub use key::CatalogKey;
+pub use search::{CatalogSearch, MessageText, SearchPage, SearchResults};
 pub use tombstones::CatalogTombstones;
 
 pub(crate) const CATALOG_FILE: &str = "catalog.db";
@@ -44,6 +45,10 @@ impl<'vault> Catalog<'vault> {
 
     pub fn tombstones(&self) -> CatalogTombstones<'_> {
         CatalogTombstones::new(self.connection())
+    }
+
+    pub fn search(&self) -> CatalogSearch<'_> {
+        CatalogSearch::new(self.connection())
     }
 
     pub(crate) fn connection(&self) -> &Connection {

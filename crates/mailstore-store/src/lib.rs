@@ -13,7 +13,9 @@ mod tombstones;
 mod verified_reader;
 
 pub use blob_store::BlobStore;
-pub use catalog::{Catalog, CatalogKey, CatalogTombstones};
+pub use catalog::{
+    Catalog, CatalogKey, CatalogSearch, CatalogTombstones, MessageText, SearchPage, SearchResults,
+};
 pub use digest::MessageDigest;
 pub use error::StoreError;
 pub use message_ref::MessageRef;
