@@ -1,4 +1,8 @@
-use std::path::Path;
+#[cfg(unix)]
+use std::fs::OpenOptions;
+#[cfg(unix)]
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 
@@ -7,6 +11,10 @@ use super::key::CatalogKey;
 use super::migrations::{MIGRATIONS, catalog_error, migrate, schema_version, supported_version};
 use crate::error::StoreError;
 use crate::media_checks::{require_archive_root, require_regular_file};
+
+const SIDE_FILE_SUFFIXES: [&str; 3] = ["-journal", "-wal", "-shm"];
+#[cfg(unix)]
+const PRIVATE_FILE_MODE: u32 = 0o600;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -33,8 +41,15 @@ pub(super) fn connect(
 ) -> Result<Connection, StoreError> {
     require_archive_root(archive_root)?;
     let path = archive_root.join(CATALOG_FILE);
-    if !require_regular_file(&path)? && mode == Mode::Open {
+    let exists = require_regular_file(&path)?;
+    if !exists && mode == Mode::Open {
         return Err(StoreError::CatalogMissing);
+    }
+    for suffix in SIDE_FILE_SUFFIXES {
+        require_regular_file(&side_file_path(&path, suffix))?;
+    }
+    if !exists {
+        create_private_file(&path)?;
     }
     let mut connection = Connection::open_with_flags(&path, mode.flags()).map_err(catalog_error)?;
     apply_key(&connection, key)?;
@@ -48,6 +63,9 @@ fn apply_key(connection: &Connection, key: CatalogKey<'_>) -> Result<(), StoreEr
     let Some(statement) = key.key_statement() else {
         return Ok(());
     };
+    connection
+        .execute_batch("PRAGMA cipher_memory_security = ON")
+        .map_err(catalog_error)?;
     connection
         .execute_batch(statement.as_str())
         .map_err(keying_failed)?;
@@ -64,6 +82,33 @@ fn apply_key(connection: &Connection, key: CatalogKey<'_>) -> Result<(), StoreEr
 
 fn keying_failed(_error: rusqlite::Error) -> StoreError {
     StoreError::Catalog("catalog keying failed".into())
+}
+
+fn side_file_path(catalog_path: &Path, suffix: &str) -> PathBuf {
+    let mut side_file = catalog_path.as_os_str().to_owned();
+    side_file.push(suffix);
+    PathBuf::from(side_file)
+}
+
+#[cfg(unix)]
+fn create_private_file(path: &Path) -> Result<(), StoreError> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(PRIVATE_FILE_MODE)
+        .open(path)
+    {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(not(unix))]
+fn create_private_file(_path: &Path) -> Result<(), StoreError> {
+    Ok(())
 }
 
 fn require_state_for(connection: &Connection, mode: Mode) -> Result<(), StoreError> {
@@ -108,6 +153,26 @@ fn apply_pragmas(connection: &Connection) -> Result<(), StoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use secrecy::SecretBox;
+
+    #[test]
+    fn keying_turns_memory_security_on() {
+        let secret = SecretBox::new(Box::new([7u8; 32]));
+        let connection = Connection::open_in_memory().unwrap();
+
+        apply_key(&connection, CatalogKey::Encrypted(&secret)).unwrap();
+
+        let state: String = connection
+            .query_row("PRAGMA cipher_memory_security", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(state, "1");
+    }
+
+    #[test]
+    fn side_file_path_appends_the_suffix_to_the_catalog_name() {
+        let side_file = side_file_path(Path::new("archive/catalog.db"), "-journal");
+        assert_eq!(side_file, Path::new("archive/catalog.db-journal"));
+    }
 
     #[test]
     fn keying_failure_does_not_carry_the_statement_text() {
