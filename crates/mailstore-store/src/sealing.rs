@@ -1,7 +1,7 @@
 use std::fs::File;
-use std::io;
+use std::io::{self, Read};
 
-use mailstore_vault::{ArchiveId, BlobName, BlobWriter, Subkeys};
+use mailstore_vault::{ArchiveId, BlobName, BlobReader, BlobWriter, Subkeys};
 
 use crate::digest::MessageDigest;
 
@@ -32,6 +32,16 @@ impl BlobSealing<'_> {
                 archive_id,
             } => BlobWriter::encrypted(file, subkeys, archive_id),
             Self::Plaintext => BlobWriter::plaintext(file),
+        }
+    }
+
+    pub(crate) fn open_reader<R: Read>(&self, input: R) -> io::Result<BlobReader<R>> {
+        match self {
+            Self::Encrypted {
+                subkeys,
+                archive_id,
+            } => BlobReader::encrypted(input, subkeys, archive_id),
+            Self::Plaintext => BlobReader::plaintext(input),
         }
     }
 }
