@@ -14,7 +14,8 @@ mod verified_reader;
 
 pub use blob_store::BlobStore;
 pub use catalog::{
-    Catalog, CatalogKey, CatalogSearch, CatalogTombstones, MessageText, SearchPage, SearchResults,
+    Catalog, CatalogKey, CatalogSearch, CatalogTombstones, MessageText, RebuildFailure,
+    RebuildReport, SearchPage, SearchResults, TextExtractor,
 };
 pub use digest::MessageDigest;
 pub use error::StoreError;
