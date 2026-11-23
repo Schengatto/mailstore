@@ -1,0 +1,44 @@
+use rusqlite::{Connection, OptionalExtension};
+
+use crate::digest::MessageDigest;
+use crate::error::StoreError;
+use crate::tombstones::Tombstones;
+
+pub struct CatalogTombstones<'catalog> {
+    connection: &'catalog Connection,
+}
+
+impl<'catalog> CatalogTombstones<'catalog> {
+    pub(super) fn new(connection: &'catalog Connection) -> Self {
+        Self { connection }
+    }
+}
+
+fn tombstone_error(error: rusqlite::Error) -> StoreError {
+    StoreError::Tombstones(Box::new(error))
+}
+
+impl Tombstones for CatalogTombstones<'_> {
+    fn contains(&self, digest: &MessageDigest) -> Result<bool, StoreError> {
+        let found: Option<i64> = self
+            .connection
+            .query_row(
+                "SELECT 1 FROM tombstones WHERE digest = ?1",
+                [digest.as_bytes().as_slice()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(tombstone_error)?;
+        Ok(found.is_some())
+    }
+
+    fn insert(&mut self, digest: MessageDigest) -> Result<(), StoreError> {
+        self.connection
+            .execute(
+                "INSERT OR IGNORE INTO tombstones (digest, deleted_at) VALUES (?1, unixepoch())",
+                [digest.as_bytes().as_slice()],
+            )
+            .map_err(tombstone_error)?;
+        Ok(())
+    }
+}

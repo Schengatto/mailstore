@@ -2,6 +2,7 @@ appimage
 appindicator
 argon
 autoconfig
+autoincrement
 base16ct
 base64ct
 behaviour
@@ -21,6 +22,7 @@ egui
 encryptor
 eprintln
 fastmail
+ffee
 fsync
 getrandom
 guida
@@ -42,6 +44,7 @@ mklink
 msbe
 msvc
 noclobber
+notadb
 normalisation
 normalises
 nsis

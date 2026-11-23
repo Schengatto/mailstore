@@ -13,6 +13,7 @@ session.
 - **Vault format**: `docs/architecture/vault-format.md`.
 - **Blob format**: `docs/architecture/blob-format.md`.
 - **Vault session**: `docs/architecture/vault-session.md`.
+- **Catalog**: `docs/architecture/catalog.md`.
 - **Legacy app**: `Schengatto/mailstore-linux` (Electron). Read it for behaviour to port;
   never copy its Italian identifiers or comments.
 
