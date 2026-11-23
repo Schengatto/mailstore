@@ -41,7 +41,7 @@ fn call_vault_status(session: &SharedSession<SystemClock>) -> Result<Value, Valu
         cmd: "vault_status".into(),
         callback: CallbackFn(0),
         error: CallbackFn(1),
-        url: "http://tauri.localhost".parse().unwrap(),
+        url: webview.url().unwrap(),
         body: InvokeBody::default(),
         headers: Default::default(),
         invoke_key: INVOKE_KEY.to_string(),
