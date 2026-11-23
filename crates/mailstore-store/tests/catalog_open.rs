@@ -266,6 +266,19 @@ fn junctioned_catalog_is_rejected() {
 
 #[cfg(unix)]
 #[test]
+fn archive_root_behind_a_link_is_accepted() {
+    let real_root = tempfile::tempdir().unwrap();
+    let links = tempfile::tempdir().unwrap();
+    let linked_root = links.path().join("archive");
+    std::os::unix::fs::symlink(real_root.path(), &linked_root).unwrap();
+
+    drop(Catalog::create(&linked_root, CatalogKey::Plaintext).unwrap());
+    assert!(Catalog::open(&linked_root, CatalogKey::Plaintext).is_ok());
+    assert!(real_root.path().join("catalog.db").is_file());
+}
+
+#[cfg(unix)]
+#[test]
 fn created_catalog_is_private_to_the_owner() {
     use std::os::unix::fs::PermissionsExt;
 
