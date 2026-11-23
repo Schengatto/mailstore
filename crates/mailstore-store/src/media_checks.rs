@@ -106,3 +106,41 @@ fn open_without_following(path: &Path) -> io::Result<File> {
 fn open_without_following(path: &Path) -> io::Result<File> {
     File::open(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn not_found_is_missing_media() {
+        let error = io::Error::from(ErrorKind::NotFound);
+        assert!(is_missing_media(&error));
+    }
+
+    #[test]
+    fn permission_denied_kind_is_not_missing_media() {
+        let error = io::Error::from(ErrorKind::PermissionDenied);
+        assert!(!is_missing_media(&error));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn device_not_ready_is_missing_media() {
+        let error = io::Error::from_raw_os_error(ERROR_NOT_READY);
+        assert!(is_missing_media(&error));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn invalid_drive_is_missing_media() {
+        let error = io::Error::from_raw_os_error(ERROR_INVALID_DRIVE);
+        assert!(is_missing_media(&error));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn access_denied_os_error_is_not_missing_media() {
+        let error = io::Error::from_raw_os_error(5);
+        assert!(!is_missing_media(&error));
+    }
+}
