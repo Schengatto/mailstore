@@ -2,7 +2,8 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use mailstore_store::{
-    BlobSealing, BlobStore, MemoryTombstones, MessageDigest, StoreError, Stored, Tombstones,
+    BlobSealing, BlobStore, MemoryTombstones, MessageDigest, MessageRef, StoreError, Stored,
+    Tombstones,
 };
 use mailstore_vault::{ArchiveId, Dek, derive_subkeys};
 use sha2::{Digest, Sha256};
@@ -74,10 +75,10 @@ fn same_message_twice_is_stored_once() {
         let first = store.put(MESSAGE, &tombstones).unwrap();
         let second = store.put(MESSAGE, &tombstones).unwrap();
 
-        let Stored::New(digest) = first else {
+        let Stored::New(message_ref) = first else {
             panic!("first put must be new: {first:?}");
         };
-        assert_eq!(second, Stored::Existing(digest));
+        assert_eq!(second, Stored::Existing(message_ref));
         let all_files = support::files_under(&root.path().join("blobs"));
         assert_eq!(all_files.len(), 1);
         let blob_file = &all_files[0];
@@ -153,7 +154,11 @@ fn tombstoned_message_is_not_archived() {
 
         let stored = store.put(MESSAGE, &tombstones).unwrap();
 
-        assert_eq!(stored, Stored::Tombstoned(digest));
+        let expected = MessageRef {
+            digest,
+            length: MESSAGE.len() as u64,
+        };
+        assert_eq!(stored, Stored::Tombstoned(expected));
         assert!(support::files_under(&root.path().join("blobs")).is_empty());
     });
 }

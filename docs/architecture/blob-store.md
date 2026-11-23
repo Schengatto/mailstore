@@ -148,7 +148,7 @@ not break callers.
 ## Verification on read
 
 `open` returns a reader that hashes the content while it is read. At the end of the stream
-the hash is compared with the requested digest. A mismatch is an `InvalidData` error that
+the hash is compared with the requested digest and the byte count with the requested length. A mismatch is an `InvalidData` error that
 carries `StoreError::DigestMismatch`. `StoreError::from_read_error` turns it back into the
 store error, and also turns a `VaultError` from the blob reader into `StoreError::Vault`.
 
@@ -168,9 +168,12 @@ The reader carries the lifetime of the `BlobSealing` that opened it. In encrypte
 holds the blob key, so it cannot outlive the borrow of the unlocked vault. The compiler
 refuses to lock the session while a reader is still alive.
 
-In plaintext mode there is no limit on the output size yet. A crafted zstd frame can expand
-without bound. The catalog (MAIL-27) will hold the length of every message, and the reader
-will stop at that length.
+`put` counts the bytes it reads and returns a `MessageRef`, the digest and the raw length
+of the message. `open` takes a `MessageRef`. In both modes the reader reads at most
+`length + 1` bytes more than it has delivered, and fails with `DigestMismatch` as soon as
+the output passes `length`. A crafted zstd frame therefore cannot expand without bound.
+A stream that ends before `length` bytes also fails with `DigestMismatch`. The catalog
+(MAIL-27) stores the length of every message and rebuilds the `MessageRef` on read.
 
 ## Out of scope
 
