@@ -92,6 +92,7 @@ worktrees
 wsrl
 xchacha
 xoauth
+zeroblob
 xorshift
 xtask
 zeroize

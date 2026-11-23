@@ -1,4 +1,5 @@
 mod blob_store;
+mod catalog;
 mod digest;
 mod durability;
 mod error;
