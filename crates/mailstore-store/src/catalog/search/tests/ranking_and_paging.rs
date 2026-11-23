@@ -14,22 +14,47 @@ fn seed_indexed(
         .collect()
 }
 
-#[test]
-fn subject_hit_ranks_before_body_only_hit() {
+const LONGER_HIT: &str = "invoice alpha";
+
+fn assert_weighted_hit_ranks_first(winner: &MessageText, losers: &MessageText) {
     let (_root, catalog) = new_catalog();
-    let body_only = seed_message(&catalog, 1, 1);
-    let subject_hit = seed_message(&catalog, 2, 1);
     let search = catalog.search();
-    search.index(&subject_hit, &text("invoice", "")).unwrap();
-    search.index(&body_only, &text("hello", "invoice")).unwrap();
-    let newest_body_only = seed_message(&catalog, 3, 1);
-    search
-        .index(&newest_body_only, &text("hello", "invoice"))
-        .unwrap();
+    let winner_digest = seed_message(&catalog, 1, 1);
+    search.index(&winner_digest, winner).unwrap();
+    for number in 2..=4 {
+        let loser_digest = seed_message(&catalog, number, 1);
+        search.index(&loser_digest, losers).unwrap();
+    }
 
     let found = digests(&search.search("invoice", first_page(10)).unwrap());
 
-    assert_eq!(found[0], subject_hit);
+    assert_eq!(found.len(), 4);
+    assert_eq!(found[0], winner_digest);
+}
+
+#[test]
+fn subject_hit_ranks_before_body_only_hit() {
+    assert_weighted_hit_ranks_first(&text(LONGER_HIT, ""), &text("", "invoice"));
+}
+
+#[test]
+fn sender_hit_ranks_before_body_only_hit() {
+    let sender_hit = MessageText {
+        from_address: LONGER_HIT.to_owned(),
+        ..MessageText::default()
+    };
+
+    assert_weighted_hit_ranks_first(&sender_hit, &text("", "invoice"));
+}
+
+#[test]
+fn body_hit_ranks_before_attachment_only_hit() {
+    let attachment_only = MessageText {
+        attachments_text: "invoice".to_owned(),
+        ..MessageText::default()
+    };
+
+    assert_weighted_hit_ranks_first(&text("", LONGER_HIT), &attachment_only);
 }
 
 #[test]
