@@ -78,7 +78,12 @@ fn same_message_twice_is_stored_once() {
             panic!("first put must be new: {first:?}");
         };
         assert_eq!(second, Stored::Existing(digest));
-        assert_eq!(support::blob_files(root.path()).len(), 1);
+        let all_files = support::files_under(&root.path().join("blobs"));
+        assert_eq!(all_files.len(), 1);
+        let blob_file = &all_files[0];
+        let file_stem = blob_file.file_stem().unwrap().to_str().unwrap();
+        let shard_name = blob_file.parent().unwrap().file_name().unwrap();
+        assert_eq!(shard_name, &file_stem[..2]);
     });
 }
 

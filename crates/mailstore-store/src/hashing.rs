@@ -17,8 +17,8 @@ impl<R: Read> HashingReader<R> {
         }
     }
 
-    pub(crate) fn into_digest(self) -> MessageDigest {
-        MessageDigest::from_bytes(self.hasher.finalize().into())
+    pub(crate) fn digest(&self) -> MessageDigest {
+        MessageDigest::from_bytes(self.hasher.clone().finalize().into())
     }
 }
 
