@@ -4,7 +4,6 @@ fn quote(word: &str) -> String {
     format!("\"{}\"", word.replace('"', "\"\""))
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn escape_query(raw: &str) -> Option<String> {
     let mut terms: Vec<String> = raw
         .split_whitespace()
