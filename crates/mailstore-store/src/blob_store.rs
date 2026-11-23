@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use tempfile::{Builder, NamedTempFile};
 
 use crate::digest::MessageDigest;
-use crate::durability::sync_directory;
+use crate::durability::{sync_directory, sync_published_entry};
 use crate::error::StoreError;
 use crate::hashing::HashingReader;
 use crate::media_checks::{
@@ -145,6 +145,7 @@ impl<'vault> BlobStore<'vault> {
             }
             Err(failure) => return Err(failure.error.into()),
         }
+        sync_published_entry(&blob_path)?;
         sync_directory(&shard_dir)?;
         if shard_is_new {
             sync_directory(&self.blobs_dir)?;
