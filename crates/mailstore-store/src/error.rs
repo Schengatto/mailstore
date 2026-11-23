@@ -4,6 +4,7 @@ use std::io;
 use mailstore_vault::VaultError;
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum StoreError {
     #[error("blob store I/O failed: {0}")]
     Io(#[from] io::Error),
@@ -11,6 +12,12 @@ pub enum StoreError {
     Vault(#[from] VaultError),
     #[error("blob content does not match its digest")]
     DigestMismatch,
+    #[error("archive folder is not available")]
+    ArchiveUnavailable,
+    #[error("unexpected link or special file in the archive")]
+    UnexpectedEntry,
+    #[error("tombstone store failed: {0}")]
+    Tombstones(#[source] Box<dyn Error + Send + Sync>),
 }
 
 impl StoreError {
