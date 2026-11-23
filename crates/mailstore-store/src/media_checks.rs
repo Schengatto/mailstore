@@ -8,13 +8,35 @@ use crate::error::StoreError;
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
 #[cfg(windows)]
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+#[cfg(windows)]
+const ERROR_INVALID_DRIVE: i32 = 15;
+#[cfg(windows)]
+const ERROR_NOT_READY: i32 = 21;
 
 pub(crate) fn require_archive_root(archive_root: &Path) -> Result<(), StoreError> {
-    if require_real_directory(archive_root)? {
-        Ok(())
-    } else {
-        Err(StoreError::ArchiveUnavailable)
+    match fs::metadata(archive_root) {
+        Ok(metadata) if metadata.is_dir() => Ok(()),
+        Ok(_) => Err(StoreError::UnexpectedEntry),
+        Err(error) if is_missing_media(&error) => Err(StoreError::ArchiveUnavailable),
+        Err(error) => Err(error.into()),
     }
+}
+
+fn is_missing_media(error: &io::Error) -> bool {
+    error.kind() == ErrorKind::NotFound || is_missing_drive(error)
+}
+
+#[cfg(windows)]
+fn is_missing_drive(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(ERROR_NOT_READY | ERROR_INVALID_DRIVE)
+    )
+}
+
+#[cfg(not(windows))]
+fn is_missing_drive(_error: &io::Error) -> bool {
+    false
 }
 
 pub(crate) fn require_real_directory(path: &Path) -> Result<bool, StoreError> {
