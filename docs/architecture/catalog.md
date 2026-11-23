@@ -1,9 +1,9 @@
 # Catalog
 
 The catalog is the archive's index: accounts, folders, message metadata, placements,
-tombstones and credentials. It is one SQLite file, encrypted with SQLCipher when the vault is
-encrypted. It lives in `mailstore-store`, module `catalog`. Message bytes stay in the blob
-store; the catalog only holds metadata and the digest that points to a blob.
+tombstones, credentials and the full-text index. It is one SQLite file, encrypted with
+SQLCipher when the vault is encrypted. It lives in `mailstore-store`, module `catalog`.
+Message bytes stay in the blob store; the catalog only holds metadata and the digest that points to a blob.
 
 This document is for a second implementer and for an auditor.
 
@@ -135,6 +135,31 @@ path from the digest and the sealing mode. `size_bytes` becomes `length`.
 Credentials and tokens live in the catalog, so they are encrypted with it. A plaintext vault
 stores them in clear text; that is the cost of the plaintext mode.
 
+## Schema v2
+
+Migration 2 adds the full-text index. `message_text` is the only table that is written;
+`message_fts` is derived from it.
+
+- `message_text(message_id, subject, from_address, body_text, attachments_text)`: one row per
+  indexed message. `message_id` is the primary key and references `messages(id)` with
+  `ON DELETE CASCADE`. The four text columns are `NOT NULL DEFAULT ''`. `STRICT`.
+- `message_fts`: an FTS5 virtual table over the same four columns, in external-content mode
+  (`content = 'message_text'`, `content_rowid = 'message_id'`). The index stores no copy of the
+  text. Tokenizer: `unicode61 remove_diacritics 2`, so matching ignores case and diacritics.
+
+Three triggers on `message_text` keep the index in step. Insert adds the row to `message_fts`.
+Delete sends the FTS5 `'delete'` command with the old values. Update sends `'delete'` with the
+old values, then inserts the new ones. The `'delete'` command needs the exact old values, so a
+write that bypasses `message_text` leaves the index wrong.
+
+Rule: every write goes through `message_text`, never through `message_fts`. A deleted message
+removes its `message_text` row by cascade, and the delete trigger removes its index entries.
+
+The migration backfills one row per existing message, with `subject` and `from_address` taken
+from `messages` (null becomes `''`) and empty body and attachment text. A catalog that
+migrates from v1 can search by subject and sender at once. The full text comes from `rebuild`
+(see [Search](#search)).
+
 ## Tombstones
 
 `Catalog::tombstones()` returns a `CatalogTombstones`, which implements the store's
@@ -148,6 +173,97 @@ stores them in clear text; that is the cost of the plaintext mode.
 Because the table is in the catalog, a deleted message stays deleted after a restart: `put`
 of the same bytes returns `Stored::Tombstoned`. `MemoryTombstones` remains for tests.
 
+## Search
+
+`Catalog::search()` returns a `CatalogSearch`, which reads and writes the `message_text`
+table and queries `message_fts`. Messages are identified by `MessageRef` (digest and length),
+the same value the blob store takes.
+
+- `index(digest, &MessageText) -> bool` upserts the text for the message with that digest.
+  It returns `false` and writes nothing when no message has that digest.
+- `remove(digest) -> bool` deletes the text row. It returns `false` when there is none.
+- `search(query, SearchPage { offset, limit }) -> SearchResults { messages, has_more }`.
+- `rebuild(&BlobStore, &impl TextExtractor) -> RebuildReport`.
+
+`MessageText` has four fields, one per indexed column: `subject`, `from_address`, `body_text`
+and `attachments_text`.
+
+### Query escaping
+
+The query is user input, so it never reaches FTS5 as an expression. `search` turns it into a
+list of quoted terms:
+
+1. Split on whitespace.
+2. Remove control characters from each word.
+3. Drop a word with no alphanumeric character.
+4. Keep the first 32 words.
+5. Wrap each word in double quotes and double any quote inside it.
+6. Append `*` after the closing quote of the last term only.
+7. Join with a space.
+
+A space between terms is an implicit AND. `AND`, `OR`, `NOT`, `NEAR`, `:`, `^` and `-` are
+literal text inside a quoted term, not operators. The last term is a prefix match, so `inv`
+finds `invoice` while the user is still typing. If no term survives, `search` returns an empty
+result without touching SQLite.
+
+### Ranking and paging
+
+Order is `bm25(message_fts, 8.0, 3.0, 1.0, 0.5)`, with weights for subject, sender, body and
+attachments in that order. Ties break on `message_id` descending, so newer rows come first and
+the order is stable between calls.
+
+`limit` is capped at 200. `limit` 0 returns an empty result. `search` asks SQLite for
+`limit + 1` rows and sets `has_more` when the extra row exists, then drops it. The next page
+starts at `offset + limit`. Offset paging over a changing index can skip or repeat a message;
+the caller re-runs the search after an index change.
+
+### Rebuild
+
+`rebuild` re-extracts the text of every message in the catalog. It is the way to fill the
+index after migration 2, and to repair it.
+
+1. Read every `(id, digest, length)` from `messages`, ordered by `id`.
+2. Open one write transaction.
+3. For each message: open the blob with `BlobStore::open`, call `TextExtractor::extract` on
+   the reader, then drain the rest of the reader into a sink. The drain makes the verified
+   reader check the digest and length of bytes the extractor did not consume.
+4. On success, upsert the `message_text` row and count it in `indexed`.
+5. On failure of that step (blob missing or unreadable, digest mismatch, extractor error),
+   keep the existing row, push a `RebuildFailure { message, error }` to `failures`, and
+   insert a fallback row if the message has none. The fallback has `subject` and
+   `from_address` from `messages` and empty body text. It counts in `fallbacks`. An existing
+   row, even a stale one, is never overwritten by a failure.
+6. Run the FTS5 `'rebuild'` command to recreate the index from `message_text`.
+7. Commit.
+
+A SQLite failure outside step 3 aborts the rebuild, rolls the transaction back and returns
+the error. A failure of one message never aborts the run. The transaction makes the rebuild
+all or nothing, and it holds the write lock for the whole run. On a large archive that blocks
+other writers for a long time, so run it as maintenance, not on the sync path.
+
+### The `TextExtractor` contract
+
+```rust
+pub trait TextExtractor {
+    fn extract(&self, message: &mut dyn Read) -> io::Result<MessageText>;
+}
+```
+
+The MIME parser (MAIL-6) implements it. `mailstore-store` does not parse MIME.
+
+- `message` is the verified blob reader. It yields the raw RFC 5322 bytes.
+- An error from the reader must propagate. Return the `io::Error` as it is, or wrapped with
+  the original as its source; do not replace it with a parse error and do not return partial
+  text. `StoreError::from_read_error` recovers a store or vault failure from the wrapper, so a
+  corrupt blob is reported as that failure and not as a generic I/O error.
+- The extractor may stop reading early. The rebuild drains the remainder and fails the
+  message if the blob does not verify.
+- An `Err` from the extractor is a per-message failure (step 5). It is not fatal.
+
+Out of scope: the store only indexes the strings it is given. Turning an HTML-only body into
+text is MAIL-38. Until then an HTML-only message has an empty `body_text` unless the extractor
+supplies text. The result carries no snippets or highlights.
+
 ## Errors
 
 `StoreError` variants added for the catalog:
@@ -160,6 +276,10 @@ of the same bytes returns `Stored::Tombstoned`. `MemoryTombstones` remains for t
 | `CatalogUnencrypted` | Encrypted mode, but SQLCipher is not linked. |
 | `CatalogTooNew { found, supported }` | The file is from a newer schema. |
 | `Catalog(Box<dyn Error + Send + Sync>)` | Any other SQLite failure. |
+
+The search API adds no variant. `index`, `remove`, `search` and a `rebuild` that aborts return
+`StoreError::Catalog`. A per-message failure in `rebuild` is a `StoreError` (blob open or read
+error, or `Io`) inside `RebuildFailure`, not a return value.
 
 `rusqlite` types never appear in the public API.
 
