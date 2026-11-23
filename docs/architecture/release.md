@@ -22,7 +22,7 @@ workflows are the source of truth; report the difference.
 3. release-please opens or updates the release PR with the version bump and `CHANGELOG.md`.
    `release-please.yml` dispatches CI on the release branch with `gh workflow run ci.yml`.
 4. When that CI is green, merge the release PR with
-   `gh pr merge <number> --match-head-commit <sha>`.
+   `gh pr merge <number> --merge --match-head-commit <sha>`.
 5. CI runs on `main` for the merge commit. On success `release-please.yml` runs again, creates
    the tag `vX.Y.Z` and a draft GitHub release, then dispatches `release.yml` on the tag.
 6. `release.yml` requires a successful CI run on the tagged commit, builds the NSIS installer,
@@ -30,6 +30,9 @@ workflows are the source of truth; report the difference.
    manifest version, and uploads the artifact.
 7. The `publish` job attaches the installer to the draft release.
 8. Publish the draft release by hand.
+
+On pull requests that touch the release files, `release.yml` builds the installer as a
+workflow artifact only. The CI-on-tag check and `publish` run only on `v*` tags.
 
 ## Why `workflow_run` and no PAT
 
