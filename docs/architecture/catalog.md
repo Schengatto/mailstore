@@ -61,7 +61,16 @@ Applied after keying, on every connection:
   `sqlite_schema`), it fails with `StoreError::CatalogExists`.
 - A file at `user_version` 0 with an empty schema is accepted and initialized. That is a
   zero-byte file or the leftover of an interrupted `create`.
-- It creates the file, keys it, applies the pragmas and every migration.
+- It creates the file, keys it, applies the pragmas and every migration. On Unix the file is
+  created with mode `0600` before SQLite opens it, and the rollback journal inherits that
+  mode. This matters in plaintext mode, where the file holds credentials in clear text.
+
+Both functions refuse the archive when `catalog.db-journal`, `catalog.db-wal` or
+`catalog.db-shm` exists and is a link, a junction, any reparse point or a special file
+(`StoreError::UnexpectedEntry`). SQLite's no-follow open flag works only on Unix, so on
+Windows this check is the only guard against a journal that redirects writes into another file.
+The check runs before the open, so a swap between the check and the open remains possible
+(same race class as the root check).
 
 `Catalog::open(archive_root, key)` is for every other path.
 
@@ -156,9 +165,13 @@ Hygiene is best effort. The `'vault` borrow is the real guard.
 
 - The key statement is built in a `Zeroizing<String>` and dropped right after keying. A raw
   key `PRAGMA` cannot take a bound parameter, so the key has to travel as statement text.
-- SQLite and SQLCipher keep their own copies of the key while the connection is open. This
-  document does not claim those copies are wiped. The `'vault` borrow ensures the connection
-  cannot outlive the vault lock, so the copies do not outlive an unlocked session.
+- SQLite and SQLCipher keep their own copies of the key text while the connection is open: the
+  prepared statement and the pragma argument. SQLCipher frees them without wiping unless
+  `cipher_memory_security` is on, and it is off by default. Encrypted mode runs
+  `PRAGMA cipher_memory_security = ON` before the key statement, so SQLite's allocator locks
+  those buffers in memory and overwrites them on free. The setting is process-wide and cannot
+  be turned off again. The `'vault` borrow ensures the connection cannot outlive the vault
+  lock.
 - If the keying statement fails in prepare, the internal rusqlite error briefly holds the
   statement text in a `String` that is not zeroized. It is dropped at once. The error
   returned to the caller is the constant message `catalog keying failed`, with no key in it.

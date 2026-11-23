@@ -264,6 +264,55 @@ fn junctioned_catalog_is_rejected() {
     assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 0);
 }
 
+#[cfg(unix)]
+#[test]
+fn created_catalog_is_private_to_the_owner() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().unwrap();
+    drop(Catalog::create(root.path(), CatalogKey::Plaintext).unwrap());
+
+    let mode = std::fs::metadata(root.path().join("catalog.db"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[cfg(unix)]
+#[test]
+fn linked_journal_is_rejected() {
+    let root = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    drop(Catalog::create(root.path(), CatalogKey::Plaintext).unwrap());
+    std::os::unix::fs::symlink(
+        target.path().join("victim"),
+        root.path().join("catalog.db-journal"),
+    )
+    .unwrap();
+
+    assert!(matches!(
+        support::open_error(root.path(), CatalogKey::Plaintext),
+        StoreError::UnexpectedEntry
+    ));
+    assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn junctioned_journal_is_rejected() {
+    let root = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    drop(Catalog::create(root.path(), CatalogKey::Plaintext).unwrap());
+    support::create_junction(&root.path().join("catalog.db-journal"), target.path());
+
+    assert!(matches!(
+        support::open_error(root.path(), CatalogKey::Plaintext),
+        StoreError::UnexpectedEntry
+    ));
+    assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 0);
+}
+
 #[test]
 fn create_over_catalog_with_another_key_is_rejected_and_file_unchanged() {
     let first = support::subkeys_for(1);
