@@ -17,7 +17,8 @@ pub(crate) fn sweep(blobs_dir: &Path) -> Result<usize, StoreError> {
     let mut removed = 0;
     for entry in entries {
         let entry = entry?;
-        if is_temp_file_name(&entry.file_name()) && remove_if_present(&entry.path())? {
+        let is_temp_file = entry.file_type()?.is_file() && is_temp_file_name(&entry.file_name());
+        if is_temp_file && remove_if_present(&entry.path())? {
             removed += 1;
         }
     }

@@ -2,7 +2,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use mailstore_store::{
-    BlobSealing, BlobStore, MemoryTombstones, MessageDigest, Stored, Tombstones,
+    BlobSealing, BlobStore, MemoryTombstones, MessageDigest, StoreError, Stored, Tombstones,
 };
 use mailstore_vault::{ArchiveId, Dek, derive_subkeys};
 use sha2::{Digest, Sha256};
@@ -180,5 +180,33 @@ fn contains_is_false_for_unknown_digest() {
         let unknown = MessageDigest::from_bytes([9; 32]);
 
         assert!(!store.contains(&unknown).unwrap());
+    });
+}
+
+#[test]
+fn missing_archive_root_is_unavailable() {
+    support::for_each_sealing(|sealing| {
+        let parent = tempfile::tempdir().unwrap();
+        let missing_root = parent.path().join("does-not-exist");
+        let store = BlobStore::new(&missing_root, sealing);
+
+        let result = store.put(MESSAGE, &MemoryTombstones::default());
+
+        assert!(matches!(result, Err(StoreError::ArchiveUnavailable)));
+        assert!(!missing_root.exists());
+    });
+}
+
+#[test]
+fn file_at_archive_root_is_rejected() {
+    support::for_each_sealing(|sealing| {
+        let parent = tempfile::tempdir().unwrap();
+        let root_file = parent.path().join("archive");
+        std::fs::write(&root_file, b"not a folder").unwrap();
+        let store = BlobStore::new(&root_file, sealing);
+
+        let result = store.put(MESSAGE, &MemoryTombstones::default());
+
+        assert!(matches!(result, Err(StoreError::UnexpectedEntry)));
     });
 }
