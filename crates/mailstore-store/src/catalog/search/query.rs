@@ -6,12 +6,12 @@ fn quote(word: &str) -> String {
 
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn escape_query(raw: &str) -> Option<String> {
-    let printable: String = raw.chars().filter(|c| !c.is_control()).collect();
-    let mut terms: Vec<String> = printable
+    let mut terms: Vec<String> = raw
         .split_whitespace()
+        .map(|word| word.chars().filter(|c| !c.is_control()).collect::<String>())
         .filter(|word| word.chars().any(char::is_alphanumeric))
         .take(MAX_QUERY_TERMS)
-        .map(quote)
+        .map(|word| quote(&word))
         .collect();
     terms.last_mut()?.push('*');
     Some(terms.join(" "))
@@ -88,13 +88,25 @@ mod tests {
     }
 
     #[test]
-    fn control_characters_are_removed_before_words_are_split() {
-        assert_eq!(escape_query("fo\u{0}o\u{7}").as_deref(), Some("\"foo\"*"));
+    fn whitespace_control_characters_separate_words() {
         assert_eq!(
-            escape_query("foo\tbar baz").as_deref(),
-            Some("\"foobar\" \"baz\"*")
+            escape_query("foo\tbar").as_deref(),
+            Some("\"foo\" \"bar\"*")
+        );
+        assert_eq!(
+            escape_query("foo\nbar").as_deref(),
+            Some("\"foo\" \"bar\"*")
+        );
+    }
+
+    #[test]
+    fn non_whitespace_control_characters_are_removed_from_words() {
+        assert_eq!(
+            escape_query("fo\u{0007}o\u{0}").as_deref(),
+            Some("\"foo\"*")
         );
         assert_eq!(escape_query("\u{0}\u{1}"), None);
+        assert_eq!(escape_query("\u{7} foo").as_deref(), Some("\"foo\"*"));
     }
 
     #[test]
