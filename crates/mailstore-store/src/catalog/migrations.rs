@@ -8,8 +8,12 @@ pub(crate) fn catalog_error(error: rusqlite::Error) -> StoreError {
     StoreError::Catalog(Box::new(error))
 }
 
+fn version_count(migrations: &[&str]) -> u32 {
+    u32::try_from(migrations.len()).unwrap_or(u32::MAX)
+}
+
 pub(crate) fn supported_version() -> u32 {
-    u32::try_from(MIGRATIONS.len()).unwrap_or(u32::MAX)
+    version_count(MIGRATIONS)
 }
 
 pub(crate) fn schema_version(connection: &Connection) -> Result<u32, StoreError> {
@@ -20,7 +24,7 @@ pub(crate) fn schema_version(connection: &Connection) -> Result<u32, StoreError>
 
 pub(crate) fn migrate(connection: &mut Connection, migrations: &[&str]) -> Result<(), StoreError> {
     let current = schema_version(connection)?;
-    let supported = supported_version();
+    let supported = version_count(migrations);
     if current > supported {
         return Err(StoreError::CatalogTooNew {
             found: current,
@@ -142,6 +146,24 @@ mod tests {
         ));
         assert!(schema_dump(&connection).is_empty());
         assert_eq!(schema_version(&connection).expect("version"), 99);
+    }
+
+    #[test]
+    fn migrate_gates_on_the_migrations_it_is_given() {
+        let mut connection = connection();
+        connection
+            .pragma_update(None, "user_version", 1)
+            .expect("set version");
+
+        let error = migrate(&mut connection, &[]).expect_err("too new for an empty list");
+
+        assert!(matches!(
+            error,
+            StoreError::CatalogTooNew {
+                found: 1,
+                supported: 0
+            }
+        ));
     }
 
     #[test]
