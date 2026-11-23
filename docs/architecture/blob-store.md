@@ -149,9 +149,10 @@ not break callers.
 ## Verification on read
 
 `open` returns a reader that hashes the content while it is read. At the end of the stream
-the hash is compared with the requested digest and the byte count with the requested length. A mismatch is an `InvalidData` error that
-carries `StoreError::DigestMismatch`. `StoreError::from_read_error` turns it back into the
-store error, and also turns a `VaultError` from the blob reader into `StoreError::Vault`.
+the hash is compared with the requested digest and the byte count with the requested
+length. A mismatch is an `InvalidData` error that carries `StoreError::DigestMismatch`.
+`StoreError::from_read_error` turns it back into the store error, and also turns a
+`VaultError` from the blob reader into `StoreError::Vault`.
 
 This protects against a swapped or renamed file. The blob additional data binds only the
 archive id (`blob-format.md`), so another valid blob of the same archive decrypts without
@@ -170,9 +171,10 @@ holds the blob key, so it cannot outlive the borrow of the unlocked vault. The c
 refuses to lock the session while a reader is still alive.
 
 `put` counts the bytes it reads and returns a `MessageRef`, the digest and the raw length
-of the message. `open` takes a `MessageRef`. In both modes the reader reads at most
-`length + 1` bytes more than it has delivered, and fails with `DigestMismatch` as soon as
-the output passes `length`. A crafted zstd frame therefore cannot expand without bound.
+of the message. `open` takes a `MessageRef`. In both modes each read asks for at most
+one byte more than the bytes still expected, and the reader fails with `DigestMismatch`
+as soon as the output passes `length`. A blob that is too long therefore fails after at
+most `length + 1` bytes, and a crafted zstd frame cannot expand without bound.
 A stream that ends before `length` bytes also fails with `DigestMismatch`. The catalog
 stores the length of every message and rebuilds the `MessageRef` on read.
 

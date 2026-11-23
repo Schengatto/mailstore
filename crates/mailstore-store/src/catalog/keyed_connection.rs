@@ -4,7 +4,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 
 use super::CATALOG_FILE;
 use super::key::CatalogKey;
-use super::migrations::{MIGRATIONS, catalog_error, migrate, schema_version};
+use super::migrations::{MIGRATIONS, catalog_error, migrate, schema_version, supported_version};
 use crate::error::StoreError;
 use crate::media_checks::{require_archive_root, require_regular_file};
 
@@ -16,7 +16,9 @@ pub(super) enum Mode {
 
 impl Mode {
     fn flags(self) -> OpenFlags {
-        let base = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let base = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW;
         match self {
             Self::Open => base,
             Self::Create => base | OpenFlags::SQLITE_OPEN_CREATE,
@@ -69,7 +71,7 @@ fn require_state_for(connection: &Connection, mode: Mode) -> Result<(), StoreErr
         .query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0))
         .map_err(rejected_key_or_catalog_error)?;
     let found = schema_version(connection)?;
-    let supported = u32::try_from(MIGRATIONS.len()).unwrap_or(u32::MAX);
+    let supported = supported_version();
     match mode {
         Mode::Open if found == 0 => Err(StoreError::CatalogMissing),
         Mode::Create if found > 0 || schema_entries > 0 => Err(StoreError::CatalogExists),

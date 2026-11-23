@@ -24,6 +24,19 @@ mod support {
     pub fn create_error(root: &Path, key: CatalogKey<'_>) -> StoreError {
         Catalog::create(root, key).err().unwrap()
     }
+
+    #[cfg(windows)]
+    pub fn create_junction(link: &Path, target: &Path) {
+        let status = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(link)
+            .arg(target)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
 }
 
 #[test]
@@ -231,6 +244,38 @@ fn linked_catalog_is_rejected() {
         support::create_error(root.path(), CatalogKey::Plaintext),
         StoreError::UnexpectedEntry
     ));
+}
+
+#[cfg(windows)]
+#[test]
+fn junctioned_catalog_is_rejected() {
+    let root = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    support::create_junction(&root.path().join("catalog.db"), target.path());
+
+    assert!(matches!(
+        support::open_error(root.path(), CatalogKey::Plaintext),
+        StoreError::UnexpectedEntry
+    ));
+    assert!(matches!(
+        support::create_error(root.path(), CatalogKey::Plaintext),
+        StoreError::UnexpectedEntry
+    ));
+    assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn create_over_catalog_with_another_key_is_rejected_and_file_unchanged() {
+    let first = support::subkeys_for(1);
+    let second = support::subkeys_for(2);
+    let root = tempfile::tempdir().unwrap();
+    drop(Catalog::create(root.path(), CatalogKey::Encrypted(first.db_key())).unwrap());
+    let before = support::catalog_bytes(root.path());
+
+    let error = support::create_error(root.path(), CatalogKey::Encrypted(second.db_key()));
+
+    assert!(matches!(error, StoreError::CatalogKeyRejected));
+    assert_eq!(support::catalog_bytes(root.path()), before);
 }
 
 #[test]

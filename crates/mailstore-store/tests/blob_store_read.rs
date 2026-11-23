@@ -153,6 +153,39 @@ fn reader_stops_at_a_shorter_catalog_length() {
 }
 
 #[test]
+fn reader_stops_one_byte_before_the_true_length() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let message = support::pseudo_random_bytes(70_000);
+        let stored = store
+            .put(&message[..], &MemoryTombstones::default())
+            .unwrap();
+        let capped = MessageRef {
+            length: stored.message_ref().length - 1,
+            ..*stored.message_ref()
+        };
+
+        let mut reader = store.open(&capped).unwrap();
+        let mut delivered = 0;
+        let mut chunk = [0u8; 4096];
+        let error = loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => panic!("the cap must fail before end of stream"),
+                Ok(read_len) => delivered += read_len,
+                Err(error) => break error,
+            }
+        };
+
+        assert!(u64::try_from(delivered).unwrap() <= capped.length);
+        assert!(matches!(
+            StoreError::from_read_error(error),
+            StoreError::DigestMismatch
+        ));
+    });
+}
+
+#[test]
 fn reader_fails_when_blob_is_shorter_than_catalog_length() {
     support::for_each_sealing(|sealing| {
         let root = tempfile::tempdir().unwrap();
