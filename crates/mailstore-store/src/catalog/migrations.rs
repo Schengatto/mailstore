@@ -2,7 +2,10 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::error::StoreError;
 
-pub(crate) const MIGRATIONS: &[&str] = &[include_str!("migrations/0001.sql")];
+pub(crate) const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001.sql"),
+    include_str!("migrations/0002.sql"),
+];
 
 pub(crate) fn catalog_error(error: rusqlite::Error) -> StoreError {
     StoreError::Catalog(Box::new(error))
@@ -52,6 +55,8 @@ fn apply(connection: &mut Connection, sql: &str, version: u32) -> Result<(), Sto
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    mod search;
 
     type SchemaRow = (String, String, Option<String>);
 
