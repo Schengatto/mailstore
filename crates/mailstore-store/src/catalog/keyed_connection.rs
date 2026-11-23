@@ -48,7 +48,7 @@ fn apply_key(connection: &Connection, key: CatalogKey<'_>) -> Result<(), StoreEr
     };
     connection
         .execute_batch(statement.as_str())
-        .map_err(catalog_error)?;
+        .map_err(keying_failed)?;
     drop(statement);
     let cipher_version: Option<String> = connection
         .query_row("PRAGMA cipher_version", [], |row| row.get(0))
@@ -58,6 +58,10 @@ fn apply_key(connection: &Connection, key: CatalogKey<'_>) -> Result<(), StoreEr
         Some(version) if !version.is_empty() => Ok(()),
         _ => Err(StoreError::CatalogUnencrypted),
     }
+}
+
+fn keying_failed(_error: rusqlite::Error) -> StoreError {
+    StoreError::Catalog("catalog keying failed".into())
 }
 
 fn require_state_for(connection: &Connection, mode: Mode) -> Result<(), StoreError> {
@@ -97,4 +101,28 @@ fn apply_pragmas(connection: &Connection) -> Result<(), StoreError> {
             "PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;",
         )
         .map_err(catalog_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keying_failure_does_not_carry_the_statement_text() {
+        let statement = "PRAGMA key = \"x'c0ffee00c0ffee00'\"";
+        let leaking_error = rusqlite::Error::SqlInputError {
+            error: rusqlite::ffi::Error::new(1),
+            msg: "syntax error".to_owned(),
+            sql: statement.to_owned(),
+            offset: 0,
+        };
+
+        let mapped = keying_failed(leaking_error);
+
+        assert!(matches!(mapped, StoreError::Catalog(_)));
+        for rendered in [format!("{mapped}"), format!("{mapped:?}")] {
+            assert!(!rendered.contains("c0ffee"), "{rendered}");
+            assert!(!rendered.contains("PRAGMA"), "{rendered}");
+        }
+    }
 }
