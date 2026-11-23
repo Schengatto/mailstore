@@ -9,6 +9,7 @@ use crate::error::StoreError;
 mod key;
 mod keyed_connection;
 mod migrations;
+mod search;
 mod tombstones;
 
 pub use key::CatalogKey;
