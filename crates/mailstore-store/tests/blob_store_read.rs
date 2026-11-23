@@ -106,6 +106,7 @@ fn swapped_blob_fails_digest_check() {
             StoreError::from_read_error(error),
             StoreError::DigestMismatch
         ));
+        assert!(reader.read(&mut [0u8; 16]).is_err());
     });
 }
 
