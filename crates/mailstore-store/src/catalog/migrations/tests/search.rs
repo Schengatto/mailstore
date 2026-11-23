@@ -5,7 +5,7 @@ const SQLITE_CONSTRAINT_FOREIGNKEY: i32 = 787;
 fn assert_fts_integrity(connection: &Connection) {
     connection
         .execute(
-            "INSERT INTO message_fts (message_fts) VALUES ('integrity-check')",
+            "INSERT INTO message_fts (message_fts, rank) VALUES ('integrity-check', 1)",
             [],
         )
         .expect("fts integrity check");

@@ -65,17 +65,20 @@ impl<'catalog> CatalogSearch<'catalog> {
         if page.limit == 0 {
             return Ok(SearchResults::default());
         }
-        let page_size = page.limit.min(MAX_PAGE_LIMIT) as usize;
+        let page_size = page.limit.min(MAX_PAGE_LIMIT);
         let mut messages = self.matching_messages(&match_expression, page_size + 1, page.offset)?;
-        let has_more = messages.len() > page_size;
-        messages.truncate(page_size);
+        let has_more =
+            usize::try_from(page_size).is_ok_and(|page_length| messages.len() > page_length);
+        if has_more {
+            messages.pop();
+        }
         Ok(SearchResults { messages, has_more })
     }
 
     fn matching_messages(
         &self,
         match_expression: &str,
-        fetch_limit: usize,
+        fetch_limit: u32,
         offset: u32,
     ) -> Result<Vec<MessageRef>, StoreError> {
         let mut statement = self
@@ -84,7 +87,7 @@ impl<'catalog> CatalogSearch<'catalog> {
             .map_err(catalog_error)?;
         let rows = statement
             .query_map(
-                params![match_expression, fetch_limit as i64, i64::from(offset)],
+                params![match_expression, i64::from(fetch_limit), i64::from(offset)],
                 |row| message_ref_at(row, 0),
             )
             .map_err(catalog_error)?;

@@ -28,11 +28,11 @@ impl CatalogSearch<'_> {
         blobs: &BlobStore<'_>,
         extractor: &impl TextExtractor,
     ) -> Result<RebuildReport, StoreError> {
-        let stored_messages = stored_messages(self.connection)?;
         let transaction = self
             .connection
             .unchecked_transaction()
             .map_err(catalog_error)?;
+        let stored_messages = stored_messages(&transaction)?;
         let mut report = RebuildReport::default();
         for stored in &stored_messages {
             let extracted = extract_text(blobs, extractor, &stored.message);
