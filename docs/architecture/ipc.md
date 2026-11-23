@@ -9,7 +9,7 @@ and the code disagree, the code is the source of truth; report the difference.
 
 | File | Role |
 |---|---|
-| `ipc/mod.rs` | `bindings_builder()` lists every command and event. Errors use `ErrorHandlingMode::Result`. |
+| `ipc/mod.rs` | `contract_builder()` lists every command and event. `bindings_builder()` instantiates it for `Wry`. Errors use `ErrorHandlingMode::Result`. |
 | `ipc/commands.rs` | The command functions. |
 | `ipc/error.rs` | `IpcError`, the only error type a command returns. |
 | `ipc/bindings.rs` | Renders and writes `bindings.ts` (`BINDINGS_RELATIVE_PATH`). |
@@ -19,8 +19,8 @@ and the code disagree, the code is the source of truth; report the difference.
 
 1. Write the function in `ipc/commands.rs` with `#[tauri::command]` and `#[specta::specta]`.
    It returns `Result<T, IpcError>`.
-2. Add it to the `collect_commands!` list in `bindings_builder()`.
-3. Run `cargo bindings` (alias of the `export-bindings` binary). It rewrites `bindings.ts`.
+2. Add it to the `collect_commands!` list in `contract_builder()`.
+3. Run `cargo bindings` (alias of the `export_bindings` example). It rewrites `bindings.ts`.
 4. Commit `bindings.ts` together with the Rust change.
 
 The UI calls `commands.<camelCaseName>()` from `app/ui/src/bindings.ts`.
@@ -28,7 +28,7 @@ The UI calls `commands.<camelCaseName>()` from `app/ui/src/bindings.ts`.
 ## Events
 
 Add an event type that derives `tauri_specta::Event` to the `collect_events!` list in
-`bindings_builder()`, then run `cargo bindings`.
+`contract_builder()`, then run `cargo bindings`.
 
 ## Errors
 
