@@ -18,6 +18,14 @@ pub enum StoreError {
     UnexpectedEntry,
     #[error("tombstone store failed: {0}")]
     Tombstones(#[source] Box<dyn Error + Send + Sync>),
+    #[error("catalog does not exist in this archive")]
+    CatalogMissing,
+    #[error("catalog already exists in this archive")]
+    CatalogExists,
+    #[error("catalog key rejected or file is not a catalog database")]
+    CatalogKeyRejected,
+    #[error("SQLCipher is not available to encrypt the catalog")]
+    CatalogUnencrypted,
     #[error("catalog schema version {found} is newer than the supported version {supported}")]
     CatalogTooNew { found: u32, supported: u32 },
     #[error("catalog operation failed: {0}")]

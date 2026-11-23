@@ -1,0 +1,100 @@
+use std::path::Path;
+
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
+
+use super::CATALOG_FILE;
+use super::key::CatalogKey;
+use super::migrations::{MIGRATIONS, catalog_error, migrate, schema_version};
+use crate::error::StoreError;
+use crate::media_checks::{require_archive_root, require_regular_file};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Open,
+    Create,
+}
+
+impl Mode {
+    fn flags(self) -> OpenFlags {
+        let base = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        match self {
+            Self::Open => base,
+            Self::Create => base | OpenFlags::SQLITE_OPEN_CREATE,
+        }
+    }
+}
+
+pub(super) fn connect(
+    archive_root: &Path,
+    key: CatalogKey<'_>,
+    mode: Mode,
+) -> Result<Connection, StoreError> {
+    require_archive_root(archive_root)?;
+    let path = archive_root.join(CATALOG_FILE);
+    if !require_regular_file(&path)? && mode == Mode::Open {
+        return Err(StoreError::CatalogMissing);
+    }
+    let mut connection = Connection::open_with_flags(&path, mode.flags()).map_err(catalog_error)?;
+    apply_key(&connection, key)?;
+    require_state_for(&connection, mode)?;
+    apply_pragmas(&connection)?;
+    migrate(&mut connection, MIGRATIONS)?;
+    Ok(connection)
+}
+
+fn apply_key(connection: &Connection, key: CatalogKey<'_>) -> Result<(), StoreError> {
+    let Some(statement) = key.key_statement() else {
+        return Ok(());
+    };
+    connection
+        .execute_batch(statement.as_str())
+        .map_err(catalog_error)?;
+    drop(statement);
+    let cipher_version: Option<String> = connection
+        .query_row("PRAGMA cipher_version", [], |row| row.get(0))
+        .optional()
+        .map_err(catalog_error)?;
+    match cipher_version {
+        Some(version) if !version.is_empty() => Ok(()),
+        _ => Err(StoreError::CatalogUnencrypted),
+    }
+}
+
+fn require_state_for(connection: &Connection, mode: Mode) -> Result<(), StoreError> {
+    let schema_entries: i64 = connection
+        .query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get(0))
+        .map_err(rejected_key_or_catalog_error)?;
+    let found = schema_version(connection)?;
+    let supported = u32::try_from(MIGRATIONS.len()).unwrap_or(u32::MAX);
+    match mode {
+        Mode::Open if found == 0 => Err(StoreError::CatalogMissing),
+        Mode::Create if found > 0 || schema_entries > 0 => Err(StoreError::CatalogExists),
+        _ if found > supported => Err(StoreError::CatalogTooNew { found, supported }),
+        _ => Ok(()),
+    }
+}
+
+fn rejected_key_or_catalog_error(error: rusqlite::Error) -> StoreError {
+    match error {
+        rusqlite::Error::SqliteFailure(failure, _) if failure.code == ErrorCode::NotADatabase => {
+            StoreError::CatalogKeyRejected
+        }
+        other => catalog_error(other),
+    }
+}
+
+fn apply_pragmas(connection: &Connection) -> Result<(), StoreError> {
+    let journal_mode: String = connection
+        .query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))
+        .map_err(catalog_error)?;
+    if !journal_mode.eq_ignore_ascii_case("delete") {
+        return Err(StoreError::Catalog(
+            format!("catalog journal mode is {journal_mode}, expected delete").into(),
+        ));
+    }
+    connection
+        .execute_batch(
+            "PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;",
+        )
+        .map_err(catalog_error)
+}
