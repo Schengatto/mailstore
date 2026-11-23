@@ -1,3 +1,6 @@
+use std::io::{self, Read};
+
+use crate::error::StoreError;
 use crate::message_ref::MessageRef;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -18,4 +21,21 @@ pub struct SearchPage {
 pub struct SearchResults {
     pub messages: Vec<MessageRef>,
     pub has_more: bool,
+}
+
+pub trait TextExtractor {
+    fn extract(&self, message: &mut dyn Read) -> io::Result<MessageText>;
+}
+
+#[derive(Debug)]
+pub struct RebuildFailure {
+    pub message: MessageRef,
+    pub error: StoreError,
+}
+
+#[derive(Debug, Default)]
+pub struct RebuildReport {
+    pub indexed: usize,
+    pub fallbacks: usize,
+    pub failures: Vec<RebuildFailure>,
 }

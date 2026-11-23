@@ -13,7 +13,10 @@ mod search;
 mod tombstones;
 
 pub use key::CatalogKey;
-pub use search::{CatalogSearch, MessageText, SearchPage, SearchResults};
+pub use search::{
+    CatalogSearch, MessageText, RebuildFailure, RebuildReport, SearchPage, SearchResults,
+    TextExtractor,
+};
 pub use tombstones::CatalogTombstones;
 
 pub(crate) const CATALOG_FILE: &str = "catalog.db";

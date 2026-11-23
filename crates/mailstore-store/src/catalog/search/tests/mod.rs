@@ -7,6 +7,7 @@ use crate::digest::MessageDigest;
 mod hostile_queries;
 mod indexing;
 mod ranking_and_paging;
+mod rebuild;
 
 fn new_catalog() -> (TempDir, Catalog<'static>) {
     let root = tempfile::tempdir().expect("temp dir");

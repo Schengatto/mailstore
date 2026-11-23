@@ -7,11 +7,14 @@ use crate::error::StoreError;
 use crate::message_ref::MessageRef;
 
 mod query;
+mod rebuild;
 #[cfg(test)]
 mod tests;
 mod types;
 
-pub use types::{MessageText, SearchPage, SearchResults};
+pub use types::{
+    MessageText, RebuildFailure, RebuildReport, SearchPage, SearchResults, TextExtractor,
+};
 
 const MAX_PAGE_LIMIT: u32 = 200;
 
