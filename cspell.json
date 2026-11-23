@@ -20,6 +20,7 @@
     "**/node_modules/**",
     "**/dist/**",
     "app/ui/src/locales/**",
+    "app/ui/src/bindings.ts",
     ".worktrees/**",
     ".tmp/**",
     ".superpowers/**",

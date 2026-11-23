@@ -43,6 +43,7 @@ libayatana
 librsvg
 libwebkit
 mailstore
+manifestdependency
 mkfifo
 mklink
 msbe

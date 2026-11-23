@@ -1,3 +1,4 @@
 [alias]
 lint = "clippy --workspace --all-targets -- -D warnings"
 guard = "run --quiet -p xtask -- guard"
+bindings = "run --quiet -p mailstore-app --example export_bindings"
