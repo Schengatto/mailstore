@@ -20,7 +20,9 @@ const MAX_PAGE_LIMIT: u32 = 200;
 
 const UPSERT_TEXT_SQL: &str = "INSERT INTO message_text
         (message_id, subject, from_address, body_text, attachments_text)
-    SELECT id, ?2, ?3, ?4, ?5 FROM messages WHERE digest = ?1
+    SELECT id, coalesce(nullif(?2, ''), subject, ''), coalesce(nullif(?3, ''), from_address, ''),
+        ?4, ?5
+    FROM messages WHERE digest = ?1
     ON CONFLICT(message_id) DO UPDATE SET
         subject = excluded.subject,
         from_address = excluded.from_address,

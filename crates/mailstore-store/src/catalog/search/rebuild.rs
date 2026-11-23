@@ -1,6 +1,6 @@
 use std::io;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 use super::{
     CatalogSearch, MessageText, RebuildFailure, RebuildReport, TextExtractor, message_ref_at,
@@ -26,12 +26,11 @@ impl CatalogSearch<'_> {
     pub fn rebuild(
         &self,
         blobs: &BlobStore<'_>,
-        extractor: &impl TextExtractor,
+        extractor: &(impl TextExtractor + ?Sized),
     ) -> Result<RebuildReport, StoreError> {
-        let transaction = self
-            .connection
-            .unchecked_transaction()
-            .map_err(catalog_error)?;
+        let transaction =
+            Transaction::new_unchecked(self.connection, TransactionBehavior::Immediate)
+                .map_err(catalog_error)?;
         let stored_messages = stored_messages(&transaction)?;
         let mut report = RebuildReport::default();
         for stored in &stored_messages {
@@ -63,7 +62,7 @@ fn stored_messages(connection: &Connection) -> Result<Vec<StoredMessage>, StoreE
 
 fn extract_text(
     blobs: &BlobStore<'_>,
-    extractor: &impl TextExtractor,
+    extractor: &(impl TextExtractor + ?Sized),
     message: &MessageRef,
 ) -> Result<MessageText, StoreError> {
     let mut reader = blobs.open(message)?;

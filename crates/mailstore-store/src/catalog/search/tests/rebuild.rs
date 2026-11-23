@@ -151,6 +151,55 @@ fn body_and_attachment_text_are_searchable_after_rebuild() {
 }
 
 #[test]
+fn rebuild_through_a_trait_object_keeps_the_catalog_subject_and_sender() {
+    let archive = archive();
+    let blob = store_message(&archive, MESSAGE_BYTES, "Greeting", "bob@example.org");
+    let extractor: &dyn TextExtractor = &LineExtractor;
+
+    let report = archive
+        .catalog
+        .search()
+        .rebuild(&archive.blobs, extractor)
+        .unwrap();
+
+    assert_eq!(report.indexed, 1);
+    assert_eq!(found(&archive, "greeting"), [blob.message]);
+    assert_eq!(found(&archive, "bob"), [blob.message]);
+    assert_eq!(found(&archive, "quarterly"), [blob.message]);
+    assert_fts_integrity(&archive.catalog);
+}
+
+#[test]
+fn rebuild_of_an_empty_catalog_reports_nothing() {
+    let archive = archive();
+
+    let report = archive
+        .catalog
+        .search()
+        .rebuild(&archive.blobs, &LineExtractor)
+        .unwrap();
+
+    assert_eq!((report.indexed, report.fallbacks), (0, 0));
+    assert!(report.failures.is_empty());
+    assert_fts_integrity(&archive.catalog);
+}
+
+#[test]
+fn rebuild_restores_the_text_of_a_removed_message() {
+    let archive = archive();
+    let blob = store_message(&archive, MESSAGE_BYTES, "Greeting", "bob@example.org");
+    let search = archive.catalog.search();
+    search.rebuild(&archive.blobs, &LineExtractor).unwrap();
+    search.remove(&blob.message.digest).unwrap();
+    assert!(found(&archive, "quarterly").is_empty());
+
+    search.rebuild(&archive.blobs, &LineExtractor).unwrap();
+
+    assert_eq!(found(&archive, "quarterly"), [blob.message]);
+    assert_fts_integrity(&archive.catalog);
+}
+
+#[test]
 fn rebuild_twice_gives_the_same_results() {
     let archive = archive();
     store_message(&archive, MESSAGE_BYTES, "Greeting", "bob@example.org");
