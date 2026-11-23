@@ -108,6 +108,7 @@ fn vault_status_returns_session_unavailable_when_mutex_poisoned() {
         panic!("poison the session mutex");
     })
     .join();
+    assert!(session.is_poisoned());
 
     assert_eq!(
         call_vault_status(&session),
