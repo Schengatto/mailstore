@@ -2034,8 +2034,10 @@ name = "mailstore-core"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.4.3",
+ "mailstore-store",
  "mailstore-vault",
  "secrecy",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

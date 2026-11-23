@@ -10,8 +10,10 @@ workspace = true
 
 [dependencies]
 getrandom = "0.4.3"
+mailstore-store = { path = "../mailstore-store" }
 mailstore-vault = { path = "../mailstore-vault" }
 thiserror = "2.0.21"
 
 [dev-dependencies]
 secrecy = "0.10.3"
+tempfile = "3.27.0"
