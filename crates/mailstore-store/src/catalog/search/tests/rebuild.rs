@@ -296,7 +296,41 @@ fn catalog_failure_aborts_the_rebuild_and_rolls_back() {
     assert!(matches!(outcome, Err(StoreError::Catalog(_))));
     assert!(found(&archive, "quarterly").is_empty());
     assert_eq!(found(&archive, "oldsubject"), [indexed.message]);
-    assert_ne!(unindexed.message, indexed.message);
+    let unindexed_text_rows: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM message_text
+             JOIN messages ON messages.id = message_text.message_id
+             WHERE messages.digest = ?1",
+            [unindexed.message.digest.as_bytes().as_slice()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(unindexed_text_rows, 0);
+}
+
+#[test]
+fn rebuild_removes_index_entries_that_bypassed_message_text() {
+    let archive = archive();
+    let blob = store_message(&archive, MESSAGE_BYTES, "Greeting", "bob@example.org");
+    let search = archive.catalog.search();
+    search.rebuild(&archive.blobs, &LineExtractor).unwrap();
+    archive
+        .catalog
+        .connection()
+        .execute(
+            "INSERT INTO message_fts (rowid, subject)
+             SELECT id, 'ghost' FROM messages WHERE digest = ?1",
+            [blob.message.digest.as_bytes().as_slice()],
+        )
+        .unwrap();
+    assert_eq!(found(&archive, "ghost"), [blob.message]);
+    assert!(fts_integrity_check(&archive.catalog).is_err());
+
+    search.rebuild(&archive.blobs, &LineExtractor).unwrap();
+
+    assert!(found(&archive, "ghost").is_empty());
+    assert_eq!(found(&archive, "quarterly"), [blob.message]);
+    assert_fts_integrity(&archive.catalog);
 }
 
 #[test]

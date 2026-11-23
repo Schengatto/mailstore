@@ -13,7 +13,8 @@ CREATE VIRTUAL TABLE message_fts USING fts5(
     attachments_text,
     content = 'message_text',
     content_rowid = 'message_id',
-    tokenize = 'unicode61 remove_diacritics 2'
+    tokenize = 'unicode61 remove_diacritics 2',
+    prefix = '2 3'
 );
 
 CREATE TRIGGER message_text_after_insert AFTER INSERT ON message_text BEGIN

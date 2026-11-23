@@ -148,3 +148,37 @@ fn hostile_text_is_indexed_without_error() {
     }
     assert_fts_integrity(&catalog);
 }
+
+#[test]
+fn or_keyword_is_a_literal_word_and_not_an_alternative() {
+    let (_root, catalog) = new_catalog();
+    let search = catalog.search();
+    let invoice_only = seed_message(&catalog, 1, 1);
+    let all_three_words = seed_message(&catalog, 2, 1);
+    search.index(&invoice_only, &text("", "invoice")).unwrap();
+    search
+        .index(&all_three_words, &text("", "invoice or zzz"))
+        .unwrap();
+
+    let results = search.search("invoice OR zzz", first_page(10)).unwrap();
+
+    assert_eq!(digests(&results), [all_three_words]);
+}
+
+#[test]
+fn column_prefix_is_matched_as_literal_words_and_not_as_a_column_filter() {
+    let (_root, catalog) = new_catalog();
+    let search = catalog.search();
+    let foo_in_subject_column = seed_message(&catalog, 1, 1);
+    let both_words_in_body = seed_message(&catalog, 2, 1);
+    search
+        .index(&foo_in_subject_column, &text("foo", "unrelated"))
+        .unwrap();
+    search
+        .index(&both_words_in_body, &text("other", "subject foo"))
+        .unwrap();
+
+    let results = search.search("subject:foo", first_page(10)).unwrap();
+
+    assert_eq!(digests(&results), [both_words_in_body]);
+}

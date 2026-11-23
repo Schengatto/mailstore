@@ -44,12 +44,13 @@ fn digests(results: &SearchResults) -> Vec<MessageDigest> {
     results.messages.iter().map(|found| found.digest).collect()
 }
 
+fn fts_integrity_check(catalog: &Catalog<'_>) -> rusqlite::Result<usize> {
+    catalog.connection().execute(
+        "INSERT INTO message_fts (message_fts, rank) VALUES ('integrity-check', 1)",
+        [],
+    )
+}
+
 fn assert_fts_integrity(catalog: &Catalog<'_>) {
-    catalog
-        .connection()
-        .execute(
-            "INSERT INTO message_fts (message_fts) VALUES ('integrity-check')",
-            [],
-        )
-        .expect("fts integrity check");
+    fts_integrity_check(catalog).expect("fts integrity check");
 }
