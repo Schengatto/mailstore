@@ -1,0 +1,179 @@
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+use mailstore_store::{
+    BlobSealing, BlobStore, MemoryTombstones, MessageDigest, Stored, Tombstones,
+};
+use mailstore_vault::{ArchiveId, Dek, derive_subkeys};
+use sha2::{Digest, Sha256};
+
+#[cfg(test)]
+mod support {
+    use super::*;
+
+    pub fn for_each_sealing(check: impl Fn(BlobSealing<'_>)) {
+        let dek = Dek::from_bytes(core::array::from_fn(|index| index as u8));
+        let archive_id = ArchiveId::from_bytes([7; 16]);
+        let subkeys = derive_subkeys(&dek, &archive_id).unwrap();
+        check(BlobSealing::Encrypted {
+            subkeys: &subkeys,
+            archive_id: &archive_id,
+        });
+        check(BlobSealing::Plaintext);
+    }
+
+    pub fn files_under(directory: &Path) -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            return Vec::new();
+        };
+        entries
+            .flat_map(|entry| {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    files_under(&path)
+                } else {
+                    vec![path]
+                }
+            })
+            .collect()
+    }
+
+    pub fn blob_files(archive_root: &Path) -> Vec<PathBuf> {
+        files_under(&archive_root.join("blobs"))
+            .into_iter()
+            .filter(|path| path.extension().is_some_and(|extension| extension == "msb"))
+            .collect()
+    }
+
+    pub struct FailingReader {
+        pub remaining: usize,
+    }
+
+    impl Read for FailingReader {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if self.remaining == 0 {
+                return Err(io::Error::other("drive removed"));
+            }
+            let read_len = buffer.len().min(self.remaining);
+            buffer[..read_len].fill(b'x');
+            self.remaining -= read_len;
+            Ok(read_len)
+        }
+    }
+}
+
+const MESSAGE: &[u8] = b"From: a\r\n\r\nhello";
+
+#[test]
+fn same_message_twice_is_stored_once() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let tombstones = MemoryTombstones::default();
+
+        let first = store.put(MESSAGE, &tombstones).unwrap();
+        let second = store.put(MESSAGE, &tombstones).unwrap();
+
+        let Stored::New(digest) = first else {
+            panic!("first put must be new: {first:?}");
+        };
+        assert_eq!(second, Stored::Existing(digest));
+        assert_eq!(support::blob_files(root.path()).len(), 1);
+    });
+}
+
+#[test]
+fn digest_is_plain_sha256() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+
+        let stored = store.put(MESSAGE, &MemoryTombstones::default()).unwrap();
+
+        let expected: [u8; 32] = Sha256::digest(MESSAGE).into();
+        assert_eq!(stored.digest().as_bytes(), &expected);
+    });
+}
+
+#[test]
+fn encrypted_and_plaintext_names_differ() {
+    let encrypted_root = tempfile::tempdir().unwrap();
+    let plaintext_root = tempfile::tempdir().unwrap();
+    let tombstones = MemoryTombstones::default();
+    support::for_each_sealing(|sealing| {
+        let root = match sealing {
+            BlobSealing::Encrypted { .. } => &encrypted_root,
+            BlobSealing::Plaintext => &plaintext_root,
+        };
+        BlobStore::new(root.path(), sealing)
+            .put(MESSAGE, &tombstones)
+            .unwrap();
+    });
+
+    let encrypted_files = support::blob_files(encrypted_root.path());
+    let plaintext_files = support::blob_files(plaintext_root.path());
+
+    assert_eq!(encrypted_files.len(), 1);
+    assert_eq!(plaintext_files.len(), 1);
+    assert_ne!(
+        encrypted_files[0].file_name(),
+        plaintext_files[0].file_name()
+    );
+}
+
+#[test]
+fn failing_source_leaves_no_blob_and_no_temp_file() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let source = support::FailingReader {
+            remaining: 100 * 1024,
+        };
+
+        let result = store.put(source, &MemoryTombstones::default());
+
+        assert!(matches!(result, Err(mailstore_store::StoreError::Io(_))));
+        assert!(support::files_under(&root.path().join("blobs")).is_empty());
+    });
+}
+
+#[test]
+fn tombstoned_message_is_not_archived() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let digest = MessageDigest::from_bytes(Sha256::digest(MESSAGE).into());
+        let mut tombstones = MemoryTombstones::default();
+        tombstones.insert(digest).unwrap();
+
+        let stored = store.put(MESSAGE, &tombstones).unwrap();
+
+        assert_eq!(stored, Stored::Tombstoned(digest));
+        assert!(support::files_under(&root.path().join("blobs")).is_empty());
+    });
+}
+
+#[test]
+fn empty_message_round_trips_as_stored() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+
+        let stored = store.put(&b""[..], &MemoryTombstones::default()).unwrap();
+
+        assert!(matches!(stored, Stored::New(_)));
+        assert!(store.contains(stored.digest()).unwrap());
+    });
+}
+
+#[test]
+fn contains_is_false_for_unknown_digest() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+
+        let unknown = MessageDigest::from_bytes([9; 32]);
+
+        assert!(!store.contains(&unknown).unwrap());
+    });
+}

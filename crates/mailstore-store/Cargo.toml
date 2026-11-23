@@ -7,3 +7,9 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+mailstore-vault = { path = "../mailstore-vault" }
+sha2 = "0.11.1"
+tempfile = "3.27.0"
+thiserror = "2.0.21"

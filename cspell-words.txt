@@ -38,6 +38,7 @@ mailstore
 mklink
 msbe
 msvc
+noclobber
 normalisation
 normalises
 nsis
