@@ -11,7 +11,7 @@ use tauri::test::{
 use tauri::webview::InvokeRequest;
 use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
-use super::{IpcError, contract_builder};
+use super::{BINDINGS_RELATIVE_PATH, IpcError, bindings_path, contract_builder, render_bindings};
 use crate::new_shared_session;
 
 const ALL_ERRORS: [(IpcError, &str); 6] = [
@@ -114,4 +114,28 @@ fn vault_status_returns_session_unavailable_when_mutex_poisoned() {
         call_vault_status(&session),
         Err(json!({ "code": "SessionUnavailable" }))
     );
+}
+
+fn normalize_line_endings(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
+#[test]
+fn checked_in_bindings_match_rust_commands() {
+    let checked_in = std::fs::read_to_string(bindings_path())
+        .unwrap_or_else(|error| panic!("could not read {BINDINGS_RELATIVE_PATH}: {error}"));
+
+    assert_eq!(
+        normalize_line_endings(&checked_in),
+        normalize_line_endings(&render_bindings().unwrap()),
+        "app/ui/src/bindings.ts is stale: run `cargo bindings`"
+    );
+}
+
+#[test]
+fn rendered_bindings_expose_vault_status() {
+    let rendered = render_bindings().unwrap();
+
+    assert!(rendered.contains("vaultStatus"));
+    assert!(rendered.contains("\"VaultLocked\""));
 }

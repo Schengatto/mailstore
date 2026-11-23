@@ -1,9 +1,13 @@
+mod bindings;
 mod commands;
 mod error;
 
 #[cfg(test)]
 mod tests;
 
+pub use bindings::{
+    BINDINGS_RELATIVE_PATH, BindingsError, bindings_path, export_bindings, render_bindings,
+};
 pub use commands::{VaultStatus, vault_status};
 pub use error::IpcError;
 

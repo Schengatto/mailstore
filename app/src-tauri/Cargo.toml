@@ -4,6 +4,15 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+default-run = "mailstore-app"
+
+[[bin]]
+name = "mailstore-app"
+path = "src/main.rs"
+
+[[bin]]
+name = "export-bindings"
+path = "src/bin/export_bindings.rs"
 
 [lib]
 name = "mailstore_app_lib"
@@ -19,6 +28,8 @@ specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 specta-typescript = "=0.0.15"
 tauri = { version = "2.12.5", features = ["specta"] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+tempfile = "3.27.0"
+thiserror = "2.0.21"
 
 [dev-dependencies]
 serde_json = "1.0.154"
