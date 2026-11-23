@@ -89,9 +89,12 @@ archive folder is missing. A root that exists but is not a directory gives
 `UnexpectedEntry`.
 
 The user picks the root, so the root check follows links: a symbolic link, a junction or a
-Windows folder mount point is accepted as root when it leads to a directory. A missing `blobs/` under an existing root is an empty archive:
-`contains` is false, `open` gives a not found I/O error, `delete` records the tombstone and
-the sweep removes nothing. `delete` checks the root before it records the tombstone.
+Windows folder mount point is accepted as root when it leads to a directory. A root that is
+a link to a network share makes Windows connect to that share. This is the same NTLM
+exposure as below the root, so the root must be a folder the user trusts. A missing
+`blobs/` under an existing root is an empty archive: `contains` is false, `open` gives a
+not found I/O error, `delete` records the tombstone and the sweep removes nothing. `delete`
+checks the root before it records the tombstone.
 
 Entries below the root are checked with `symlink_metadata`, which never follows a link.
 `blobs/` and the shard directory must be real directories. A `.msb` file must be a regular
