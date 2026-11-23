@@ -44,9 +44,9 @@ mklink
 msbe
 msvc
 noclobber
-notadb
 normalisation
 normalises
+notadb
 nsis
 ntfs
 ntlm
@@ -96,9 +96,9 @@ worktrees
 wsrl
 xchacha
 xoauth
-zeroblob
 xorshift
 xtask
+zeroblob
 zeroize
 zeroized
 zeroizes

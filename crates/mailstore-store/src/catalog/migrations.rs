@@ -8,6 +8,10 @@ pub(crate) fn catalog_error(error: rusqlite::Error) -> StoreError {
     StoreError::Catalog(Box::new(error))
 }
 
+pub(crate) fn supported_version() -> u32 {
+    u32::try_from(MIGRATIONS.len()).unwrap_or(u32::MAX)
+}
+
 pub(crate) fn schema_version(connection: &Connection) -> Result<u32, StoreError> {
     connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -16,7 +20,7 @@ pub(crate) fn schema_version(connection: &Connection) -> Result<u32, StoreError>
 
 pub(crate) fn migrate(connection: &mut Connection, migrations: &[&str]) -> Result<(), StoreError> {
     let current = schema_version(connection)?;
-    let supported = u32::try_from(migrations.len()).unwrap_or(u32::MAX);
+    let supported = supported_version();
     if current > supported {
         return Err(StoreError::CatalogTooNew {
             found: current,
@@ -137,6 +141,7 @@ mod tests {
             StoreError::CatalogTooNew { found: 99, supported } if supported as usize == MIGRATIONS.len()
         ));
         assert!(schema_dump(&connection).is_empty());
+        assert_eq!(schema_version(&connection).expect("version"), 99);
     }
 
     #[test]

@@ -42,3 +42,30 @@ impl Tombstones for CatalogTombstones<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::{Catalog, CatalogKey};
+
+    #[test]
+    fn missing_tombstones_table_surfaces_as_tombstone_error() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let catalog = Catalog::create(root.path(), CatalogKey::Plaintext).expect("create");
+        catalog
+            .connection()
+            .execute_batch("DROP TABLE tombstones")
+            .expect("drop table");
+        let digest = MessageDigest::from_bytes([3; 32]);
+        let mut tombstones = catalog.tombstones();
+
+        assert!(matches!(
+            tombstones.contains(&digest),
+            Err(StoreError::Tombstones(_))
+        ));
+        assert!(matches!(
+            tombstones.insert(digest),
+            Err(StoreError::Tombstones(_))
+        ));
+    }
+}
