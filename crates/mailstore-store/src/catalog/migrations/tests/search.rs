@@ -1,5 +1,16 @@
 use super::*;
 
+const SQLITE_CONSTRAINT_FOREIGNKEY: i32 = 787;
+
+fn assert_fts_integrity(connection: &Connection) {
+    connection
+        .execute(
+            "INSERT INTO message_fts (message_fts) VALUES ('integrity-check')",
+            [],
+        )
+        .expect("fts integrity check");
+}
+
 fn matching_message_ids(connection: &Connection, query: &str) -> Vec<i64> {
     let mut statement = connection
         .prepare("SELECT rowid FROM message_fts WHERE message_fts MATCH ?1 ORDER BY rowid")
@@ -59,22 +70,40 @@ fn deleting_a_message_removes_its_text_and_index_entry() {
 
     assert_eq!(row_count(&connection, "message_text"), 0);
     assert!(matching_message_ids(&connection, "invoice").is_empty());
+    assert_fts_integrity(&connection);
 }
 
 #[test]
-fn updating_message_text_replaces_its_index_entry() {
+fn updating_message_text_replaces_its_index_entry_in_every_column() {
     let connection = migrated_connection();
     connection
         .execute_batch(
             "INSERT INTO messages (digest, length, indexed_at) VALUES (zeroblob(32), 1, 0);
-             INSERT INTO message_text (message_id, subject) VALUES (1, 'old subject');
-             UPDATE message_text SET subject = 'fresh subject', body_text = 'zebra' WHERE message_id = 1;",
+             INSERT INTO message_text (message_id, subject, from_address, body_text, attachments_text)
+                 VALUES (1, 'oldsubject', 'oldsender', 'oldbody', 'oldattachment');",
         )
-        .expect("seed and update");
+        .expect("seed");
+    for term in ["oldsubject", "oldsender", "oldbody", "oldattachment"] {
+        assert_eq!(matching_message_ids(&connection, term), vec![1], "{term}");
+    }
 
-    assert!(matching_message_ids(&connection, "old").is_empty());
-    assert_eq!(matching_message_ids(&connection, "fresh"), vec![1]);
-    assert_eq!(matching_message_ids(&connection, "zebra"), vec![1]);
+    connection
+        .execute(
+            "UPDATE message_text
+                 SET subject = 'newsubject', from_address = 'newsender',
+                     body_text = 'newbody', attachments_text = 'newattachment'
+                 WHERE message_id = 1",
+            [],
+        )
+        .expect("update");
+
+    for term in ["oldsubject", "oldsender", "oldbody", "oldattachment"] {
+        assert!(matching_message_ids(&connection, term).is_empty(), "{term}");
+    }
+    for term in ["newsubject", "newsender", "newbody", "newattachment"] {
+        assert_eq!(matching_message_ids(&connection, term), vec![1], "{term}");
+    }
+    assert_fts_integrity(&connection);
 }
 
 #[test]
@@ -86,5 +115,11 @@ fn message_text_requires_an_existing_message() {
         [],
     );
 
-    assert!(inserted.is_err());
+    match inserted {
+        Err(rusqlite::Error::SqliteFailure(failure, _)) => {
+            assert_eq!(failure.code, rusqlite::ErrorCode::ConstraintViolation);
+            assert_eq!(failure.extended_code, SQLITE_CONSTRAINT_FOREIGNKEY);
+        }
+        other => panic!("expected a foreign key violation, got {other:?}"),
+    }
 }
