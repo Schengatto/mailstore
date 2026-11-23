@@ -219,8 +219,9 @@ the order is stable between calls.
 
 `limit` is capped at 200. `limit` 0 returns an empty result. `search` asks SQLite for
 `min(limit, 200) + 1` rows and sets `has_more` when the extra row exists, then drops it. The
-next page starts at `offset` plus the number of messages returned. Offset paging over a changing index can skip or repeat a message;
-the caller re-runs the search after an index change.
+next page starts at `offset` plus the number of messages returned. Offset paging over a
+changing index can skip or repeat a message; the caller re-runs the search after an index
+change.
 
 ### Rebuild
 
