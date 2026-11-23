@@ -44,6 +44,49 @@ fn index_twice_replaces_the_previous_text() {
 }
 
 #[test]
+fn index_with_empty_subject_and_sender_keeps_the_catalog_values() {
+    let (_root, catalog) = new_catalog();
+    let digest = seed_message(&catalog, 1, 1);
+    set_catalog_headers(&catalog, &digest, "Greeting", "bob@example.org");
+    let search = catalog.search();
+
+    search.index(&digest, &text("", "plain body")).unwrap();
+
+    assert_eq!(
+        digests(&search.search("greeting", first_page(10)).unwrap()),
+        [digest]
+    );
+    assert_eq!(
+        digests(&search.search("bob", first_page(10)).unwrap()),
+        [digest]
+    );
+    assert_fts_integrity(&catalog);
+}
+
+#[test]
+fn index_with_a_subject_replaces_the_catalog_subject() {
+    let (_root, catalog) = new_catalog();
+    let digest = seed_message(&catalog, 1, 1);
+    set_catalog_headers(&catalog, &digest, "Greeting", "bob@example.org");
+    let search = catalog.search();
+
+    search.index(&digest, &text("Farewell", "")).unwrap();
+
+    assert!(
+        search
+            .search("greeting", first_page(10))
+            .unwrap()
+            .messages
+            .is_empty()
+    );
+    assert_eq!(
+        digests(&search.search("farewell", first_page(10)).unwrap()),
+        [digest]
+    );
+    assert_fts_integrity(&catalog);
+}
+
+#[test]
 fn index_reports_whether_the_message_exists() {
     let (_root, catalog) = new_catalog();
     let known = seed_message(&catalog, 1, 1);

@@ -39,34 +39,11 @@ const FRAGMENTS: &[&str] = &[
 const SEPARATORS: &[&str] = &["", " ", "  ", "\t", "\n"];
 
 fn hostile_inputs() -> Vec<String> {
-    let mut inputs: Vec<String> = [
-        "AND",
-        "OR",
-        "NOT",
-        "NEAR(",
-        "NEAR(a b)",
-        "col:x",
-        "subject:foo",
-        "\"",
-        "\"\"",
-        "\"unbalanced",
-        "(",
-        ")",
-        "^",
-        "+",
-        "-",
-        "*",
-        "ⓐ",
-        "foo ⓐ",
-        "\u{301}",
-        "\u{93e}",
-        "😀",
-        "\u{0}",
-        "\t",
-    ]
-    .iter()
-    .map(|input| (*input).to_owned())
-    .collect();
+    let mut inputs: Vec<String> = FRAGMENTS
+        .iter()
+        .chain(&["\"unbalanced", "foo ⓐ"])
+        .map(|input| (*input).to_owned())
+        .collect();
     inputs.push("a".repeat(10_000));
     inputs.push(vec!["word"; 40].join(" "));
     inputs

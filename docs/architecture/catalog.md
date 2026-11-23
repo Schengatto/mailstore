@@ -165,6 +165,10 @@ from `messages` (null becomes `''`) and empty body and attachment text. A catalo
 migrates from v1 can search by subject and sender at once. The full text comes from `rebuild`
 (see [Search](#search)).
 
+There is no trigger on `messages`, by design: the schema has exactly the three triggers above.
+A message added after migration 2 has no `message_text` row and is not searchable until the
+sync path calls `index()` for it.
+
 ## Tombstones
 
 `Catalog::tombstones()` returns a `CatalogTombstones`, which implements the store's
@@ -185,10 +189,12 @@ table and queries `message_fts`. Messages are identified by `MessageRef` (digest
 the same value the blob store takes.
 
 - `index(digest, &MessageText) -> bool` upserts the text for the message with that digest.
-  It returns `false` and writes nothing when no message has that digest.
+  It returns `false` and writes nothing when no message has that digest. An empty `subject` or
+  `from_address` keeps the value from `messages`; a non-empty one replaces it.
 - `remove(digest) -> bool` deletes the text row. It returns `false` when there is none.
 - `search(query, SearchPage { offset, limit }) -> SearchResults { messages, has_more }`.
-- `rebuild(&BlobStore, &impl TextExtractor) -> RebuildReport`.
+- `rebuild(&BlobStore, &(impl TextExtractor + ?Sized)) -> RebuildReport`, so a
+  `&dyn TextExtractor` is accepted.
 
 `MessageText` has four fields, one per indexed column: `subject`, `from_address`, `body_text`
 and `attachments_text`.
@@ -228,12 +234,13 @@ change.
 `rebuild` re-extracts the text of every message in the catalog. It is the way to fill the
 index after migration 2, and to repair it.
 
-1. Open one write transaction.
+1. Open one `BEGIN IMMEDIATE` transaction, so the write lock is taken at the start.
 2. Inside it, read every `(id, digest, length)` from `messages`, ordered by `id`.
 3. For each message: open the blob with `BlobStore::open`, call `TextExtractor::extract` on
    the reader, then drain the rest of the reader into a sink. The drain makes the verified
    reader check the digest and length of bytes the extractor did not consume.
-4. On success, upsert the `message_text` row and count it in `indexed`.
+4. On success, upsert the `message_text` row and count it in `indexed`. As with `index`, an
+   empty extracted `subject` or `from_address` keeps the value from `messages`.
 5. On failure of that step (blob missing or unreadable, digest mismatch, extractor error),
    keep the existing row, push a `RebuildFailure { message, error }` to `failures`, and
    insert a fallback row if the message has none. The fallback has `subject` and
@@ -245,7 +252,11 @@ index after migration 2, and to repair it.
 A SQLite failure outside step 3 aborts the rebuild, rolls the transaction back and returns
 the error. A failure of one message never aborts the run. The transaction makes the rebuild
 all or nothing, and it holds the write lock for the whole run. On a large archive that blocks
-other writers for a long time, so run it as maintenance, not on the sync path.
+writers for a long time, and readers too once the page cache spills to the file
+(`journal_mode` is `DELETE`), so run it as maintenance, not on the sync path.
+
+`remove` is not sticky across a rebuild: a removed message that is still in `messages` gets its
+row back from its blob on the next run.
 
 ### The `TextExtractor` contract
 

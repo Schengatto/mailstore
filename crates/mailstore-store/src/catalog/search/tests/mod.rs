@@ -4,6 +4,7 @@ use super::{MessageText, SearchPage, SearchResults};
 use crate::catalog::{Catalog, CatalogKey};
 use crate::digest::MessageDigest;
 
+mod encrypted_catalog;
 mod hostile_queries;
 mod indexing;
 mod ranking_and_paging;
@@ -26,6 +27,16 @@ fn seed_message(catalog: &Catalog<'_>, number: u32, length: u32) -> MessageDiges
         )
         .expect("seed message");
     MessageDigest::from_bytes(bytes)
+}
+
+fn set_catalog_headers(catalog: &Catalog<'_>, digest: &MessageDigest, subject: &str, sender: &str) {
+    catalog
+        .connection()
+        .execute(
+            "UPDATE messages SET subject = ?2, from_address = ?3 WHERE digest = ?1",
+            rusqlite::params![digest.as_bytes().as_slice(), subject, sender],
+        )
+        .expect("set catalog headers");
 }
 
 fn text(subject: &str, body_text: &str) -> MessageText {
