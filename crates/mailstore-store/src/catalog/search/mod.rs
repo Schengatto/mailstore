@@ -85,7 +85,7 @@ impl<'catalog> CatalogSearch<'catalog> {
         let rows = statement
             .query_map(
                 params![match_expression, fetch_limit as i64, i64::from(offset)],
-                message_ref,
+                |row| message_ref_at(row, 0),
             )
             .map_err(catalog_error)?;
         rows.collect::<Result<_, _>>().map_err(catalog_error)
@@ -112,11 +112,12 @@ pub(super) fn upsert_message_text(
     Ok(written > 0)
 }
 
-fn message_ref(row: &Row<'_>) -> rusqlite::Result<MessageRef> {
-    let length: i64 = row.get(1)?;
+pub(super) fn message_ref_at(row: &Row<'_>, digest_column: usize) -> rusqlite::Result<MessageRef> {
+    let length_column = digest_column + 1;
+    let length: i64 = row.get(length_column)?;
     Ok(MessageRef {
-        digest: MessageDigest::from_bytes(row.get(0)?),
+        digest: MessageDigest::from_bytes(row.get(digest_column)?),
         length: u64::try_from(length)
-            .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(1, length))?,
+            .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(length_column, length))?,
     })
 }

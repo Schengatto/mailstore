@@ -3,17 +3,17 @@ use std::io;
 use rusqlite::{Connection, params};
 
 use super::{
-    CatalogSearch, MessageText, RebuildFailure, RebuildReport, TextExtractor, upsert_message_text,
+    CatalogSearch, MessageText, RebuildFailure, RebuildReport, TextExtractor, message_ref_at,
+    upsert_message_text,
 };
 use crate::blob_store::BlobStore;
 use crate::catalog::migrations::catalog_error;
-use crate::digest::MessageDigest;
 use crate::error::StoreError;
 use crate::message_ref::MessageRef;
 
-const FALLBACK_ROW_SQL: &str =
-    "INSERT OR IGNORE INTO message_text (message_id, subject, from_address)
-    SELECT id, coalesce(subject, ''), coalesce(from_address, '') FROM messages WHERE id = ?1";
+const FALLBACK_ROW_SQL: &str = "INSERT INTO message_text (message_id, subject, from_address)
+    SELECT id, coalesce(subject, ''), coalesce(from_address, '') FROM messages WHERE id = ?1
+    ON CONFLICT(message_id) DO NOTHING";
 
 const REBUILD_INDEX_SQL: &str = "INSERT INTO message_fts (message_fts) VALUES ('rebuild')";
 
@@ -52,14 +52,9 @@ fn stored_messages(connection: &Connection) -> Result<Vec<StoredMessage>, StoreE
         .map_err(catalog_error)?;
     let rows = statement
         .query_map([], |row| {
-            let length: i64 = row.get(2)?;
             Ok(StoredMessage {
                 id: row.get(0)?,
-                message: MessageRef {
-                    digest: MessageDigest::from_bytes(row.get(1)?),
-                    length: u64::try_from(length)
-                        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(2, length))?,
-                },
+                message: message_ref_at(row, 1)?,
             })
         })
         .map_err(catalog_error)?;

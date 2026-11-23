@@ -39,6 +39,16 @@ impl TextExtractor for SilentExtractor {
     }
 }
 
+struct SwallowingExtractor;
+
+impl TextExtractor for SwallowingExtractor {
+    fn extract(&self, message: &mut dyn Read) -> io::Result<MessageText> {
+        let mut buffer = [0u8; 8];
+        let _ = message.read(&mut buffer);
+        Ok(MessageText::default())
+    }
+}
+
 fn blob_files(archive_root: &Path) -> HashSet<PathBuf> {
     let mut found = HashSet::new();
     let mut pending = vec![archive_root.join("blobs")];
@@ -287,4 +297,64 @@ fn catalog_failure_aborts_the_rebuild_and_rolls_back() {
     assert!(found(&archive, "quarterly").is_empty());
     assert_eq!(found(&archive, "oldsubject"), [indexed.message]);
     assert_ne!(unindexed.message, indexed.message);
+}
+
+#[test]
+fn valid_blob_with_foreign_content_is_reported_as_a_digest_mismatch() {
+    let archive = archive();
+    let donor = store_message(&archive, "donor message", "Donor", "a@example.org");
+    let target = store_message(&archive, MESSAGE_BYTES, "Target", "b@example.org");
+    let search = archive.catalog.search();
+    search
+        .index(&target.message.digest, &text("oldsubject", ""))
+        .unwrap();
+    std::fs::copy(&donor.path, &target.path).unwrap();
+
+    let report = search.rebuild(&archive.blobs, &SilentExtractor).unwrap();
+
+    assert_eq!(report.indexed, 1);
+    assert_eq!(report.failures.len(), 1);
+    assert_eq!(report.failures[0].message, target.message);
+    assert!(matches!(
+        report.failures[0].error,
+        StoreError::DigestMismatch
+    ));
+    assert_eq!(found(&archive, "oldsubject"), [target.message]);
+    assert_fts_integrity(&archive.catalog);
+}
+
+#[test]
+fn extractor_that_swallows_read_errors_cannot_hide_a_corrupt_blob() {
+    let archive = archive();
+    let blob = store_message(&archive, MESSAGE_BYTES, "Greeting", "bob@example.org");
+    let search = archive.catalog.search();
+    search
+        .index(&blob.message.digest, &text("oldsubject", ""))
+        .unwrap();
+    corrupt(&blob);
+
+    let report = search
+        .rebuild(&archive.blobs, &SwallowingExtractor)
+        .unwrap();
+
+    assert_eq!(report.indexed, 0);
+    assert_eq!(report.failures.len(), 1);
+    assert_eq!(found(&archive, "oldsubject"), [blob.message]);
+}
+
+#[test]
+fn extractor_that_swallows_a_digest_mismatch_cannot_hide_it() {
+    let archive = archive();
+    let donor = store_message(&archive, "donor message", "Donor", "a@example.org");
+    let target = store_message(&archive, MESSAGE_BYTES, "Target", "b@example.org");
+    std::fs::copy(&donor.path, &target.path).unwrap();
+
+    let report = archive
+        .catalog
+        .search()
+        .rebuild(&archive.blobs, &SwallowingExtractor)
+        .unwrap();
+
+    assert_eq!(report.failures.len(), 1);
+    assert_eq!(report.failures[0].message, target.message);
 }
