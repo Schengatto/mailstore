@@ -64,6 +64,19 @@ mod support {
             .collect()
     }
 
+    #[cfg(windows)]
+    pub fn create_junction(link: &Path, target: &Path) {
+        let status = std::process::Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(link)
+            .arg(target)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
     pub fn read_all(store: &BlobStore<'_>, digest: &MessageDigest) -> Vec<u8> {
         let mut bytes = Vec::new();
         let Ok(mut reader) = store.open(digest) else {
@@ -337,5 +350,54 @@ fn fifo_blob_is_rejected() {
             store.open(&digest),
             Err(StoreError::UnexpectedEntry)
         ));
+    });
+}
+
+#[cfg(windows)]
+#[test]
+fn junctioned_shard_dir_is_rejected() {
+    support::for_each_sealing(|sealing| {
+        let root = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(root.path(), sealing);
+        let message = b"From: a\r\n\r\nfirst";
+        let (digest, path) = support::put_new(&store, root.path(), message);
+        let shard_dir = path.parent().unwrap().to_path_buf();
+        let moved_shard = root.path().join("moved-shard");
+        std::fs::rename(&shard_dir, &moved_shard).unwrap();
+        support::create_junction(&shard_dir, &moved_shard);
+
+        assert!(matches!(
+            store.put(&message[..], &MemoryTombstones::default()),
+            Err(StoreError::UnexpectedEntry)
+        ));
+        assert!(matches!(
+            store.contains(&digest),
+            Err(StoreError::UnexpectedEntry)
+        ));
+        assert!(matches!(
+            store.open(&digest),
+            Err(StoreError::UnexpectedEntry)
+        ));
+    });
+}
+
+#[cfg(windows)]
+#[test]
+fn junctioned_archive_root_is_accepted() {
+    support::for_each_sealing(|sealing| {
+        let parent = tempfile::tempdir().unwrap();
+        let real_root = parent.path().join("real-root");
+        std::fs::create_dir(&real_root).unwrap();
+        let linked_root = parent.path().join("linked-root");
+        support::create_junction(&linked_root, &real_root);
+        let store = BlobStore::new(&linked_root, sealing);
+        let message = b"From: a\r\n\r\nfirst";
+
+        let stored = store
+            .put(&message[..], &MemoryTombstones::default())
+            .unwrap();
+
+        assert!(matches!(stored, Stored::New(_)));
+        assert_eq!(support::read_all(&store, stored.digest()), message);
     });
 }

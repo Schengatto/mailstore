@@ -48,7 +48,7 @@ unlocked vault through `UnlockedVault::blob_sealing`; the store never holds a DE
 
 `put` takes a message as a stream. It never holds the whole message in memory.
 
-1. Check that the archive root exists and is a real directory. A missing root gives
+1. Check that the archive root exists and is a directory. A missing root gives
    `ArchiveUnavailable`. Create `blobs/` if it is missing, one level only: the store never
    creates the root or its parents.
 2. Create a temporary file `tmp-*.partial` directly in `blobs/`.
@@ -81,13 +81,19 @@ The archive sits on removable media. Someone can change the media while the app 
 running, so the store trusts no entry under the root.
 
 Every operation (`put`, `contains`, `open`, `delete`, `sweep_temp_files`) first checks
-that the archive root exists and is a real directory. A missing root gives
-`ArchiveUnavailable`. This stops a write to an empty mount point, or to another drive that
-took the same drive letter. A missing `blobs/` under an existing root is an empty archive:
+that the archive root exists and is a directory. A missing root gives
+`ArchiveUnavailable`. On Windows an empty card reader (`ERROR_NOT_READY`) or a drive letter
+that is gone (`ERROR_INVALID_DRIVE`) also gives `ArchiveUnavailable`. This stops a write to
+an empty mount point, or to another drive that took the same drive letter, where the
+archive folder is missing. A root that exists but is not a directory gives
+`UnexpectedEntry`.
+
+The user picks the root, so the root check follows links: a symbolic link, a junction or a
+Windows folder mount point is accepted as root when it leads to a directory. A missing `blobs/` under an existing root is an empty archive:
 `contains` is false, `open` gives a not found I/O error, `delete` records the tombstone and
 the sweep removes nothing. `delete` checks the root before it records the tombstone.
 
-Entries are checked with `symlink_metadata`, which never follows a link. The root,
+Entries below the root are checked with `symlink_metadata`, which never follows a link.
 `blobs/` and the shard directory must be real directories. A `.msb` file must be a regular
 file. Anything else gives `UnexpectedEntry`: a symbolic link, a Windows junction or other
 reparse point, a FIFO, a socket, a device, or a directory in place of a file. The error
