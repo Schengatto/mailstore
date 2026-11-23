@@ -141,8 +141,9 @@ missing is not an error, so `delete` is idempotent and also works for a digest t
 never stored.
 
 Tombstones are the `Tombstones` trait. `MemoryTombstones` is the in-memory implementation.
-The catalog will persist them in a table. A persistent implementation reports its own
-failures as `StoreError::Tombstones`. `StoreError` is `non_exhaustive`, so new variants do
+The catalog persists them in its `tombstones` table (`catalog.md`) through
+`Catalog::tombstones()`. A persistent implementation reports its own failures as
+`StoreError::Tombstones`. `StoreError` is `non_exhaustive`, so new variants do
 not break callers.
 
 ## Verification on read
@@ -173,7 +174,7 @@ of the message. `open` takes a `MessageRef`. In both modes the reader reads at m
 `length + 1` bytes more than it has delivered, and fails with `DigestMismatch` as soon as
 the output passes `length`. A crafted zstd frame therefore cannot expand without bound.
 A stream that ends before `length` bytes also fails with `DigestMismatch`. The catalog
-(MAIL-27) stores the length of every message and rebuilds the `MessageRef` on read.
+stores the length of every message and rebuilds the `MessageRef` on read.
 
 ## Out of scope
 
@@ -181,4 +182,3 @@ A stream that ends before `length` bytes also fails with `DigestMismatch`. The c
   folder removal really deletes a blob.
 - Garbage collection of unreferenced blobs.
 - The archive lock file (MAIL-23). The store assumes a single writer.
-- Persistent tombstones.

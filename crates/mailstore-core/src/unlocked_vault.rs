@@ -1,4 +1,4 @@
-use mailstore_store::BlobSealing;
+use mailstore_store::{BlobSealing, CatalogKey};
 use mailstore_vault::{ArchiveId, Credential, Subkeys, VaultHeader, VaultMode, derive_subkeys};
 
 use crate::error::CoreError;
@@ -47,6 +47,13 @@ impl UnlockedVault {
                 archive_id: &self.archive_id,
             },
             None => BlobSealing::Plaintext,
+        }
+    }
+
+    pub fn catalog_key(&self) -> CatalogKey<'_> {
+        match &self.subkeys {
+            Some(subkeys) => CatalogKey::Encrypted(subkeys.db_key()),
+            None => CatalogKey::Plaintext,
         }
     }
 }

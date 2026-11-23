@@ -9,8 +9,10 @@ use crate::error::StoreError;
 mod key;
 mod keyed_connection;
 mod migrations;
+mod tombstones;
 
 pub use key::CatalogKey;
+pub use tombstones::CatalogTombstones;
 
 pub(crate) const CATALOG_FILE: &str = "catalog.db";
 
@@ -39,7 +41,10 @@ impl<'vault> Catalog<'vault> {
         })
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn tombstones(&self) -> CatalogTombstones<'_> {
+        CatalogTombstones::new(self.connection())
+    }
+
     pub(crate) fn connection(&self) -> &Connection {
         &self.connection
     }
