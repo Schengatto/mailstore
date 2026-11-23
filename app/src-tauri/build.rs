@@ -1,4 +1,6 @@
-const COMMON_CONTROLS_DEPENDENCY: &str = "/MANIFESTDEPENDENCY:type='win32'     name='Microsoft.Windows.Common-Controls' version='6.0.0.0'     processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'";
+const COMMON_CONTROLS_DEPENDENCY: &str = "/MANIFESTDEPENDENCY:type='win32' \
+    name='Microsoft.Windows.Common-Controls' version='6.0.0.0' \
+    processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'";
 
 fn targets_msvc() -> bool {
     std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|target_env| target_env == "msvc")

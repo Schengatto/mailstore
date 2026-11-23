@@ -5,7 +5,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	vaultStatus: (options?: InvokeOptions) => __TAURI_INVOKE<VaultStatus>("vault_status", undefined, options),
+	vaultStatus: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_status", undefined, options)),
 };
 
 /* Types */
@@ -14,3 +14,13 @@ export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } 
 export type VaultStatus = {
 	locked: boolean,
 };
+
+/* Tauri Specta runtime */
+async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
+    try {
+        return { status: "ok", data: await result };
+    } catch (e) {
+        if (e instanceof Error) throw e;
+        return { status: "error", error: e as any };
+    }
+}

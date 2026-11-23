@@ -138,4 +138,7 @@ fn rendered_bindings_expose_vault_status() {
 
     assert!(rendered.contains("vaultStatus"));
     assert!(rendered.contains("\"VaultLocked\""));
+    assert!(rendered.contains("typedError<VaultStatus, IpcError>"));
+    assert!(rendered.contains("{ status: \"ok\"; data: T }"));
+    assert!(rendered.contains("{ status: \"error\"; error: E }"));
 }
