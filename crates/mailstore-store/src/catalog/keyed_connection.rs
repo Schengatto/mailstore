@@ -40,7 +40,7 @@ pub(super) fn connect(
     mode: Mode,
 ) -> Result<Connection, StoreError> {
     require_archive_root(archive_root)?;
-    let path = archive_root.join(CATALOG_FILE);
+    let path = resolve_root(archive_root)?.join(CATALOG_FILE);
     let exists = require_regular_file(&path)?;
     if !exists && mode == Mode::Open {
         return Err(StoreError::CatalogMissing);
@@ -82,6 +82,16 @@ fn apply_key(connection: &Connection, key: CatalogKey<'_>) -> Result<(), StoreEr
 
 fn keying_failed(_error: rusqlite::Error) -> StoreError {
     StoreError::Catalog("catalog keying failed".into())
+}
+
+#[cfg(unix)]
+fn resolve_root(archive_root: &Path) -> Result<PathBuf, StoreError> {
+    Ok(std::fs::canonicalize(archive_root)?)
+}
+
+#[cfg(not(unix))]
+fn resolve_root(archive_root: &Path) -> Result<PathBuf, StoreError> {
+    Ok(archive_root.to_path_buf())
 }
 
 fn side_file_path(catalog_path: &Path, suffix: &str) -> PathBuf {

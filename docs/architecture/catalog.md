@@ -65,6 +65,10 @@ Applied after keying, on every connection:
   created with mode `0600` before SQLite opens it, and the rollback journal inherits that
   mode. This matters in plaintext mode, where the file holds credentials in clear text.
 
+The archive root may sit behind a link (the user picks it; on macOS even the temp directory
+does). SQLite's no-follow flag rejects a link in any path component, so on Unix both functions
+resolve the root with `canonicalize` first and open `catalog.db` inside the resolved directory.
+
 Both functions refuse the archive when `catalog.db-journal`, `catalog.db-wal` or
 `catalog.db-shm` exists and is a link, a junction, any reparse point or a special file
 (`StoreError::UnexpectedEntry`). SQLite's no-follow open flag works only on Unix, so on
