@@ -3,7 +3,8 @@
 The catalog is the archive's index: accounts, folders, message metadata, placements,
 tombstones, credentials and the full-text index. It is one SQLite file, encrypted with
 SQLCipher when the vault is encrypted. It lives in `mailstore-store`, module `catalog`.
-Message bytes stay in the blob store; the catalog only holds metadata and the digest that points to a blob.
+Message bytes stay in the blob store; the catalog only holds metadata and the digest that
+points to a blob.
 
 This document is for a second implementer and for an auditor.
 
@@ -138,7 +139,8 @@ stores them in clear text; that is the cost of the plaintext mode.
 ## Schema v2
 
 Migration 2 adds the full-text index. `message_text` is the only table that is written;
-`message_fts` is derived from it.
+`message_fts` is derived from it. The one exception is `rebuild`, which runs the FTS5
+`'rebuild'` command on `message_fts`.
 
 - `message_text(message_id, subject, from_address, body_text, attachments_text)`: one row per
   indexed message. `message_id` is the primary key and references `messages(id)` with
@@ -146,13 +148,16 @@ Migration 2 adds the full-text index. `message_text` is the only table that is w
 - `message_fts`: an FTS5 virtual table over the same four columns, in external-content mode
   (`content = 'message_text'`, `content_rowid = 'message_id'`). The index stores no copy of the
   text. Tokenizer: `unicode61 remove_diacritics 2`, so matching ignores case and diacritics.
+  `prefix = '2 3'` adds prefix indexes for 2- and 3-character prefixes, because the last
+  search term is always a prefix query.
 
 Three triggers on `message_text` keep the index in step. Insert adds the row to `message_fts`.
 Delete sends the FTS5 `'delete'` command with the old values. Update sends `'delete'` with the
 old values, then inserts the new ones. The `'delete'` command needs the exact old values, so a
 write that bypasses `message_text` leaves the index wrong.
 
-Rule: every write goes through `message_text`, never through `message_fts`. A deleted message
+Rule: every write goes through `message_text`, never through `message_fts`, except the FTS5
+`'rebuild'` command that `rebuild` runs on `message_fts`. A deleted message
 removes its `message_text` row by cascade, and the delete trigger removes its index entries.
 
 The migration backfills one row per existing message, with `subject` and `from_address` taken
@@ -213,8 +218,8 @@ attachments in that order. Ties break on `message_id` descending, so newer rows 
 the order is stable between calls.
 
 `limit` is capped at 200. `limit` 0 returns an empty result. `search` asks SQLite for
-`limit + 1` rows and sets `has_more` when the extra row exists, then drops it. The next page
-starts at `offset + limit`. Offset paging over a changing index can skip or repeat a message;
+`min(limit, 200) + 1` rows and sets `has_more` when the extra row exists, then drops it. The
+next page starts at `offset` plus the number of messages returned. Offset paging over a changing index can skip or repeat a message;
 the caller re-runs the search after an index change.
 
 ### Rebuild
@@ -222,8 +227,8 @@ the caller re-runs the search after an index change.
 `rebuild` re-extracts the text of every message in the catalog. It is the way to fill the
 index after migration 2, and to repair it.
 
-1. Read every `(id, digest, length)` from `messages`, ordered by `id`.
-2. Open one write transaction.
+1. Open one write transaction.
+2. Inside it, read every `(id, digest, length)` from `messages`, ordered by `id`.
 3. For each message: open the blob with `BlobStore::open`, call `TextExtractor::extract` on
    the reader, then drain the rest of the reader into a sink. The drain makes the verified
    reader check the digest and length of bytes the extractor did not consume.
@@ -252,10 +257,10 @@ pub trait TextExtractor {
 The MIME parser (MAIL-6) implements it. `mailstore-store` does not parse MIME.
 
 - `message` is the verified blob reader. It yields the raw RFC 5322 bytes.
-- An error from the reader must propagate. Return the `io::Error` as it is, or wrapped with
-  the original as its source; do not replace it with a parse error and do not return partial
-  text. `StoreError::from_read_error` recovers a store or vault failure from the wrapper, so a
-  corrupt blob is reported as that failure and not as a generic I/O error.
+- An error from the reader must propagate. Return the reader's `io::Error` unchanged; do not
+  wrap it, do not replace it with a parse error and do not return partial text.
+  `StoreError::from_read_error` recovers a store or vault failure only from the error's direct
+  inner value, so a corrupt blob is reported as that failure and not as a generic I/O error.
 - The extractor may stop reading early. The rebuild drains the remainder and fails the
   message if the blob does not verify.
 - An `Err` from the extractor is a per-message failure (step 5). It is not fatal.
@@ -278,8 +283,10 @@ supplies text. The result carries no snippets or highlights.
 | `Catalog(Box<dyn Error + Send + Sync>)` | Any other SQLite failure. |
 
 The search API adds no variant. `index`, `remove`, `search` and a `rebuild` that aborts return
-`StoreError::Catalog`. A per-message failure in `rebuild` is a `StoreError` (blob open or read
-error, or `Io`) inside `RebuildFailure`, not a return value.
+`StoreError::Catalog`. A per-message failure in `rebuild` is a `StoreError` inside
+`RebuildFailure`, not a return value. `RebuildFailure.error` is `Io` (missing or unreadable
+blob, or an extractor error), `DigestMismatch`, `Vault`, or a blob store error such as
+`UnexpectedEntry`.
 
 `rusqlite` types never appear in the public API.
 
