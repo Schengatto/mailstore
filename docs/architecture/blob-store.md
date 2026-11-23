@@ -48,16 +48,21 @@ unlocked vault through `UnlockedVault::blob_sealing`; the store never holds a DE
 
 `put` takes a message as a stream. It never holds the whole message in memory.
 
-1. Create `blobs/` if it is missing.
+1. Check that the archive root exists and is a real directory. A missing root gives
+   `ArchiveUnavailable`. Create `blobs/` if it is missing, one level only: the store never
+   creates the root or its parents.
 2. Create a temporary file `tmp-*.partial` directly in `blobs/`.
 3. Copy the message through a hashing reader into the blob writer on that file.
 4. Finish the writer and call `sync_all` on the temporary file.
 5. If the digest has a tombstone, drop the temporary file and return `Tombstoned`.
 6. If the target already exists, drop the temporary file and return `Existing`.
-7. Create the shard directory and rename the temporary file to `<name>.msb` without
-   replacing an existing file. If the target appeared in between, return `Existing`.
+7. Create the shard directory if it is missing, one level only, and rename the temporary
+   file to `<name>.msb` without replacing an existing file. If the target appeared in
+   between, return `Existing`.
 8. On Unix, call `sync_all` on the shard directory, and on `blobs/` when the shard
-   directory is new. On Windows this step does nothing.
+   directory is new. On Windows a directory fsync does nothing and the rename is not
+   write-through, so the store opens the new `.msb` for writing, without truncating it, and
+   calls `sync_all` on it. That flushes the new directory entry.
 
 If the input fails halfway, the error is returned, the temporary file is deleted and
 `finish` is never called. No `.msb` file is created.
@@ -70,18 +75,52 @@ The rule of the port spec against a temporary directory on the archive media is 
 plaintext attachments. Those use the session temporary directory
 (`temp_attachment_path`), not this store.
 
+## Media checks
+
+The archive sits on removable media. Someone can change the media while the app is not
+running, so the store trusts no entry under the root.
+
+Every operation (`put`, `contains`, `open`, `delete`, `sweep_temp_files`) first checks
+that the archive root exists and is a real directory. A missing root gives
+`ArchiveUnavailable`. This stops a write to an empty mount point, or to another drive that
+took the same drive letter. A missing `blobs/` under an existing root is an empty archive:
+`contains` is false, `open` gives a not found I/O error, `delete` records the tombstone and
+the sweep removes nothing. `delete` checks the root before it records the tombstone.
+
+Entries are checked with `symlink_metadata`, which never follows a link. The root,
+`blobs/` and the shard directory must be real directories. A `.msb` file must be a regular
+file. Anything else gives `UnexpectedEntry`: a symbolic link, a Windows junction or other
+reparse point, a FIFO, a socket, a device, or a directory in place of a file. The error
+message carries no path.
+
+These rules close three attacks. A FIFO in place of a `.msb` would block `open` forever
+while the session is borrowed, so the idle lock would never fire. A link to a network
+share would make Windows connect to that share and send the user's NTLM hash. A junction
+for `blobs/` or a shard would send writes somewhere else.
+
+`open` checks the entry, opens it and then checks the opened handle again. On Windows it
+opens with `FILE_FLAG_OPEN_REPARSE_POINT`, so a link swapped in between is opened as the
+link itself and rejected. `delete` removes a `.msb` link as a link and never follows it.
+
+Residual risk: on Unix, an attacker who changes the media while the app runs can swap an
+entry between the check and the open. The check of the opened handle catches a link to
+anything but a regular file, but a FIFO swapped in at that moment still blocks `open`.
+This race is not closed.
+
 ## Crash recovery
 
 A crash or a removed drive can leave a `tmp-*.partial` file. It is invisible: readers and
 `contains` look only at `.msb` names.
 
-`sweep_temp_files` removes every `tmp-*.partial` file directly in `blobs/` and returns how
-many it removed. A file that disappears during the sweep is skipped and not counted. A
-missing `blobs/` directory gives zero.
+`sweep_temp_files` removes every regular `tmp-*.partial` file directly in `blobs/` and
+returns how many it removed. Links and directories with that name are left alone. A file
+that disappears during the sweep is skipped and not counted. A missing `blobs/` directory
+gives zero.
 
-The sweep is safe only when no `put` is in flight, because it would delete the temporary
-file of a running `put`. Call it once, after taking the single-writer lock and before any
-`put`. The `.lock` task wires this.
+The sweep is safe only when no `put` is in flight. Given the temporary file of a running
+`put`, the sweep deletes it or, on Windows, fails on the open file. Call it once, after
+taking the single-writer lock and before any `put`. MAIL-23, the single-writer lock task,
+wires this.
 
 ## Tombstones
 
@@ -93,7 +132,9 @@ missing is not an error, so `delete` is idempotent and also works for a digest t
 never stored.
 
 Tombstones are the `Tombstones` trait. `MemoryTombstones` is the in-memory implementation.
-The catalog will persist them in a table.
+The catalog will persist them in a table. A persistent implementation reports its own
+failures as `StoreError::Tombstones`. `StoreError` is `non_exhaustive`, so new variants do
+not break callers.
 
 ## Verification on read
 
@@ -107,12 +148,25 @@ archive id (`blob-format.md`), so another valid blob of the same archive decrypt
 error. The store catches it because the digest does not match the name it asked for.
 
 As in `blob-format.md`, the output of the reader is untrusted until `read` returns 0. After
-a mismatch, further reads keep failing; they never return 0.
+a mismatch, further reads with a non-empty buffer keep failing; they never return 0.
+
+A caller must not act on a partial read. It must not display, index or export bytes before
+the reader reports the end of the stream. A swapped blob of the same archive decrypts
+cleanly and is caught only at the end. A blob format v2 that binds the blob name into the
+additional data is a separate follow-up task.
+
+The reader carries the lifetime of the `BlobSealing` that opened it. In encrypted mode it
+holds the blob key, so it cannot outlive the borrow of the unlocked vault. The compiler
+refuses to lock the session while a reader is still alive.
+
+In plaintext mode there is no limit on the output size yet. A crafted zstd frame can expand
+without bound. The catalog (MAIL-27) will hold the length of every message, and the reader
+will stop at that length.
 
 ## Out of scope
 
 - Placements and their reference count. The catalog and the sync tasks decide when a
   folder removal really deletes a blob.
 - Garbage collection of unreferenced blobs.
-- The archive lock file. The store assumes a single writer.
+- The archive lock file (MAIL-23). The store assumes a single writer.
 - Persistent tombstones.
