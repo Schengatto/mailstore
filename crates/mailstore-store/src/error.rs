@@ -18,6 +18,10 @@ pub enum StoreError {
     UnexpectedEntry,
     #[error("tombstone store failed: {0}")]
     Tombstones(#[source] Box<dyn Error + Send + Sync>),
+    #[error("catalog schema version {found} is newer than the supported version {supported}")]
+    CatalogTooNew { found: u32, supported: u32 },
+    #[error("catalog operation failed: {0}")]
+    Catalog(#[source] Box<dyn Error + Send + Sync>),
 }
 
 impl StoreError {
