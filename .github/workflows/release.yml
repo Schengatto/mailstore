@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/release-please.yml
+      - release-please-config.json
+      - .release-please-manifest.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ''
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Require green CI on this commit
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          $successfulRuns = [int](gh api "repos/$env:GH_REPO/actions/workflows/ci.yml/runs?head_sha=$env:COMMIT_SHA&status=success" --jq .total_count)
+          if ($successfulRuns -lt 1) {
+            throw "No successful CI run found for commit $env:COMMIT_SHA"
+          }
+
+      - name: Build the Windows installer
+        run: pnpm tauri build --ci --bundles nsis
+
+      - name: Check version
+        run: |
+          $version = (Get-Content .release-please-manifest.json -Raw | ConvertFrom-Json).'.'
+          $installer = "target/release/bundle/nsis/MailStore_${version}_x64-setup.exe"
+          if (-not (Test-Path $installer)) {
+            throw "Installer not found: $installer"
+          }
+          $appExecutable = "target/release/mailstore-app.exe"
+          if (-not (Test-Path $appExecutable)) {
+            throw "App executable not found: $appExecutable"
+          }
+          $productVersion = (Get-Item $appExecutable).VersionInfo.ProductVersion
+          if ($productVersion -ne $version -and $productVersion -ne "$version.0") {
+            throw "ProductVersion $productVersion differs from release manifest $version"
+          }
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME differs from release manifest v$version"
+          }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  publish:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download installers
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: dist-release
+
+      - name: Attach installers to the release
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG_NAME" dist-release/*.exe --clobber
