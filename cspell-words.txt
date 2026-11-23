@@ -36,6 +36,7 @@ libayatana
 librsvg
 libwebkit
 mailstore
+mkfifo
 mklink
 msbe
 msvc
@@ -44,6 +45,7 @@ normalisation
 normalises
 nsis
 ntfs
+ntlm
 nvmrc
 patchelf
 pkce
