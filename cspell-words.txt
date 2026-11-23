@@ -21,6 +21,7 @@ egui
 encryptor
 eprintln
 fastmail
+fsync
 getrandom
 guida
 hashlib
@@ -75,6 +76,7 @@ subkeys
 tauri
 thiserror
 tiscali
+tombstoned
 ueyg
 uidnext
 uidvalidity
