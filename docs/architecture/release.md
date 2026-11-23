@@ -1,0 +1,66 @@
+# Release pipeline
+
+How a merged change becomes a published installer. One repo-wide version covers the Rust
+workspace, the root `package.json` and `app/ui/package.json`. release-please owns the version
+and the changelog; nothing is bumped by hand. Where this text and the workflows disagree, the
+workflows are the source of truth; report the difference.
+
+## Files
+
+| File | Role |
+|---|---|
+| `release-please-config.json` | One root package of type `node`. Extra files: `Cargo.toml` (`workspace.package.version`), every path-only package in `Cargo.lock`, `app/ui/package.json`. Releases are drafts and the tag is created with the release. |
+| `.release-please-manifest.json` | The current released version, key `"."`. |
+| `.github/workflows/release-please.yml` | Runs after CI succeeds on a push to `main`. Opens or updates the release PR, dispatches CI on it, dispatches `release.yml` on a new tag. |
+| `.github/workflows/release.yml` | Builds the installers from the tag and attaches them to the draft release. |
+| `xtask/src/release_versions.rs` | The guard that fails when the version files disagree. |
+
+## Flow
+
+1. A `feat` or `fix` change merges into `main`.
+2. CI runs on `main`. When it succeeds, `release-please.yml` runs.
+3. release-please opens or updates the release PR with the version bump and `CHANGELOG.md`.
+   `release-please.yml` dispatches CI on the release branch with `gh workflow run ci.yml`.
+4. When that CI is green, merge the release PR with
+   `gh pr merge <number> --match-head-commit <sha>`.
+5. CI runs on `main` for the merge commit. On success `release-please.yml` runs again, creates
+   the tag `vX.Y.Z` and a draft GitHub release, then dispatches `release.yml` on the tag.
+6. `release.yml` requires a successful CI run on the tagged commit, builds the NSIS installer,
+   checks that the installer name, the executable `ProductVersion` and the tag all match the
+   manifest version, and uploads the artifact.
+7. The `publish` job attaches the installer to the draft release.
+8. Publish the draft release by hand.
+
+## Why `workflow_run` and no PAT
+
+Events created with `GITHUB_TOKEN` do not start other workflows, except `workflow_dispatch`.
+A release PR opened by release-please therefore gets no CI on its own, and a tag it creates
+starts nothing. The workflow dispatches `ci.yml` and `release.yml` explicitly, which needs
+only `actions: write`, so no personal access token is stored. `workflow_run` on `CI` makes
+release-please act only on a commit that already passed CI.
+
+One-off repository setting, so release-please can open pull requests:
+
+```
+gh api -X PUT repos/Schengatto/mailstore/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
+```
+
+## Versioning
+
+- `feat` bumps the minor version, `fix` bumps the patch version.
+- A breaking change (`!` or a `BREAKING CHANGE` footer) bumps the minor version while the
+  version is 0.x (`bump-minor-pre-major`).
+- Other types (`docs`, `build`, `ci`, `test`, `refactor`) do not create a release.
+
+## Version guard
+
+`cargo guard` compares the manifest version with `Cargo.toml`, `package.json`,
+`app/ui/package.json` and every workspace crate in `Cargo.lock`. Any difference is a
+violation, so a hand edit of one file fails CI.
+
+## Add a platform
+
+M2 (Linux) and M3 (iOS) add a sibling job to `release.yml` next to `windows`. The job builds
+its artifact, checks the version the same way and uploads it with `actions/upload-artifact`.
+Add the job to the `needs` list of `publish` and a download step for its artifact, then attach
+the file in the same `gh release upload` call.
