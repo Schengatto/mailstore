@@ -2064,7 +2064,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mailstore-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mailstore-core",
  "mailstore-vault",
@@ -2081,7 +2081,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom 0.4.3",
  "mailstore-store",
@@ -2093,19 +2093,19 @@ dependencies = [
 
 [[package]]
 name = "mailstore-imap"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "mailstore-parse"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "mailstore-providers"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "mailstore-store"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "mailstore-vault",
  "rusqlite",
@@ -2118,7 +2118,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-vault"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aead-stream",
  "argon2",
@@ -5031,7 +5031,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ra-ap-rustc_lexer",
  "serde_json",
