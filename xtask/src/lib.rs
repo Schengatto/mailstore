@@ -16,4 +16,6 @@ pub use thresholds::{CLEAN_CODE, CLIPPY_NESTING_OFFSET, Thresholds, Violation};
 pub use workspace_lints::{declares_workspace_lints, workspace_lint_flags};
 
 #[cfg(test)]
+mod release_fixtures;
+#[cfg(test)]
 mod temp_tree;

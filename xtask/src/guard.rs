@@ -115,6 +115,7 @@ fn violation(path: &str, line: Option<usize>, message: String) -> Violation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::release_fixtures::write_aligned_release_files;
     use crate::temp_tree::TempTree;
 
     const MEMBER_MANIFEST: &str = "[package]\nname = \"a\"\n\n[lints]\nworkspace = true\n";
@@ -126,7 +127,7 @@ mod tests {
 
     fn repo_with_guard_config(name: &str, guard_config: &str) -> TempTree {
         let tree = TempTree::new(name);
-        tree.write("Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+        write_aligned_release_files(&tree);
         tree.write("crates/a/Cargo.toml", MEMBER_MANIFEST);
         tree.write("clippy.toml", CLIPPY);
         tree.write("app/ui/eslint.clean-code.json", ESLINT);
