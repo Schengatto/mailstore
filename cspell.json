@@ -13,6 +13,7 @@
   ],
   "ignorePaths": [
     "Cargo.lock",
+    "CHANGELOG.md",
     "pnpm-lock.yaml",
     "**/icons/**",
     "**/gen/**",
