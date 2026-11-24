@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/Schengatto/mailstore/compare/v0.2.0...v0.2.1) (2026-11-24)
+
+
+### Bug Fixes
+
+* **release:** grant actions read so the tag build can find its CI run ([eb5dde4](https://github.com/Schengatto/mailstore/commit/eb5dde41bc3d8edc38fe7c9a8baf0b32974d2ecc))
+* **release:** grant actions read so the tag build can find its CI run ([839bf35](https://github.com/Schengatto/mailstore/commit/839bf35d5baeb8bfb4a0d653649fdec140105d32))
+
 ## [0.2.0](https://github.com/Schengatto/mailstore/compare/v0.1.0...v0.2.0) (2026-11-24)
 
 
