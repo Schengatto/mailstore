@@ -35,6 +35,13 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ''
+          cache-bin: false
+
+      - name: Use the MSVC Rust host
+        if: runner.os == 'Windows'
+        run: |
+          rustup set default-host x86_64-pc-windows-msvc
+          rustup toolchain install
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4

@@ -68,6 +68,12 @@ The Linux runner needs the Tauri system packages (`libwebkit2gtk-4.1-dev`,
 `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `build-essential`, `libssl-dev`),
 `gh`, `jq` and `rustup`. The jobs install Rust, Node and pnpm themselves.
 
+The runners share `~/.cargo` and `~/.rustup` with the developer's user, so the Rust setup step
+uses `cache-bin: false`: with the default, the rust-cache cleanup deletes `rustup`, `cargo` and
+`rustc` from `~/.cargo/bin` at the end of every job. On Windows the jobs set the rustup default
+host to `x86_64-pc-windows-msvc`: a rustup installed from Git Bash defaults to the GNU host,
+which fails to compile `getrandom` without `dlltool.exe`.
+
 The CI matrix has no macOS job, so the iOS target check does not run. To go back to
 GitHub-hosted runners, restore `windows-latest`, `ubuntu-22.04` and `macos-latest` in the
 `runs-on` lines of the three workflows.
