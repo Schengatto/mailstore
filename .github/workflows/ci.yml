@@ -16,12 +16,12 @@ concurrency:
 jobs:
   checks:
     name: checks (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    runs-on: [self-hosted, mailstore, "${{ matrix.os }}"]
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-latest]
+        os: [Windows, Linux]
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +35,13 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ''
+          cache-bin: false
+
+      - name: Use the MSVC Rust host
+        if: runner.os == 'Windows'
+        run: |
+          rustup set default-host x86_64-pc-windows-msvc
+          rustup toolchain install
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
