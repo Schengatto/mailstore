@@ -34,6 +34,10 @@ workflows are the source of truth; report the difference.
 On pull requests that touch the release files, `release.yml` builds the installer as a
 workflow artifact only. The CI-on-tag check and `publish` run only on `v*` tags.
 
+If CI fails on the tagged commit (for example a flake), `release.yml` refuses the tag. Re-run
+CI on that commit, then re-run `release.yml` on the tag with
+`gh workflow run release.yml --ref vX.Y.Z`.
+
 ## Why `workflow_run` and no PAT
 
 Events created with `GITHUB_TOKEN` do not start other workflows, except `workflow_dispatch`.
