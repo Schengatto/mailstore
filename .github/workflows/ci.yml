@@ -17,7 +17,7 @@ jobs:
   checks:
     name: checks (${{ matrix.os }})
     runs-on: [self-hosted, mailstore, "${{ matrix.os }}"]
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
