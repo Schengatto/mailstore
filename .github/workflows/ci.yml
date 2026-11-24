@@ -16,12 +16,12 @@ concurrency:
 jobs:
   checks:
     name: checks (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, mailstore, "${{ matrix.os }}"]
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-latest]
+        os: [Windows, Linux]
     steps:
       - uses: actions/checkout@v4
 

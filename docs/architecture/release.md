@@ -53,6 +53,28 @@ One-off repository setting, so release-please can open pull requests:
 gh api -X PUT repos/Schengatto/mailstore/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
 ```
 
+## Runners
+
+Every job runs on self-hosted runners with the label `mailstore`, because GitHub-hosted
+runners are unavailable on this account. Both runners live on the developer PC and run as the
+developer's user.
+
+| Runner | Labels | Location | Start |
+|---|---|---|---|
+| Windows | `self-hosted, Windows, X64, mailstore` | `C:\Users\schin\actions-runner\mailstore-win` | Scheduled task `GitHubRunner-mailstore-win` at logon; `start-runner.cmd` puts PowerShell 7 (`C:\Users\schin\tools\pwsh7`) and `gh` on `PATH` |
+| Linux | `self-hosted, Linux, X64, mailstore` | WSL `Ubuntu-22.04`, `/opt/actions-runner`, user root | Scheduled task `GitHubRunner-mailstore-linux` at logon |
+
+The Linux runner needs the Tauri system packages (`libwebkit2gtk-4.1-dev`,
+`libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `build-essential`, `libssl-dev`),
+`gh`, `jq` and `rustup`. The jobs install Rust, Node and pnpm themselves.
+
+The CI matrix has no macOS job, so the iOS target check does not run. To go back to
+GitHub-hosted runners, restore `windows-latest`, `ubuntu-22.04` and `macos-latest` in the
+`runs-on` lines of the three workflows.
+
+Self-hosted runners execute workflow code from every branch with the user's rights. Keep the
+repository private and do not accept pull requests from forks.
+
 ## Versioning
 
 - `feat` bumps the minor version, `fix` bumps the patch version.

@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: [self-hosted, mailstore, Windows]
     timeout-minutes: 60
     defaults:
       run:
@@ -87,7 +87,7 @@ jobs:
   publish:
     needs: windows
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, mailstore, Linux]
     timeout-minutes: 15
     permissions:
       contents: write
