@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    runs-on: [self-hosted, mailstore, Windows]
     timeout-minutes: 60
     defaults:
       run:
@@ -31,6 +31,12 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           rustflags: ''
+          cache-bin: false
+
+      - name: Use the MSVC Rust host
+        run: |
+          rustup set default-host x86_64-pc-windows-msvc
+          rustup toolchain install
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -88,7 +94,7 @@ jobs:
   publish:
     needs: windows
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-22.04
+    runs-on: [self-hosted, mailstore, Linux]
     timeout-minutes: 15
     permissions:
       contents: write
