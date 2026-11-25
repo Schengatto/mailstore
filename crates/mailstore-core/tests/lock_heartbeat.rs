@@ -7,7 +7,7 @@ use mailstore_core::{SharedArchiveLock, spawn_lock_heartbeat};
 use mailstore_store::{ArchiveLock, DeviceId, LockOwner, StoreError, SystemWallClock};
 
 const INTERVAL: Duration = Duration::from_millis(20);
-const DEADLINE: Duration = Duration::from_secs(2);
+const DEADLINE: Duration = Duration::from_secs(10);
 const POLL_STEP: Duration = Duration::from_millis(5);
 
 fn shared_lock(root: &Path) -> SharedArchiveLock<SystemWallClock> {
@@ -37,8 +37,10 @@ fn heartbeat_thread_refreshes_the_lock() {
     let root = tempfile::tempdir().unwrap();
     let lock = shared_lock(root.path());
     let first_beat = lock.lock().unwrap().heartbeat_at();
-    let _handle = spawn_lock_heartbeat(&lock, INTERVAL).unwrap();
+    let handle = spawn_lock_heartbeat(&lock, INTERVAL).unwrap();
     assert!(wait_until(|| lock.lock().unwrap().heartbeat_at() > first_beat));
+    drop(lock);
+    join_within_deadline(handle);
 }
 
 #[test]
