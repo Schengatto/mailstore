@@ -2109,6 +2109,7 @@ version = "0.2.1"
 dependencies = [
  "base16ct",
  "getrandom 0.4.3",
+ "libc",
  "mailstore-vault",
  "rusqlite",
  "secrecy",

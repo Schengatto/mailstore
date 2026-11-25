@@ -61,7 +61,7 @@ pub(crate) fn ensure_real_directory(path: &Path) -> Result<bool, StoreError> {
 }
 
 pub(crate) fn open_regular_file(path: &Path) -> Result<File, StoreError> {
-    let file = open_without_following(path)?;
+    let file = open_without_following(path).map_err(reject_followed_link)?;
     if is_expected_entry(&file.metadata()?, Metadata::is_file) {
         Ok(file)
     } else {
@@ -102,9 +102,36 @@ fn open_without_following(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+fn open_without_following(path: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+}
+
+#[cfg(not(any(windows, unix)))]
 fn open_without_following(path: &Path) -> io::Result<File> {
     File::open(path)
+}
+
+fn reject_followed_link(error: io::Error) -> StoreError {
+    if is_refused_link(&error) {
+        StoreError::UnexpectedEntry
+    } else {
+        error.into()
+    }
+}
+
+#[cfg(unix)]
+fn is_refused_link(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(libc::ELOOP | libc::EMLINK))
+}
+
+#[cfg(not(unix))]
+fn is_refused_link(_error: &io::Error) -> bool {
+    false
 }
 
 #[cfg(test)]
