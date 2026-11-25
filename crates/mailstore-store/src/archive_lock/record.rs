@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::device_id::{DeviceId, decode_hex_id, random_bytes};
+use super::wall_clock::from_epoch_ms;
 use crate::error::StoreError;
 
 pub(crate) const LOCK_FORMAT: &str = "mailstore-lock";
@@ -53,6 +54,8 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<ParsedRecord> {
     if record.format != LOCK_FORMAT || record.version != LOCK_VERSION {
         return None;
     }
+    from_epoch_ms(record.acquired_at_ms)?;
+    from_epoch_ms(record.heartbeat_at_ms)?;
     Some(ParsedRecord {
         device_id: DeviceId::from_hex(&record.device_id)?,
         pid: record.pid,
