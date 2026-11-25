@@ -33,7 +33,8 @@ holds the archive.
   ownership.
 - `device_id` is 16 random bytes created once per installation.
 - A file that is larger than 4 KiB, not UTF-8, not valid JSON, has another `format` or a
-  `version` other than 1 is **unreadable**. It counts as held by an unknown holder
+  `version` other than 1, an invalid hex `device_id` or `owner_token`, or an unknown field
+  (`deny_unknown_fields`) is **unreadable**. It counts as held by an unknown holder
   (`LockHolder::is_readable()` is false, `device_id()` and `pid()` are `None`) whose
   heartbeat time is the file's modification time.
 - The file is read with a bounded read and a strict parse. Every write goes to a
@@ -98,7 +99,9 @@ token. A lost lock is never deleted.
 `spawn_idle_watchdog`: the thread is named `archive-lock-heartbeat`, holds a `Weak`
 reference and refreshes every `interval`. It returns when the lock is dropped or after
 `ArchiveLockLost`. Every other error, `ArchiveUnavailable` included, is ignored and the
-loop continues.
+loop continues. The thread exits silently on `ArchiveLockLost`: the app sees the loss only
+through `ensure_held()` or `JoinHandle::is_finished()`. A periodic check of one of the two
+is the way to show the loss in the UI.
 
 ## Device id
 
@@ -117,7 +120,7 @@ id only makes our own old locks look foreign, which the stale rule already handl
 - Two takers that confirm at the same instant can both pass the re-read. The loser learns
   on its next refresh.
 - On Unix, a `.lock` that is a FIFO or a symlink is opened with a plain open before the
-  regular-file check. Tracked for follow-up.
+  regular-file check. Opening a FIFO `.lock` can therefore block. Tracked for follow-up.
 - If `.lock` vanishes twice during acquire or take over, the call returns an I/O error
   (`WouldBlock`).
 
@@ -125,17 +128,24 @@ id only makes our own old locks look foreign, which the stale rule already handl
 
 - Device id: `DeviceId::load_or_create(<app_data_dir>/device-id)` once at startup, then
   `LockOwner::current(device_id)`.
-- Acquire before unlock: `ArchiveLock::acquire(archive_root, owner, SystemWallClock)` before
-  the vault opens. It also sweeps temp files, so no separate blob sweep.
+- Acquire before unlock (recommended default; the lease lifetime is MAIL-43's decision):
+  `ArchiveLock::acquire(archive_root, owner, SystemWallClock)` before the vault opens. It
+  also sweeps temp files, so no separate blob sweep.
 - In use: on `ArchiveInUse { holder, stale }` show a dialog with the holder (device id, pid,
-  heartbeat time, `is_readable`). Only a stale holder offers "take over".
+  heartbeat time, `is_readable`) and `stale`. Only a stale holder offers "take over".
 - Confirmed takeover: after the user confirms, `ArchiveLock::take_over(archive_root, owner,
   SystemWallClock, &holder)` with exactly the holder the user saw. A new `ArchiveInUse`
   means the holder changed: show the dialog again.
 - Heartbeat: wrap the lock in `SharedArchiveLock` and call
   `spawn_lock_heartbeat(&lock, HEARTBEAT_INTERVAL)`.
 - Guard writes: `ensure_held()` before every write. `ArchiveLockLost` means stop writing and
-  tell the user.
+  tell the user. The heartbeat thread exits silently on loss, so also poll `ensure_held()`
+  or `JoinHandle::is_finished()` on a timer to show the notice.
 - Unplugged drive: `ArchiveUnavailable` from `refresh` is not a loss. Use the existing
   "drive missing" UI.
-- Release on close: `release()` on lock, archive close and `RunEvent::Exit`.
+- Release (recommended default: when the vault locks, the archive closes and on
+  `RunEvent::Exit`; the lease lifetime is MAIL-43's decision): dropping the last strong
+  `Arc` of the `SharedArchiveLock` releases through `Drop`. That is best effort and swallows
+  errors, and the heartbeat thread exits on its next tick. For an explicit release that
+  reports errors, use `Arc::try_unwrap` (retry briefly if it fails because the heartbeat
+  tick holds a reference), then `Mutex::into_inner` with poison recovery, then `release()`.

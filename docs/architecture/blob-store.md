@@ -183,4 +183,4 @@ stores the length of every message and rebuilds the `MessageRef` on read.
 - Placements and their reference count. The catalog and the sync tasks decide when a
   folder removal really deletes a blob.
 - Garbage collection of unreferenced blobs.
-- The archive lock file (MAIL-23). The store assumes a single writer.
+- The archive lock file (MAIL-23, see `archive-lock.md`). The store assumes a single writer.
