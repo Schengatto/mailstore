@@ -119,6 +119,15 @@ fn acquire_on_missing_root_is_archive_unavailable() {
 }
 
 #[test]
+fn sweep_error_releases_the_lock_and_is_returned() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("blobs"), b"not a directory").unwrap();
+    let outcome = ArchiveLock::acquire(root.path(), owner_with_pid(1), SystemWallClock);
+    assert!(matches!(outcome, Err(StoreError::UnexpectedEntry)));
+    assert!(!root.path().join(".lock").exists());
+}
+
+#[test]
 fn acquire_leaves_no_temp_files_behind() {
     let root = tempfile::tempdir().unwrap();
     let _lock = acquire_with(root.path(), 1, &FakeWallClock::starting());

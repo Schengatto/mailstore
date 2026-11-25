@@ -15,6 +15,7 @@ pub use wall_clock::{SystemWallClock, WallClock};
 use record::OwnerToken;
 
 use crate::error::StoreError;
+use crate::media_checks::require_archive_root;
 
 pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 pub const STALE_AFTER: Duration = Duration::from_secs(120);
@@ -44,6 +45,7 @@ impl<W: WallClock> ArchiveLock<W> {
             return Err(StoreError::ArchiveLockLost);
         }
         if !self.holds_lock_file()? {
+            require_archive_root(&self.root)?;
             self.lost = true;
             return Err(StoreError::ArchiveLockLost);
         }

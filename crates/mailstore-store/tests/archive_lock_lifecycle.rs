@@ -62,6 +62,24 @@ fn refresh_after_foreign_lock_reports_lost_and_keeps_file() {
 }
 
 #[test]
+fn refresh_with_missing_drive_keeps_the_lock_and_recovers_when_it_returns() {
+    let parent = tempfile::tempdir().unwrap();
+    let root = parent.path().join("archive");
+    let unplugged = parent.path().join("unplugged");
+    std::fs::create_dir(&root).unwrap();
+    let clock = FakeWallClock::starting();
+    let mut lock = acquire_with(&root, 1, &clock);
+    std::fs::rename(&root, &unplugged).unwrap();
+    clock.advance(Duration::from_secs(30));
+    assert!(matches!(lock.refresh(), Err(StoreError::ArchiveUnavailable)));
+    assert!(lock.ensure_held().is_ok());
+    std::fs::rename(&unplugged, &root).unwrap();
+    lock.refresh().unwrap();
+    assert_eq!(lock_json(&root)["heartbeat_at_ms"], (START_SECONDS + 30) * 1000);
+    assert_eq!(lock.heartbeat_at(), clock.now());
+}
+
+#[test]
 fn refresh_after_unreadable_lock_reports_lost_and_keeps_file() {
     let root = tempfile::tempdir().unwrap();
     let mut lock = acquire_with(root.path(), 1, &FakeWallClock::starting());
