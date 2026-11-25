@@ -10,6 +10,7 @@ const INTERVAL: Duration = Duration::from_millis(20);
 const DEADLINE: Duration = Duration::from_secs(10);
 const POLL_STEP: Duration = Duration::from_millis(5);
 
+#[cfg(test)]
 fn shared_lock(root: &Path) -> SharedArchiveLock<SystemWallClock> {
     let owner = LockOwner::current(DeviceId::generate().unwrap());
     let lock = ArchiveLock::acquire(root, owner, SystemWallClock).unwrap();
@@ -27,6 +28,7 @@ fn wait_until(condition: impl Fn() -> bool) -> bool {
     condition()
 }
 
+#[cfg(test)]
 fn join_within_deadline(handle: JoinHandle<()>) {
     assert!(wait_until(|| handle.is_finished()));
     handle.join().unwrap();

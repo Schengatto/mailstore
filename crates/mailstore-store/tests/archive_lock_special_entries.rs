@@ -1,5 +1,6 @@
 #![cfg(unix)]
 
+#[cfg(test)]
 mod support;
 
 use std::ffi::CString;
@@ -13,12 +14,14 @@ use support::owner_with_pid;
 
 const DEADLINE: Duration = Duration::from_secs(10);
 
+#[cfg(test)]
 fn make_fifo(path: &Path) {
     let c_path = CString::new(path.as_os_str().as_bytes()).unwrap();
     let status = unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) };
     assert_eq!(status, 0);
 }
 
+#[cfg(test)]
 fn acquire_outcome_within_deadline(root: &Path) -> Result<(), StoreError> {
     let (sender, receiver) = mpsc::channel();
     let root = root.to_path_buf();

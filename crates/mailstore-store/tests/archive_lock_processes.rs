@@ -45,6 +45,7 @@ fn wait_for_marker(lines: &Receiver<String>) {
     }
 }
 
+#[cfg(test)]
 fn spawn_holder(root: &Path) -> ChildGuard {
     let child = Command::new(std::env::current_exe().unwrap())
         .args([

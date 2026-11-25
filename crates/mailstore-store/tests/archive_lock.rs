@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod support;
 
 use mailstore_store::{ArchiveLock, DeviceId, LockOwner, StoreError, SystemWallClock};

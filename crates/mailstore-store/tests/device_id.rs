@@ -1,5 +1,6 @@
 use mailstore_store::DeviceId;
 
+#[cfg(test)]
 fn stored_text(path: &std::path::Path) -> String {
     std::fs::read_to_string(path).unwrap()
 }
