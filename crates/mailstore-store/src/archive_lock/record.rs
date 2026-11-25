@@ -1,7 +1,10 @@
+use std::time::SystemTime;
+
 use serde::{Deserialize, Serialize};
 
 use super::device_id::{DeviceId, decode_hex_id, random_bytes};
-use super::wall_clock::from_epoch_ms;
+use super::holder::LockOwner;
+use super::wall_clock::{from_epoch_ms, to_epoch_ms};
 use crate::error::StoreError;
 
 pub(crate) const LOCK_FORMAT: &str = "mailstore-lock";
@@ -78,6 +81,21 @@ pub(crate) fn serialize(parsed: &ParsedRecord) -> Vec<u8> {
     let mut bytes = serde_json::to_vec_pretty(&record).unwrap_or_default();
     bytes.push(b'\n');
     bytes
+}
+
+pub(crate) fn render(
+    owner: LockOwner,
+    owner_token: OwnerToken,
+    acquired_at: SystemTime,
+    heartbeat_at: SystemTime,
+) -> Vec<u8> {
+    serialize(&ParsedRecord {
+        device_id: owner.device_id(),
+        pid: owner.pid(),
+        owner_token,
+        acquired_at_ms: to_epoch_ms(acquired_at),
+        heartbeat_at_ms: to_epoch_ms(heartbeat_at),
+    })
 }
 
 #[cfg(test)]

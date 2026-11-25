@@ -3,6 +3,8 @@ use std::io;
 
 use mailstore_vault::VaultError;
 
+use crate::archive_lock::LockHolder;
+
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum StoreError {
@@ -30,6 +32,10 @@ pub enum StoreError {
     CatalogTooNew { found: u32, supported: u32 },
     #[error("catalog operation failed: {0}")]
     Catalog(#[source] Box<dyn Error + Send + Sync>),
+    #[error("archive is in use by another MailStore process")]
+    ArchiveInUse { holder: Box<LockHolder>, stale: bool },
+    #[error("the archive lock was lost")]
+    ArchiveLockLost,
 }
 
 impl StoreError {
