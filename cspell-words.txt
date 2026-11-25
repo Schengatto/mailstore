@@ -21,7 +21,10 @@ deks
 desynchronise
 dlltool
 dpapi
+dropbox
 egui
+eloop
+emlink
 encryptor
 eprintln
 fastmail
@@ -41,6 +44,7 @@ jnirnr
 jsdom
 junctioned
 libayatana
+libc
 librsvg
 libwebkit
 mailstore
@@ -54,6 +58,8 @@ newbody
 newsender
 newsubject
 noclobber
+nofollow
+nonblock
 normalisation
 normalises
 notadb
@@ -65,6 +71,7 @@ oldattachment
 oldbody
 oldsender
 oldsubject
+onedrive
 patchelf
 perché
 pkce
