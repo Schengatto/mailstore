@@ -23,14 +23,14 @@ impl<W: WallClock> ArchiveLock<W> {
 
     pub(crate) fn started(
         root: &Path,
-        identity: (LockOwner, OwnerToken),
+        (owner, token): (LockOwner, OwnerToken),
         clock: W,
         now: SystemTime,
     ) -> Self {
         Self {
             root: root.to_path_buf(),
-            owner: identity.0,
-            token: identity.1,
+            owner,
+            token,
             acquired_at: now,
             clock,
             last_confirmed: now,

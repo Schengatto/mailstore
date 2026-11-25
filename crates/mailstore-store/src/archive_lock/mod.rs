@@ -3,6 +3,7 @@ mod device_id;
 mod holder;
 mod lock_file;
 mod record;
+mod takeover;
 mod wall_clock;
 
 use std::path::PathBuf;

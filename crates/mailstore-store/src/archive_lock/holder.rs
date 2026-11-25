@@ -74,6 +74,10 @@ impl LockHolder {
         self.identity.is_some()
     }
 
+    pub(crate) fn same_content(&self, other: &Self) -> bool {
+        self.fingerprint == other.fingerprint
+    }
+
     pub(crate) fn is_stale(&self, now: SystemTime) -> bool {
         now.duration_since(self.heartbeat_at)
             .is_ok_and(|age| age > STALE_AFTER)
