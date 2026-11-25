@@ -119,8 +119,19 @@ id only makes our own old locks look foreign, which the stale rule already handl
   old holder stops writing at its next refresh.
 - Two takers that confirm at the same instant can both pass the re-read. The loser learns
   on its next refresh.
-- On Unix, a `.lock` that is a FIFO or a symlink is opened with a plain open before the
-  regular-file check. Opening a FIFO `.lock` can therefore block. Tracked for follow-up.
+- A heartbeat in the future is never stale. This is by design: it protects a live device
+  whose clock runs ahead from a takeover that would create two writers. The same holds for
+  an unreadable lock whose file time is in the future. A device with a wrongly set clock
+  that crashed, or a planted file, can therefore leave a `.lock` that cannot be taken over
+  in the app. To recover, close MailStore on every device, then delete `<archive>/.lock` by
+  hand. A follow-up is proposed.
+- The guarantees hold for local and removable drives. Network shares and cloud-sync folders
+  (OneDrive, Dropbox) are outside them. `refresh`, release and the `take_over` confirmation
+  read, compare, then write or remove. On such a share another device can act inside that
+  window. Two peers can then overwrite each other's fresh lock and both write for up to one
+  heartbeat (30 s). Impact is integrity only: a stale writer notices at its next refresh,
+  and the spec accepts it. MAIL-43 should warn the user when the archive sits in such a
+  folder.
 - If `.lock` vanishes twice during acquire or take over, the call returns an I/O error
   (`WouldBlock`).
 
