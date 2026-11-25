@@ -1,5 +1,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+pub(crate) const MAX_EPOCH_MS: u64 = 253_402_300_799_999;
+
 pub trait WallClock {
     fn now(&self) -> SystemTime;
 }
@@ -19,6 +21,9 @@ pub(crate) fn to_epoch_ms(time: SystemTime) -> u64 {
 }
 
 pub(crate) fn from_epoch_ms(epoch_ms: u64) -> Option<SystemTime> {
+    if epoch_ms > MAX_EPOCH_MS {
+        return None;
+    }
     UNIX_EPOCH.checked_add(Duration::from_millis(epoch_ms))
 }
 
@@ -40,6 +45,8 @@ mod tests {
 
     #[test]
     fn unrepresentable_epoch_ms_is_none() {
+        assert!(from_epoch_ms(MAX_EPOCH_MS).is_some());
+        assert_eq!(from_epoch_ms(MAX_EPOCH_MS + 1), None);
         assert_eq!(from_epoch_ms(u64::MAX), None);
     }
 

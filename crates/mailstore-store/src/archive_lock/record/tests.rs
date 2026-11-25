@@ -1,3 +1,4 @@
+use super::super::wall_clock::MAX_EPOCH_MS;
 use super::*;
 
 fn sample_record() -> ParsedRecord {
@@ -52,8 +53,10 @@ fn parse_rejects_unknown_fields() {
 
 #[test]
 fn parse_rejects_unrepresentable_times() {
+    let beyond_year_9999 = (MAX_EPOCH_MS + 1).to_string();
+    assert_eq!(parse(&json_with("heartbeat_at_ms", &beyond_year_9999)), None);
+    assert_eq!(parse(&json_with("acquired_at_ms", &beyond_year_9999)), None);
     assert_eq!(parse(&json_with("heartbeat_at_ms", "18446744073709551615")), None);
-    assert_eq!(parse(&json_with("acquired_at_ms", "18446744073709551615")), None);
 }
 
 #[test]
