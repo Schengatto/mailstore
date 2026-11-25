@@ -128,8 +128,8 @@ gives zero.
 
 The sweep is safe only when no `put` is in flight. Given the temporary file of a running
 `put`, the sweep deletes it or, on Windows, fails on the open file. Call it once, after
-taking the single-writer lock and before any `put`. MAIL-23, the single-writer lock task,
-wires this.
+taking the single-writer lock and before any `put`. `ArchiveLock::acquire` and
+`ArchiveLock::take_over` run it (see `archive-lock.md`).
 
 ## Tombstones
 
