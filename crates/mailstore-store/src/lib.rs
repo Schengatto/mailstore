@@ -1,3 +1,4 @@
+mod archive_lock;
 mod blob_store;
 mod catalog;
 mod digest;
@@ -12,6 +13,10 @@ mod temp_files;
 mod tombstones;
 mod verified_reader;
 
+pub use archive_lock::{
+    ArchiveLock, DeviceId, HEARTBEAT_INTERVAL, LockHolder, LockOwner, STALE_AFTER, SystemWallClock,
+    WallClock,
+};
 pub use blob_store::BlobStore;
 pub use catalog::{
     Catalog, CatalogKey, CatalogSearch, CatalogTombstones, MessageText, RebuildFailure,

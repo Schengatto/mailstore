@@ -113,8 +113,8 @@ link itself and rejected. `delete` removes a `.msb` link as a link and never fol
 
 Residual risk: on Unix, an attacker who changes the media while the app runs can swap an
 entry between the check and the open. The check of the opened handle catches a link to
-anything but a regular file, but a FIFO swapped in at that moment still blocks `open`.
-This race is not closed.
+anything but a regular file. The Unix open uses `O_NOFOLLOW | O_NONBLOCK`, so a FIFO
+swapped in at that moment does not block `open` and is rejected. This race is not closed.
 
 ## Crash recovery
 
@@ -128,8 +128,8 @@ gives zero.
 
 The sweep is safe only when no `put` is in flight. Given the temporary file of a running
 `put`, the sweep deletes it or, on Windows, fails on the open file. Call it once, after
-taking the single-writer lock and before any `put`. MAIL-23, the single-writer lock task,
-wires this.
+taking the single-writer lock and before any `put`. `ArchiveLock::acquire` and
+`ArchiveLock::take_over` run it (see `archive-lock.md`).
 
 ## Tombstones
 
@@ -183,4 +183,4 @@ stores the length of every message and rebuilds the `MessageRef` on read.
 - Placements and their reference count. The catalog and the sync tasks decide when a
   folder removal really deletes a blob.
 - Garbage collection of unreferenced blobs.
-- The archive lock file (MAIL-23). The store assumes a single writer.
+- The archive lock file (MAIL-23, see `archive-lock.md`). The store assumes a single writer.
