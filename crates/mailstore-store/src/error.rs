@@ -33,7 +33,10 @@ pub enum StoreError {
     #[error("catalog operation failed: {0}")]
     Catalog(#[source] Box<dyn Error + Send + Sync>),
     #[error("archive is in use by another MailStore process")]
-    ArchiveInUse { holder: Box<LockHolder>, stale: bool },
+    ArchiveInUse {
+        holder: Box<LockHolder>,
+        stale: bool,
+    },
     #[error("the archive lock was lost")]
     ArchiveLockLost,
 }

@@ -34,7 +34,10 @@ fn ensure_held_fails_two_minutes_after_last_confirmed_heartbeat() {
     clock.advance(Duration::from_secs(119));
     assert!(lock.ensure_held().is_ok());
     clock.advance(Duration::from_secs(2));
-    assert!(matches!(lock.ensure_held(), Err(StoreError::ArchiveLockLost)));
+    assert!(matches!(
+        lock.ensure_held(),
+        Err(StoreError::ArchiveLockLost)
+    ));
 }
 
 #[test]
@@ -46,7 +49,10 @@ fn refresh_after_lock_file_deleted_reports_lost() {
     assert!(matches!(lock.refresh(), Err(StoreError::ArchiveLockLost)));
     assert!(!root.path().join(".lock").exists());
     assert!(matches!(lock.refresh(), Err(StoreError::ArchiveLockLost)));
-    assert!(matches!(lock.ensure_held(), Err(StoreError::ArchiveLockLost)));
+    assert!(matches!(
+        lock.ensure_held(),
+        Err(StoreError::ArchiveLockLost)
+    ));
 }
 
 #[test]
@@ -58,7 +64,10 @@ fn refresh_after_foreign_lock_reports_lost_and_keeps_file() {
     let _foreign = acquire_with(root.path(), 2, &clock);
     let foreign_content = std::fs::read(root.path().join(".lock")).unwrap();
     assert!(matches!(lock.refresh(), Err(StoreError::ArchiveLockLost)));
-    assert_eq!(std::fs::read(root.path().join(".lock")).unwrap(), foreign_content);
+    assert_eq!(
+        std::fs::read(root.path().join(".lock")).unwrap(),
+        foreign_content
+    );
 }
 
 #[test]
@@ -71,11 +80,17 @@ fn refresh_with_missing_drive_keeps_the_lock_and_recovers_when_it_returns() {
     let mut lock = acquire_with(&root, 1, &clock);
     std::fs::rename(&root, &unplugged).unwrap();
     clock.advance(Duration::from_secs(30));
-    assert!(matches!(lock.refresh(), Err(StoreError::ArchiveUnavailable)));
+    assert!(matches!(
+        lock.refresh(),
+        Err(StoreError::ArchiveUnavailable)
+    ));
     assert!(lock.ensure_held().is_ok());
     std::fs::rename(&unplugged, &root).unwrap();
     lock.refresh().unwrap();
-    assert_eq!(lock_json(&root)["heartbeat_at_ms"], (START_SECONDS + 30) * 1000);
+    assert_eq!(
+        lock_json(&root)["heartbeat_at_ms"],
+        (START_SECONDS + 30) * 1000
+    );
     assert_eq!(lock.heartbeat_at(), clock.now());
 }
 
@@ -85,7 +100,10 @@ fn refresh_after_unreadable_lock_reports_lost_and_keeps_file() {
     let mut lock = acquire_with(root.path(), 1, &FakeWallClock::starting());
     std::fs::write(root.path().join(".lock"), b"garbage").unwrap();
     assert!(matches!(lock.refresh(), Err(StoreError::ArchiveLockLost)));
-    assert_eq!(std::fs::read(root.path().join(".lock")).unwrap(), b"garbage");
+    assert_eq!(
+        std::fs::read(root.path().join(".lock")).unwrap(),
+        b"garbage"
+    );
 }
 
 #[test]

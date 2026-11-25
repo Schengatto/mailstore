@@ -16,8 +16,9 @@ impl WallClock for SystemWallClock {
 }
 
 pub(crate) fn to_epoch_ms(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+    time.duration_since(UNIX_EPOCH).map_or(0, |elapsed| {
+        u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+    })
 }
 
 pub(crate) fn from_epoch_ms(epoch_ms: u64) -> Option<SystemTime> {

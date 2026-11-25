@@ -38,7 +38,9 @@ fn heartbeat_thread_refreshes_the_lock() {
     let lock = shared_lock(root.path());
     let first_beat = lock.lock().unwrap().heartbeat_at();
     let handle = spawn_lock_heartbeat(&lock, INTERVAL).unwrap();
-    assert!(wait_until(|| lock.lock().unwrap().heartbeat_at() > first_beat));
+    assert!(wait_until(
+        || lock.lock().unwrap().heartbeat_at() > first_beat
+    ));
     drop(lock);
     join_within_deadline(handle);
 }

@@ -29,7 +29,11 @@ fn serialized_record_is_pretty_json_with_trailing_newline() {
     let bytes = serialize(&sample_record());
     assert!(bytes.ends_with(b"}\n"));
     assert!(bytes.len() < MAX_LOCK_BYTES);
-    assert!(String::from_utf8(bytes).unwrap().contains("\"format\": \"mailstore-lock\""));
+    assert!(
+        String::from_utf8(bytes)
+            .unwrap()
+            .contains("\"format\": \"mailstore-lock\"")
+    );
 }
 
 #[test]
@@ -54,16 +58,34 @@ fn parse_rejects_unknown_fields() {
 #[test]
 fn parse_rejects_unrepresentable_times() {
     let beyond_year_9999 = (MAX_EPOCH_MS + 1).to_string();
-    assert_eq!(parse(&json_with("heartbeat_at_ms", &beyond_year_9999)), None);
+    assert_eq!(
+        parse(&json_with("heartbeat_at_ms", &beyond_year_9999)),
+        None
+    );
     assert_eq!(parse(&json_with("acquired_at_ms", &beyond_year_9999)), None);
-    assert_eq!(parse(&json_with("heartbeat_at_ms", "18446744073709551615")), None);
+    assert_eq!(
+        parse(&json_with("heartbeat_at_ms", "18446744073709551615")),
+        None
+    );
 }
 
 #[test]
 fn parse_rejects_bad_hex() {
     assert_eq!(parse(&json_with("device_id", "\"zz\"")), None);
-    assert_eq!(parse(&json_with("owner_token", &format!("\"{}\"", "g".repeat(32)))), None);
-    assert_eq!(parse(&json_with("owner_token", &format!("\"{}\"", "a".repeat(30)))), None);
+    assert_eq!(
+        parse(&json_with(
+            "owner_token",
+            &format!("\"{}\"", "g".repeat(32))
+        )),
+        None
+    );
+    assert_eq!(
+        parse(&json_with(
+            "owner_token",
+            &format!("\"{}\"", "a".repeat(30))
+        )),
+        None
+    );
 }
 
 #[test]

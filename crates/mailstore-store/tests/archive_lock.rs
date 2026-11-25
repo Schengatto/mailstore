@@ -77,7 +77,10 @@ fn garbage_lock_is_reported_as_unreadable_holder() {
         }
         other => panic!("expected ArchiveInUse, got {:?}", other.err()),
     }
-    assert_eq!(std::fs::read(root.path().join(".lock")).unwrap(), b"not a lock");
+    assert_eq!(
+        std::fs::read(root.path().join(".lock")).unwrap(),
+        b"not a lock"
+    );
 }
 
 #[test]
@@ -114,7 +117,11 @@ fn acquire_sweeps_blob_temp_files_and_lock_leftovers() {
 #[test]
 fn acquire_on_missing_root_is_archive_unavailable() {
     let root = tempfile::tempdir().unwrap();
-    let outcome = ArchiveLock::acquire(&root.path().join("gone"), owner_with_pid(1), SystemWallClock);
+    let outcome = ArchiveLock::acquire(
+        &root.path().join("gone"),
+        owner_with_pid(1),
+        SystemWallClock,
+    );
     assert!(matches!(outcome, Err(StoreError::ArchiveUnavailable)));
 }
 

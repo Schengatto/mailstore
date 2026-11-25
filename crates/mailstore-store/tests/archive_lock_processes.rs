@@ -47,7 +47,12 @@ fn wait_for_marker(lines: &Receiver<String>) {
 
 fn spawn_holder(root: &Path) -> ChildGuard {
     let child = Command::new(std::env::current_exe().unwrap())
-        .args(["lock_holder_child", "--exact", "--nocapture", "--test-threads=1"])
+        .args([
+            "lock_holder_child",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(ROOT_VARIABLE, root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

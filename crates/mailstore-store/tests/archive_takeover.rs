@@ -106,8 +106,8 @@ fn unreadable_lock_staleness_follows_file_mtime_and_can_be_taken_over() {
     let (observed, stale) = observe(root.path(), &in_ten_minutes);
     assert!(stale);
     assert!(!observed.is_readable());
-    let lock = ArchiveLock::take_over(root.path(), owner_with_pid(22), in_ten_minutes, &observed)
-        .unwrap();
+    let lock =
+        ArchiveLock::take_over(root.path(), owner_with_pid(22), in_ten_minutes, &observed).unwrap();
     lock.ensure_held().unwrap();
     assert_eq!(support::lock_json(root.path())["pid"], 22);
 }
