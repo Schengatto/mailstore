@@ -57,6 +57,7 @@ newattachment
 newbody
 newsender
 newsubject
+nocapture
 noclobber
 nofollow
 nonblock
