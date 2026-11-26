@@ -3,6 +3,7 @@ mod error;
 mod invariant;
 mod recorder;
 mod request;
+mod responder;
 mod script;
 
 pub use error::FakeServerError;
