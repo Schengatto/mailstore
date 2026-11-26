@@ -60,7 +60,8 @@ fn required_variable(name: &str) -> String {
 }
 
 fn assert_no_findings(root: &Path, extra_needles: &[&str]) {
-    let findings = scan_archive(root, extra_needles).unwrap();
+    let findings = scan_archive(root, extra_needles)
+        .unwrap_or_else(|error| panic!("{}: scan archive failed: {error}", root.display()));
     assert!(
         findings.is_empty(),
         "{}: plaintext guard findings: {findings:#?}",
