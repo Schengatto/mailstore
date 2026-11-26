@@ -11,6 +11,11 @@ pub use entry::{AuthMethod, ImapServer, Provider, TlsMode};
 pub use error::{CatalogError, EntryProblem};
 use validation::validate_provider;
 
+const EMBEDDED_CATALOG: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../providers/catalog.toml"
+));
+
 #[derive(Debug, Clone)]
 pub struct ProviderCatalog {
     providers: Vec<Provider>,
@@ -18,6 +23,10 @@ pub struct ProviderCatalog {
 }
 
 impl ProviderCatalog {
+    pub fn embedded() -> Result<Self, CatalogError> {
+        Self::from_toml(EMBEDDED_CATALOG)
+    }
+
     pub fn from_toml(text: &str) -> Result<Self, CatalogError> {
         let file: CatalogFile = toml::from_str(text)?;
         if file.providers.is_empty() {

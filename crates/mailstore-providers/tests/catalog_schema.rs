@@ -41,7 +41,7 @@ fn rejects_unknown_field() {
 
 #[test]
 fn rejects_unknown_imap_field() {
-    let result = catalog_with("port = 993", "port = 993\nstarttls = true");
+    let result = catalog_with("port = 993", "port = 993\nunknown_option = true");
 
     assert!(matches!(result, Err(CatalogError::Schema(_))));
 }
