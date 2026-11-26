@@ -14,6 +14,7 @@ use validation::validate_provider;
 #[derive(Debug, Clone)]
 pub struct ProviderCatalog {
     providers: Vec<Provider>,
+    by_domain: HashMap<String, usize>,
 }
 
 impl ProviderCatalog {
@@ -36,12 +37,35 @@ impl ProviderCatalog {
         }
         Ok(Self {
             providers: file.providers,
+            by_domain,
         })
     }
 
     pub fn providers(&self) -> &[Provider] {
         &self.providers
     }
+
+    pub fn by_id(&self, id: &str) -> Option<&Provider> {
+        self.providers.iter().find(|provider| provider.id == id)
+    }
+
+    pub fn resolve_domain(&self, domain: &str) -> Option<&Provider> {
+        let index = self.by_domain.get(&normalized_domain(domain))?;
+        self.providers.get(*index)
+    }
+
+    pub fn resolve_email(&self, address: &str) -> Option<&Provider> {
+        let (_, domain) = address.trim().rsplit_once('@')?;
+        self.resolve_domain(domain)
+    }
+}
+
+fn normalized_domain(domain: &str) -> String {
+    let trimmed = domain.trim();
+    trimmed
+        .strip_suffix('.')
+        .unwrap_or(trimmed)
+        .to_ascii_lowercase()
 }
 
 fn index_domains(
