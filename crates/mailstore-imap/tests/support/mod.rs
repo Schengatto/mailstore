@@ -6,7 +6,7 @@ use mailstore_imap::{
     ConnectionSettings, Credentials, ImapError, ReadOnlySession, ServerEndpoint, Timeouts, TlsMode,
     TlsTrust,
 };
-use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, FakeScript, ListenMode};
+use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, FakeScript, Fault, ListenMode};
 use secrecy::SecretString;
 
 pub const USERNAME: &str = "archiver";
@@ -19,6 +19,42 @@ pub fn sample_account() -> FakeAccount {
         .with_folder(
             FakeFolder::new("INBOX", 1).with_message(1, b"Subject: first\r\n\r\nhello\r\n"),
         )
+}
+
+pub const FIRST_MESSAGE: &[u8] = b"Subject: one\r\n\r\nbody one\r\n";
+pub const SECOND_MESSAGE: &[u8] = b"Subject: two\r\n\r\nbody two\r\n";
+pub const THIRD_MESSAGE: &[u8] = b"Subject: three\r\n\r\nbody three\r\n";
+pub const ARCHIVED_MESSAGE: &[u8] = b"Subject: old\r\n\r\nbody old\r\n";
+
+pub fn archive_account() -> FakeAccount {
+    FakeAccount::new(USERNAME, PASSWORD)
+        .with_folder(
+            FakeFolder::new("INBOX", 7)
+                .with_message(1, FIRST_MESSAGE)
+                .with_message(2, SECOND_MESSAGE)
+                .with_flags(2, &["\\Seen"])
+                .with_message(3, THIRD_MESSAGE),
+        )
+        .with_folder(FakeFolder::new("Archive", 8).not_selectable())
+        .with_folder(FakeFolder::new("Archive/2024", 9).with_message(10, ARCHIVED_MESSAGE))
+}
+
+pub async fn start_archive_server(fault: Option<Fault>) -> FakeImapServer {
+    let script = FakeScript::new(ListenMode::ImplicitTls, archive_account());
+    let script = match fault {
+        Some(fault) => script.with_fault(fault),
+        None => script,
+    };
+    FakeImapServer::start(script)
+        .await
+        .expect("fake server starts")
+}
+
+pub async fn open_archive_session(server: &FakeImapServer, timeouts: Timeouts) -> ReadOnlySession {
+    let settings = settings_for(server, TlsMode::Tls, timeouts);
+    ReadOnlySession::open(&settings, &password(USERNAME, PASSWORD))
+        .await
+        .unwrap_or_else(|error| panic!("session should open: {error}"))
 }
 
 pub async fn start_server(mode: ListenMode) -> FakeImapServer {

@@ -1,4 +1,10 @@
+mod folders;
+mod messages;
+
 use async_imap::Session;
+
+pub use folders::{Folder, FolderState, FolderStatus};
+pub use messages::{FetchedMessage, UidRange};
 
 use crate::credentials::{Credentials, sign_in};
 use crate::error::ImapError;
@@ -22,5 +28,9 @@ impl ReadOnlySession {
     pub async fn logout(mut self) -> Result<(), ImapError> {
         self.inner.logout().await?;
         Ok(())
+    }
+
+    fn drain_unsolicited(&mut self) {
+        while self.inner.unsolicited_responses.try_recv().is_ok() {}
     }
 }
