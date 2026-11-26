@@ -90,15 +90,17 @@ order is not enforced by the schema; callers MUST respect the order when present
 ## Adding a provider
 
 1. Edit `providers/catalog.toml`: add a `[[provider]]` section with `id`, `display_name`,
-   `domains`, `imap`, `auth_methods`, and `help_url` (required if `imap` is present).
+   `domains`, `imap`, `auth_methods`, and `help_url` — required on shipped entries that have an
+   `[provider.imap]` server (enforced by the test `every_entry_with_a_server_has_a_help_url`, not
+   by the loader).
 
 2. Update `crates/mailstore-providers/tests/embedded_catalog.rs`:
-   - Change the array length from 17 to 18 in both `const INITIAL_IDS: [&str; 17]` and
-     `const DOMAIN_OWNERS: [(&str, &str); 17]`.
    - Add the provider id to `INITIAL_IDS` at the index matching its position in `catalog.toml`,
-     before the final `"generic"` entry (which must stay last).
+     before `"generic"`, and increase the array length by 1.
    - If the provider owns a headline domain (a primary domain like `example.com`, not a regional
-     variant like `example.fr`), add `("domain", "id")` to `DOMAIN_OWNERS` at the same index.
+     variant like `example.fr`), append one `("domain", "id")` pair per headline domain to
+     `DOMAIN_OWNERS` (order does not matter), and increase its array length by the number of
+     pairs added. Otherwise leave `DOMAIN_OWNERS` unchanged.
 
 3. Run `cargo test -p mailstore-providers` from the repository root. All tests must pass,
    including `lists_every_initial_provider` and `resolves_definition_of_done_domains`.
