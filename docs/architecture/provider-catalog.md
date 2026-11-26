@@ -23,7 +23,7 @@ must not be empty (a file with `provider = []` is rejected with `CatalogError::S
 | `display_name`  | string           | Yes           | Human-readable name, not blank.                                                                                                                                                                       |
 | `domains`       | array of strings | No            | Email domains (e.g., `["gmail.com"]`). Each is a lowercase host name with 2+ labels, must not repeat across providers. If present and an `imap` server is listed, domains are indexed for resolution. |
 | `imap`          | table            | No            | IMAP server configuration. If domains are listed, `imap` is required.                                                                                                                                 |
-| `imap.host`     | string           | Yes if `imap` | Lowercase host name, 1–253 characters, each label 1–63 characters, alphanumeric and `-` only, no leading/trailing `-`. Localhost (e.g., `127.0.0.1`) is allowed.                                      |
+| `imap.host`     | string           | Yes if `imap` | Lowercase host name, 1–253 characters, each label 1–63 characters, alphanumeric and `-` only, no leading/trailing `-`. IPv4 literal such as `127.0.0.1` (Proton Bridge) is accepted.                  |
 | `imap.port`     | integer          | Yes if `imap` | 1–65535.                                                                                                                                                                                              |
 | `imap.security` | string           | Yes if `imap` | Either `"tls"` or `"starttls"`. Plaintext is never allowed. Typical ports are 993 for TLS and 143 for STARTTLS, but any port is accepted (e.g., Proton Bridge uses `127.0.0.1:1143` with STARTTLS).   |
 | `auth_methods`  | array of strings | Yes           | One or more of `"password"`, `"app_password"`, `"oauth2"`. Must not repeat.                                                                                                                           |
@@ -71,7 +71,7 @@ Violations raise `CatalogError::InvalidEntry { id, problem }` or `CatalogError::
 The catalog maps email addresses to providers for authentication.
 
 **Domain resolution (case-insensitive, exact match):** `ProviderCatalog::resolve_domain(domain)`
-normalizes the input: trim, strip trailing `.`, convert to lowercase. It then looks up the domain
+normalizes the input: trim, strip one trailing `.`, convert to lowercase. It then looks up the domain
 in the index built at load time. Subdomains do not resolve to parent domains; `mail.example.com`
 does not resolve to `example.com`. No exact match returns `None`.
 
