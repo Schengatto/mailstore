@@ -23,11 +23,11 @@ must not be empty (a file with `provider = []` is rejected with `CatalogError::S
 | `display_name`  | string           | Yes           | Human-readable name, not blank.                                                                                                                                                                       |
 | `domains`       | array of strings | No            | Email domains (e.g., `["gmail.com"]`). Each is a lowercase host name with 2+ labels, must not repeat across providers. If present and an `imap` server is listed, domains are indexed for resolution. |
 | `imap`          | table            | No            | IMAP server configuration. If domains are listed, `imap` is required.                                                                                                                                 |
-| `imap.host`     | string           | Yes if `imap` | Lowercase host name, 1–253 characters, each label 1–63 characters, alphanumeric and `-` only, no leading/trailing `-`.                                                                                |
+| `imap.host`     | string           | Yes if `imap` | Lowercase host name, 1–253 characters, each label 1–63 characters, alphanumeric and `-` only, no leading/trailing `-`. Localhost (e.g., `127.0.0.1`) is allowed.                                      |
 | `imap.port`     | integer          | Yes if `imap` | 1–65535.                                                                                                                                                                                              |
-| `imap.security` | string           | Yes if `imap` | Either `"tls"` (port 993) or `"starttls"` (port 143). Plaintext is never allowed.                                                                                                                     |
+| `imap.security` | string           | Yes if `imap` | Either `"tls"` or `"starttls"`. Plaintext is never allowed. Typical ports are 993 for TLS and 143 for STARTTLS, but any port is accepted (e.g., Proton Bridge uses `127.0.0.1:1143` with STARTTLS).   |
 | `auth_methods`  | array of strings | Yes           | One or more of `"password"`, `"app_password"`, `"oauth2"`. Must not repeat.                                                                                                                           |
-| `help_url`      | string           | No            | If present, must be an https URL with a host (e.g., `https://support.example.com/imap`). If the entry has an `imap` server, `help_url` is required.                                                   |
+| `help_url`      | string           | No            | If present, must be an https URL with a host (e.g., `https://support.example.com/imap`).                                                                                                              |
 
 Example entry (from `providers/catalog.toml`):
 
@@ -51,27 +51,29 @@ Each provider entry is validated by `validate_provider()` in `src/catalog/valida
 Violations raise `CatalogError::InvalidEntry { id, problem }` or `CatalogError::DuplicateId` /
 `CatalogError::DuplicateDomain`.
 
-| Rule                   | Triggered by                          | Error                                                                                               |
-| ---------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| ID format              | Non-matching pattern                  | `InvalidId`                                                                                         |
-| Display name empty     | Blank or whitespace only              | `BlankDisplayName`                                                                                  |
-| Domain format          | Not a 2+ label host name              | `InvalidDomain(domain)`                                                                             |
-| Domains without server | Domains listed but no IMAP            | `DomainsWithoutServer`                                                                              |
-| Host format            | Not a lowercase host name             | `InvalidHost(host)`                                                                                 |
-| Auth methods missing   | Empty `auth_methods`                  | `NoAuthMethods`                                                                                     |
-| Auth method duplicate  | Same method listed twice              | `RepeatedAuthMethod(method)`                                                                        |
-| Help URL not https     | Present but not https                 | `InsecureHelpUrl(url)`                                                                              |
-| Help URL required      | IMAP server present but no `help_url` | Error on write; test `every_entry_with_a_server_has_a_help_url` enforces it on the shipped catalog. |
-| Duplicate ID           | ID appears in two entries             | `CatalogError::DuplicateId(id)`                                                                     |
-| Duplicate domain       | Domain appears in two entries         | `CatalogError::DuplicateDomain(domain)`                                                             |
+| Rule                   | Triggered by                  | Error                                   |
+| ---------------------- | ----------------------------- | --------------------------------------- |
+| ID format              | Non-matching pattern          | `InvalidId`                             |
+| Display name empty     | Blank or whitespace only      | `BlankDisplayName`                      |
+| Domain format          | Not a 2+ label host name      | `InvalidDomain(domain)`                 |
+| Domains without server | Domains listed but no IMAP    | `DomainsWithoutServer`                  |
+| Host format            | Not a lowercase host name     | `InvalidHost(host)`                     |
+| Auth methods missing   | Empty `auth_methods`          | `NoAuthMethods`                         |
+| Auth method duplicate  | Same method listed twice      | `RepeatedAuthMethod(method)`            |
+| Help URL not https     | Present but not https         | `InsecureHelpUrl(url)`                  |
+| Duplicate ID           | ID appears in two entries     | `CatalogError::DuplicateId(id)`         |
+| Duplicate domain       | Domain appears in two entries | `CatalogError::DuplicateDomain(domain)` |
+
+**Note on `help_url`:** The loader does not require `help_url`; it is optional in the schema. However, the test `every_entry_with_a_server_has_a_help_url` enforces it on the shipped catalog: every entry with an IMAP server must have `help_url` present and valid.
 
 ## Resolution
 
 The catalog maps email addresses to providers for authentication.
 
-**Domain resolution (case-insensitive, longest-match):** `ProviderCatalog::resolve_domain(domain)`
+**Domain resolution (case-insensitive, exact match):** `ProviderCatalog::resolve_domain(domain)`
 normalizes the input: trim, strip trailing `.`, convert to lowercase. It then looks up the domain
-in the index built at load time. No exact match returns `None`.
+in the index built at load time. Subdomains do not resolve to parent domains; `mail.example.com`
+does not resolve to `example.com`. No exact match returns `None`.
 
 **Email resolution:** `ProviderCatalog::resolve_email(address)` extracts the domain part via
 `rsplit_once('@')` (the rightmost `@` separates local from domain), then calls `resolve_domain`.
@@ -82,29 +84,28 @@ in the index built at load time. No exact match returns `None`.
 
 ## Auth method order
 
-Auth methods in `auth_methods` are listed in preference order: earlier entries are preferred. The
-usual order is `oauth2` > `app_password` > `password`. This is a convention, not enforced by the
-schema; callers MUST respect the order.
+Auth methods in `auth_methods` are listed in preference order: earlier entries are preferred. This
+order is not enforced by the schema; callers MUST respect the order when presented to the user.
 
 ## Adding a provider
 
 1. Edit `providers/catalog.toml`: add a `[[provider]]` section with `id`, `display_name`,
    `domains`, `imap`, `auth_methods`, and `help_url` (required if `imap` is present).
 
-2. If the provider owns a headline domain (a primary domain like `example.com`, not a regional
-   variant like `example.fr`):
-   - Add the domain to the `DOMAIN_OWNERS` array in
-     `crates/mailstore-providers/tests/embedded_catalog.rs` as `("domain", "id")`.
+2. Update `crates/mailstore-providers/tests/embedded_catalog.rs`:
+   - Change the array length from 17 to 18 in both `const INITIAL_IDS: [&str; 17]` and
+     `const DOMAIN_OWNERS: [(&str, &str); 17]`.
+   - Add the provider id to `INITIAL_IDS` at the index matching its position in `catalog.toml`,
+     before the final `"generic"` entry (which must stay last).
+   - If the provider owns a headline domain (a primary domain like `example.com`, not a regional
+     variant like `example.fr`), add `("domain", "id")` to `DOMAIN_OWNERS` at the same index.
 
-3. Add the provider id to the `INITIAL_IDS` array in the same test file, in the same position
-   as the entry in `DOMAIN_OWNERS` (or at the end if no headline domain).
-
-4. Run `cargo test -p mailstore-providers` from the repository root. All tests must pass,
+3. Run `cargo test -p mailstore-providers` from the repository root. All tests must pass,
    including `lists_every_initial_provider` and `resolves_definition_of_done_domains`.
 
-5. Run `pnpm spell` from the repository root. For each flagged identifier (provider name, domain,
+4. Run `pnpm spell` from the repository root. For each flagged identifier (provider name, domain,
    etc.) that is a real term, add it to `cspell-words.txt`. Sort the file:
    `LC_ALL=C sort -u -o cspell-words.txt cspell-words.txt`.
 
-6. Commit the change with a message like `feat(providers): add provider_id` or
+5. Commit the change with a message like `feat(providers): add provider_id` or
    `docs(providers): update provider_id`.
