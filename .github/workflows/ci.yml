@@ -88,3 +88,79 @@ jobs:
       - name: Check iOS target
         if: runner.os == 'macOS'
         run: cargo check --workspace --exclude mailstore-app --exclude xtask --target aarch64-apple-ios
+
+  portability-create:
+    name: portability-create (${{ matrix.os }})
+    runs-on: [self-hosted, mailstore, "${{ matrix.os }}"]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [Windows, Linux]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ''
+          cache-bin: false
+          cache-shared-key: portability-${{ matrix.os }}
+
+      - name: Use the MSVC Rust host
+        if: runner.os == 'Windows'
+        run: |
+          rustup set default-host x86_64-pc-windows-msvc
+          rustup toolchain install
+
+      - name: Create portable archive
+        env:
+          MAILSTORE_PORTABILITY_OUT: ${{ runner.temp }}/portability/archive
+        run: cargo test -p mailstore-store --lib portability::fixture_tests::create_portable_archive -- --ignored --exact
+
+      - name: Upload portable archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.os }}
+          path: ${{ runner.temp }}/portability/archive
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+          retention-days: 3
+
+  portability-open:
+    name: portability-open (${{ matrix.os }})
+    needs: portability-create
+    runs-on: [self-hosted, mailstore, "${{ matrix.os }}"]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [Windows, Linux]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rustflags: ''
+          cache-bin: false
+          cache-shared-key: portability-${{ matrix.os }}
+
+      - name: Use the MSVC Rust host
+        if: runner.os == 'Windows'
+        run: |
+          rustup set default-host x86_64-pc-windows-msvc
+          rustup toolchain install
+
+      - name: Download portable archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: archive-*
+          path: ${{ runner.temp }}/portability/archives
+
+      - name: Open every portable archive
+        env:
+          MAILSTORE_PORTABILITY_IN: ${{ runner.temp }}/portability/archives
+          MAILSTORE_PORTABILITY_SOURCES: Windows Linux
+        run: cargo test -p mailstore-store --lib portability::fixture_tests::open_portable_archives -- --ignored --exact
