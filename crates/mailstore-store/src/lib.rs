@@ -13,6 +13,9 @@ mod temp_files;
 mod tombstones;
 mod verified_reader;
 
+#[cfg(test)]
+mod portability;
+
 pub use archive_lock::{
     ArchiveLock, DeviceId, HEARTBEAT_INTERVAL, LockHolder, LockOwner, STALE_AFTER, SystemWallClock,
     WallClock,
