@@ -116,6 +116,4 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
 `crates/mailstore-imap/src` as text. It fails on a mutating `.method(` or `::method(` call,
 `BODY[`, `BINARY[`, `RFC822`, an exposed `inner`, a raw `run_command` other than `STARTTLS`,
 or a relaxed-verification pattern. `Session<` may appear only in `credentials.rs` and
-`session/mod.rs`. Run it by name after any change in `crates/mailstore-imap/src`:
-
-`cargo test -p mailstore-imap --test source_guard`
+`session/mod.rs`. After any change in `src`, run `cargo test -p mailstore-imap --test source_guard`.
