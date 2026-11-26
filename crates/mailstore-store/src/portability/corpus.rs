@@ -36,16 +36,20 @@ pub(super) const MESSAGES: [CorpusMessage; 3] = [
     },
 ];
 
-pub(super) fn raw_message(message: &CorpusMessage) -> Vec<u8> {
+pub(super) fn message_id(message: &CorpusMessage) -> String {
     let message_number = MESSAGES
         .iter()
         .position(|candidate| candidate.subject == message.subject)
         .unwrap_or_default();
+    format!("portability-{message_number}@example.org")
+}
+
+pub(super) fn raw_message(message: &CorpusMessage) -> Vec<u8> {
     [
         format!("From: {}", message.from_address),
         format!("To: {}", message.to_address),
         format!("Subject: {}", message.subject),
-        format!("Message-ID: <portability-{message_number}@example.org>"),
+        format!("Message-ID: <{}>", message_id(message)),
         format!("Date: {MESSAGE_DATE}"),
         String::new(),
         message.body.to_owned(),
