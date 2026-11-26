@@ -1,0 +1,140 @@
+use super::{ConnectionState, Reply, completed, tagged};
+use crate::request::Request;
+use crate::script::{FakeAccount, FakeFolder, FakeScript};
+
+pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &FakeScript) -> Reply {
+    if !state.authenticated {
+        return Reply::Send(tagged(&request.tag, "NO not authenticated"));
+    }
+    let account = &script.account;
+    Reply::Send(match request.verb.as_str() {
+        "LIST" => list_reply(request, account),
+        "EXAMINE" => examine_reply(request, state, account),
+        "STATUS" => status_reply(request, account),
+        _ => selected_reply(request, state, account),
+    })
+}
+
+fn selected_reply(request: &Request, state: &ConnectionState, account: &FakeAccount) -> Vec<u8> {
+    let selected = state
+        .selected
+        .as_deref()
+        .and_then(|name| account.folder(name));
+    match selected {
+        None => tagged(&request.tag, "NO no mailbox selected"),
+        Some(folder) if request.verb == "UID SEARCH" => search_reply(request, folder),
+        Some(folder) => fetch_reply(request, folder),
+    }
+}
+
+fn list_reply(request: &Request, account: &FakeAccount) -> Vec<u8> {
+    let lines: String = account
+        .folders
+        .iter()
+        .map(|folder| {
+            let attribute = if folder.selectable {
+                "\\HasNoChildren"
+            } else {
+                "\\Noselect"
+            };
+            format!("* LIST ({attribute}) \"/\" \"{}\"\r\n", folder.name)
+        })
+        .collect();
+    completed(request, lines.as_bytes())
+}
+
+fn selectable_folder<'a>(request: &Request, account: &'a FakeAccount) -> Option<&'a FakeFolder> {
+    let name = request.arguments.first()?;
+    account.folder(name).filter(|folder| folder.selectable)
+}
+
+fn examine_reply(request: &Request, state: &mut ConnectionState, account: &FakeAccount) -> Vec<u8> {
+    state.selected = None;
+    let Some(folder) = selectable_folder(request, account) else {
+        return tagged(&request.tag, "NO no such mailbox");
+    };
+    state.selected = Some(folder.name.clone());
+    let mut body = format!(
+        "* {} EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n\
+         * OK [UIDVALIDITY {}] UIDs valid\r\n* OK [UIDNEXT {}] predicted next UID\r\n",
+        folder.messages.len(),
+        folder.uid_validity,
+        folder.uid_next()
+    )
+    .into_bytes();
+    body.extend(tagged(&request.tag, "OK [READ-ONLY] EXAMINE completed"));
+    body
+}
+
+fn status_reply(request: &Request, account: &FakeAccount) -> Vec<u8> {
+    let Some(folder) = selectable_folder(request, account) else {
+        return tagged(&request.tag, "NO no such mailbox");
+    };
+    let line = format!(
+        "* STATUS \"{}\" (MESSAGES {} UIDNEXT {} UIDVALIDITY {})\r\n",
+        folder.name,
+        folder.messages.len(),
+        folder.uid_next(),
+        folder.uid_validity
+    );
+    completed(request, line.as_bytes())
+}
+
+fn parse_bound(bound: &str, highest_uid: u32) -> Option<u32> {
+    if bound == "*" {
+        return Some(highest_uid);
+    }
+    bound.parse().ok()
+}
+
+fn uid_range(set: &str, highest_uid: u32) -> Option<(u32, u32)> {
+    let (first, last) = set.split_once(':').unwrap_or((set, set));
+    let first = parse_bound(first, highest_uid)?;
+    let last = parse_bound(last, highest_uid)?;
+    Some((first.min(last), first.max(last)))
+}
+
+fn search_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
+    let highest_uid = folder.uid_next() - 1;
+    let range = match request.arguments.as_slice() {
+        [keyword, set] if keyword.eq_ignore_ascii_case("UID") => uid_range(set, highest_uid),
+        _ => None,
+    };
+    let Some((lowest, highest)) = range else {
+        return tagged(&request.tag, "BAD invalid search criteria");
+    };
+    let mut matching: Vec<u32> = folder
+        .messages
+        .iter()
+        .map(|message| message.uid)
+        .filter(|uid| (lowest..=highest).contains(uid))
+        .collect();
+    matching.sort_unstable();
+    let uids: String = matching.iter().map(|uid| format!(" {uid}")).collect();
+    completed(request, format!("* SEARCH{uids}\r\n").as_bytes())
+}
+
+fn fetch_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
+    let Some(uid) = request.arguments.first().and_then(|uid| uid.parse().ok()) else {
+        return tagged(&request.tag, "BAD invalid UID");
+    };
+    let found = folder
+        .messages
+        .iter()
+        .enumerate()
+        .find(|(_, message)| message.uid == uid);
+    let Some((index, message)) = found else {
+        return completed(request, b"");
+    };
+    let mut body = format!(
+        "* {} FETCH (UID {} FLAGS ({}) BODY[] {{{}}}\r\n",
+        index + 1,
+        message.uid,
+        message.flags.join(" "),
+        message.raw.len()
+    )
+    .into_bytes();
+    body.extend(&message.raw);
+    body.extend(b")\r\n");
+    completed(request, &body)
+}
