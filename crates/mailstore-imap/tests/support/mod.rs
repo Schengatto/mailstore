@@ -26,17 +26,41 @@ pub const SECOND_MESSAGE: &[u8] = b"Subject: two\r\n\r\nbody two\r\n";
 pub const THIRD_MESSAGE: &[u8] = b"Subject: three\r\n\r\nbody three\r\n";
 pub const ARCHIVED_MESSAGE: &[u8] = b"Subject: old\r\n\r\nbody old\r\n";
 
-pub fn archive_account() -> FakeAccount {
+pub const FOURTH_MESSAGE: &[u8] = b"Subject: four\r\n\r\nbody four\r\n";
+pub const FIFTH_MESSAGE: &[u8] = b"Subject: five\r\n\r\nbody five\r\n";
+pub const WALKED_MESSAGE_COUNT: usize = 6;
+
+fn archive_inbox() -> FakeFolder {
+    FakeFolder::new("INBOX", 7)
+        .with_message(1, FIRST_MESSAGE)
+        .with_message(2, SECOND_MESSAGE)
+        .with_flags(2, &["\\Seen"])
+        .with_message(3, THIRD_MESSAGE)
+}
+
+fn archive_account_with_inbox(inbox: FakeFolder) -> FakeAccount {
     FakeAccount::new(USERNAME, PASSWORD)
-        .with_folder(
-            FakeFolder::new("INBOX", 7)
-                .with_message(1, FIRST_MESSAGE)
-                .with_message(2, SECOND_MESSAGE)
-                .with_flags(2, &["\\Seen"])
-                .with_message(3, THIRD_MESSAGE),
-        )
+        .with_folder(inbox)
         .with_folder(FakeFolder::new("Archive", 8).not_selectable())
         .with_folder(FakeFolder::new("Archive/2024", 9).with_message(10, ARCHIVED_MESSAGE))
+}
+
+pub fn archive_account() -> FakeAccount {
+    archive_account_with_inbox(archive_inbox())
+}
+
+pub fn walk_account() -> FakeAccount {
+    archive_account_with_inbox(
+        archive_inbox()
+            .with_message(4, FOURTH_MESSAGE)
+            .with_message(5, FIFTH_MESSAGE),
+    )
+}
+
+pub async fn start_walk_server(mode: ListenMode) -> FakeImapServer {
+    FakeImapServer::start(FakeScript::new(mode, walk_account()))
+        .await
+        .expect("fake server starts")
 }
 
 pub async fn start_archive_server(fault: Option<Fault>) -> FakeImapServer {
