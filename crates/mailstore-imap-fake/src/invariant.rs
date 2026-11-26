@@ -49,7 +49,9 @@ fn fetch_violation(command: &RecordedCommand) -> Option<String> {
 
 fn fetches_without_peek(arguments: &str) -> bool {
     let upper = arguments.to_uppercase();
-    FORBIDDEN_FETCH_ITEMS.iter().any(|item| upper.contains(item))
+    FORBIDDEN_FETCH_ITEMS
+        .iter()
+        .any(|item| upper.contains(item))
         || upper.match_indices("RFC822").any(|(position, token)| {
             let rest = &upper[position + token.len()..];
             !ALLOWED_RFC822_SUFFIXES
@@ -63,7 +65,10 @@ fn plaintext_credentials_violation(command: &RecordedCommand) -> Option<String> 
     if !carries_credentials || command.encrypted {
         return None;
     }
-    Some(format!("{} was sent before TLS was established", command.verb))
+    Some(format!(
+        "{} was sent before TLS was established",
+        command.verb
+    ))
 }
 
 #[cfg(test)]
