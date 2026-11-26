@@ -1,7 +1,10 @@
 #[cfg(test)]
 mod support;
 
+use std::num::NonZeroU16;
 use std::time::{Duration, Instant};
+
+use tokio::net::TcpListener;
 
 use mailstore_imap::{ImapError, ReadOnlySession, Timeouts, TlsMode, TlsTrust};
 use mailstore_imap_fake::{FakeImapServer, FakeScript, Fault, ListenMode, RecordedCommand};
@@ -115,4 +118,32 @@ async fn silent_server_hits_handshake_timeout() {
 
     assert!(matches!(result, Err(ImapError::Timeout)));
     assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+#[tokio::test]
+async fn silent_server_during_tls_handshake_hits_inactivity_timeout() {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener binds");
+    let silent_port = NonZeroU16::new(listener.local_addr().expect("address known").port())
+        .expect("bound port is not zero");
+    let accepting = tokio::spawn(async move {
+        let connection = listener.accept().await;
+        std::future::pending::<()>().await;
+        connection
+    });
+    let trust_source = start_server(ListenMode::ImplicitTls).await;
+    let timeouts = Timeouts {
+        handshake: Duration::from_secs(10),
+        inactivity: Duration::from_millis(300),
+    };
+    let mut settings = settings_for(&trust_source, TlsMode::Tls, timeouts);
+    settings.endpoint.port = silent_port;
+    let started = Instant::now();
+
+    let result = ReadOnlySession::open(&settings, &password(USERNAME, PASSWORD)).await;
+
+    assert!(matches!(result, Err(ImapError::Timeout)));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    accepting.abort();
 }

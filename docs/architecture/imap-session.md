@@ -86,13 +86,13 @@ access_token }`. Secrets are `SecretString`; errors never contain them.
 | `Connect`              | TCP connect failed                                                    |
 | `Tls`                  | TLS handshake failed, including certificate rejection                 |
 | `StartTlsRejected`     | server answered `STARTTLS` with `NO` or `BAD`                         |
-| `Timeout`              | handshake deadline, or an `io` `TimedOut` from the inactivity timeout |
-| `ConnectionClosed`     | no greeting, or `async-imap` reports the connection lost              |
+| `Timeout`              | handshake deadline, or the inactivity timer, including during TLS     |
+| `ConnectionClosed`     | EOF before the greeting, or `async-imap` reports the connection lost  |
 | `AuthenticationFailed` | `LOGIN` or `AUTHENTICATE` answered `NO` or `BAD`                      |
 | `InvalidUidRange`      | `UidRange` built with first 0 or last before first                    |
 | `MissingUidValidity`   | `EXAMINE` reply has no UIDVALIDITY                                    |
 | `MissingBody`          | `UID FETCH` returned no body for that UID                             |
-| `Protocol`             | any other `NO`, `BAD`, parse or validation error from `async-imap`    |
+| `Protocol`             | any other `NO`, `BAD`, parse, validation or non-`TimedOut` I/O error  |
 
 ## Fake server for tests
 
@@ -112,9 +112,10 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
 
 ## Source guard
 
-`crates/mailstore-imap/tests/source_guard.rs` reads the nine production sources as text. It
-fails on a mutating call, `BODY[`, `RFC822`, a raw `run_command` other than `STARTTLS`, or
-a relaxed-verification pattern. It is a code-reading guard: related-test selection misses
-it, so run it by name after any change in `crates/mailstore-imap/src`:
+`crates/mailstore-imap/tests/source_guard.rs` reads every Rust file under
+`crates/mailstore-imap/src` as text. It fails on a mutating `.method(` or `::method(` call,
+`BODY[`, `BINARY[`, `RFC822`, an exposed `inner`, a raw `run_command` other than `STARTTLS`,
+or a relaxed-verification pattern. `Session<` may appear only in `credentials.rs` and
+`session/mod.rs`. Run it by name after any change in `crates/mailstore-imap/src`:
 
 `cargo test -p mailstore-imap --test source_guard`

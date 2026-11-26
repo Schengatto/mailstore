@@ -1,4 +1,5 @@
 use std::fmt::Debug;
+use std::io;
 use std::pin::Pin;
 use std::time::Duration;
 
@@ -85,7 +86,14 @@ async fn encrypt(
         .connector()
         .connect(name, transport)
         .await
-        .map_err(ImapError::Tls)
+        .map_err(tls_failure)
+}
+
+fn tls_failure(error: io::Error) -> ImapError {
+    match error.kind() {
+        io::ErrorKind::TimedOut => ImapError::Timeout,
+        _ => ImapError::Tls(error),
+    }
 }
 
 async fn read_greeting<T>(client: &mut Client<T>) -> Result<(), ImapError>

@@ -1,35 +1,40 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const PRODUCTION_SOURCE_COUNT: usize = 9;
 const REQUIRED_SOURCES: [&str; 3] = ["session/mod.rs", "session/messages.rs", "transport.rs"];
 const ALLOWED_RAW_COMMAND: &str = "run_command_and_check_ok(\"STARTTLS\", None)";
-const MUTATING_PATTERNS: [&str; 25] = [
-    ".select(",
-    ".fetch(",
-    ".store(",
-    ".uid_store(",
-    ".copy(",
-    ".uid_copy(",
-    ".mv(",
-    ".uid_mv(",
-    ".append(",
-    ".expunge(",
-    ".uid_expunge(",
-    ".create(",
-    ".delete(",
-    ".rename(",
-    ".subscribe(",
-    ".unsubscribe(",
-    ".idle(",
-    ".close(",
-    ".search(",
+const CLIENT_SESSION_OWNERS: [&str; 2] = ["credentials.rs", "session/mod.rs"];
+const MUTATING_METHODS: [&str; 19] = [
+    "select",
+    "fetch",
+    "store",
+    "uid_store",
+    "copy",
+    "uid_copy",
+    "mv",
+    "uid_mv",
+    "append",
+    "expunge",
+    "uid_expunge",
+    "create",
+    "delete",
+    "rename",
+    "subscribe",
+    "unsubscribe",
+    "idle",
+    "close",
+    "search",
+];
+const FORBIDDEN_LITERALS: [&str; 9] = [
     "BODY[",
+    "BINARY[",
     "RFC822",
     "impl Deref",
-    "impl DerefMut",
     "fn into_inner",
     "pub inner",
+    "pub(crate) inner",
+    "pub(super) inner",
+    "&mut Session",
 ];
 const RELAXED_VERIFICATION_PATTERNS: [&str; 4] =
     ["dangerous", "ServerCertVerifier", "NoVerifier", "danger"];
@@ -71,12 +76,6 @@ fn production_sources() -> Vec<(String, String)> {
             (relative_name(path), text)
         })
         .collect();
-    assert_eq!(
-        sources.len(),
-        PRODUCTION_SOURCE_COUNT,
-        "unexpected production source set: {:?}",
-        sources.iter().map(|(name, _)| name).collect::<Vec<_>>()
-    );
     for required in REQUIRED_SOURCES {
         assert!(
             sources.iter().any(|(name, _)| name == required),
@@ -86,11 +85,11 @@ fn production_sources() -> Vec<(String, String)> {
     sources
 }
 
-fn forbidden_occurrences(patterns: &[&str]) -> Vec<String> {
+fn forbidden_occurrences(patterns: &[String]) -> Vec<String> {
     let mut occurrences = Vec::new();
     for (name, text) in production_sources() {
         for pattern in patterns {
-            if text.contains(pattern) {
+            if text.contains(pattern.as_str()) {
                 occurrences.push(format!("{name} contains {pattern}"));
             }
         }
@@ -98,10 +97,20 @@ fn forbidden_occurrences(patterns: &[&str]) -> Vec<String> {
     occurrences
 }
 
+fn mutating_patterns() -> Vec<String> {
+    let methods = MUTATING_METHODS
+        .iter()
+        .flat_map(|method| [format!(".{method}("), format!("::{method}(")]);
+    let literals = FORBIDDEN_LITERALS
+        .iter()
+        .map(|literal| (*literal).to_owned());
+    methods.chain(literals).collect()
+}
+
 #[test]
 fn session_source_calls_no_mutating_method() {
     assert_eq!(
-        forbidden_occurrences(&MUTATING_PATTERNS),
+        forbidden_occurrences(&mutating_patterns()),
         Vec::<String>::new()
     );
     for (name, text) in production_sources() {
@@ -113,8 +122,20 @@ fn session_source_calls_no_mutating_method() {
 
 #[test]
 fn source_never_relaxes_certificate_verification() {
-    assert_eq!(
-        forbidden_occurrences(&RELAXED_VERIFICATION_PATTERNS),
-        Vec::<String>::new()
-    );
+    let patterns: Vec<String> = RELAXED_VERIFICATION_PATTERNS
+        .iter()
+        .map(|pattern| (*pattern).to_owned())
+        .collect();
+    assert_eq!(forbidden_occurrences(&patterns), Vec::<String>::new());
+}
+
+#[test]
+fn client_session_stays_private() {
+    let mut owners: Vec<String> = production_sources()
+        .into_iter()
+        .filter(|(_, text)| text.contains("Session<"))
+        .map(|(name, _)| name)
+        .collect();
+    owners.sort();
+    assert_eq!(owners, CLIENT_SESSION_OWNERS);
 }

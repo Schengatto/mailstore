@@ -75,8 +75,7 @@ pub async fn start_archive_server(fault: Option<Fault>) -> FakeImapServer {
 }
 
 pub async fn open_archive_session(server: &FakeImapServer, timeouts: Timeouts) -> ReadOnlySession {
-    let settings = settings_for(server, TlsMode::Tls, timeouts);
-    ReadOnlySession::open(&settings, &password(USERNAME, PASSWORD))
+    open_session_with(server, TlsMode::Tls, timeouts)
         .await
         .unwrap_or_else(|error| panic!("session should open: {error}"))
 }
@@ -120,10 +119,18 @@ pub fn bearer(username: &str, access_token: &str) -> Credentials {
     }
 }
 
+pub async fn open_session_with(
+    server: &FakeImapServer,
+    tls_mode: TlsMode,
+    timeouts: Timeouts,
+) -> Result<ReadOnlySession, ImapError> {
+    let settings = settings_for(server, tls_mode, timeouts);
+    ReadOnlySession::open(&settings, &password(USERNAME, PASSWORD)).await
+}
+
 pub async fn open_session(
     server: &FakeImapServer,
     tls_mode: TlsMode,
 ) -> Result<ReadOnlySession, ImapError> {
-    let settings = settings_for(server, tls_mode, Timeouts::default());
-    ReadOnlySession::open(&settings, &password(USERNAME, PASSWORD)).await
+    open_session_with(server, tls_mode, Timeouts::default()).await
 }

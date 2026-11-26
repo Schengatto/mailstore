@@ -1,5 +1,6 @@
 use async_imap::types::{Fetch, Flag};
-use futures_util::TryStreamExt;
+use futures_util::{Stream, TryStreamExt};
+use std::pin::pin;
 
 use super::ReadOnlySession;
 use crate::error::ImapError;
@@ -62,16 +63,23 @@ impl ReadOnlySession {
     }
 
     pub async fn fetch_message(&mut self, uid: u32) -> Result<FetchedMessage, ImapError> {
-        let responses = {
-            let stream = self.inner.uid_fetch(uid.to_string(), FETCH_ITEMS).await?;
-            stream.try_collect::<Vec<_>>().await?
-        };
+        let responses = self.inner.uid_fetch(uid.to_string(), FETCH_ITEMS).await?;
+        let found = first_message(responses, uid).await?;
         self.drain_unsolicited();
-        responses
-            .iter()
-            .find_map(|fetch| message_from_fetch(uid, fetch))
-            .ok_or(ImapError::MissingBody(uid))
+        found.ok_or(ImapError::MissingBody(uid))
     }
+}
+
+async fn first_message<S>(responses: S, uid: u32) -> Result<Option<FetchedMessage>, ImapError>
+where
+    S: Stream<Item = Result<Fetch, async_imap::error::Error>>,
+{
+    let mut responses = pin!(responses);
+    let mut found = None;
+    while let Some(fetch) = responses.try_next().await? {
+        found = found.or_else(|| message_from_fetch(uid, &fetch));
+    }
+    Ok(found)
 }
 
 fn message_from_fetch(uid: u32, fetch: &Fetch) -> Option<FetchedMessage> {
@@ -128,5 +136,14 @@ mod tests {
         assert!(closed.contains(5000));
         assert!(!closed.contains(5001));
         assert!(open.contains(u32::MAX));
+    }
+
+    #[test]
+    fn single_uid_range_formats_and_contains_only_that_uid() {
+        let single = UidRange::between(7, 7).expect("valid range");
+
+        assert_eq!(single.search_query(), "UID 7:7");
+        assert!(single.contains(7));
+        assert!(!single.contains(8));
     }
 }

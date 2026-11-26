@@ -62,9 +62,7 @@ impl Connection {
         if self.context.script.has_fault(Fault::SilentGreeting) {
             pending::<()>().await;
         }
-        stream
-            .write_all(&greeting(&self.context.script, &self.state))
-            .await?;
+        stream.write_all(&greeting(&self.state)).await?;
         stream.flush().await?;
         self.serve(stream).await
     }
@@ -103,7 +101,7 @@ impl Connection {
             pending::<()>().await;
         }
         let reply = respond(&request, &mut self.state, &self.context.script);
-        self.deliver(reader, reply, &request).await
+        self.deliver(reader, reply, &request.tag).await
     }
 
     fn record(&self, request: &Request) {
@@ -118,7 +116,7 @@ impl Connection {
         &mut self,
         reader: &mut BufReader<S>,
         reply: Reply,
-        request: &Request,
+        tag: &str,
     ) -> Result<Flow, FakeServerError>
     where
         S: AsyncRead + AsyncWrite + Unpin,
@@ -130,7 +128,7 @@ impl Connection {
                 Ok(Flow::End(SessionEnd::UpgradeToTls))
             }
             Reply::Challenge => {
-                self.answer_challenge(reader, &request.tag).await?;
+                self.answer_challenge(reader, tag).await?;
                 Ok(Flow::Continue)
             }
             Reply::Close(bytes) => {

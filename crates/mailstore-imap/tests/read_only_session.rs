@@ -121,7 +121,7 @@ async fn fetch_message_returns_raw_bytes_and_flags() {
     let Some(fetch) = commands.iter().find(|command| command.verb == "UID FETCH") else {
         panic!("a UID FETCH should be recorded");
     };
-    assert!(fetch.arguments.contains("BODY.PEEK[]"));
+    assert_eq!(fetch.arguments, "2 (UID FLAGS BODY.PEEK[])");
 }
 
 #[tokio::test]

@@ -2,7 +2,7 @@ mod mailbox;
 mod sign_in;
 
 use crate::request::Request;
-use crate::script::{FakeScript, Fault};
+use crate::script::FakeScript;
 
 pub(crate) use sign_in::{authenticate_outcome, bearer_matches};
 
@@ -39,10 +39,7 @@ pub(crate) fn respond(
     }
 }
 
-pub(crate) fn greeting(script: &FakeScript, state: &ConnectionState) -> Vec<u8> {
-    if script.has_fault(Fault::SilentGreeting) {
-        return Vec::new();
-    }
+pub(crate) fn greeting(state: &ConnectionState) -> Vec<u8> {
     let capabilities = sign_in::capabilities(state);
     format!("* OK [CAPABILITY {capabilities}] fake IMAP server ready\r\n").into_bytes()
 }
@@ -110,5 +107,21 @@ mod tests {
         assert!(reply.contains("[UIDNEXT 4]"));
         assert!(reply.ends_with("A2 OK [READ-ONLY] EXAMINE completed\r\n"));
         assert_eq!(state.selected.as_deref(), Some("INBOX"));
+
+        let missing = answer("A3 EXAMINE \"Missing\"\r\n", &mut state);
+
+        assert_eq!(missing, "A3 NO no such mailbox\r\n");
+        assert_eq!(state.selected, None);
+    }
+
+    #[test]
+    fn unauthenticated_requests_are_refused() {
+        let mut state = ConnectionState::default();
+
+        let store = answer("A1 STORE 1 +FLAGS (\\Seen)\r\n", &mut state);
+        let examine = answer("A2 EXAMINE \"INBOX\"\r\n", &mut state);
+
+        assert_eq!(store, "A1 BAD unsupported command\r\n");
+        assert_eq!(examine, "A2 NO not authenticated\r\n");
     }
 }

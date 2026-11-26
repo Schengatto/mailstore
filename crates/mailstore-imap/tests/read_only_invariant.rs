@@ -39,8 +39,10 @@ async fn walk_and_logout(server: &FakeImapServer, tls_mode: TlsMode) -> Vec<Reco
     let mut session = open_session(server, tls_mode)
         .await
         .unwrap_or_else(|error| panic!("session should open: {error}"));
-    let fetched = walk_account(&mut session).await;
-    assert!(matches!(fetched, Ok(count) if count == WALKED_MESSAGE_COUNT));
+    let fetched = walk_account(&mut session)
+        .await
+        .unwrap_or_else(|error| panic!("walk should succeed: {error}"));
+    assert_eq!(fetched, WALKED_MESSAGE_COUNT);
     assert!(session.logout().await.is_ok());
     server.commands()
 }

@@ -49,6 +49,7 @@ fn selectable_folder<'a>(request: &Request, account: &'a FakeAccount) -> Option<
 }
 
 fn examine_reply(request: &Request, state: &mut ConnectionState, account: &FakeAccount) -> Vec<u8> {
+    state.selected = None;
     let Some(folder) = selectable_folder(request, account) else {
         return tagged(&request.tag, "NO no such mailbox");
     };
