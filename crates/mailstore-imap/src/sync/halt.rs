@@ -5,13 +5,16 @@ use crate::error::ImapError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Halt {
-    Cancelled,
+    Cancelled { dropped: bool },
     Failed(FailureCode),
 }
 
 impl Halt {
     pub(super) fn leaves_session_usable(&self) -> bool {
-        matches!(self, Self::Failed(FailureCode::Archive))
+        matches!(
+            self,
+            Self::Failed(FailureCode::Archive) | Self::Cancelled { dropped: false }
+        )
     }
 }
 
@@ -30,7 +33,7 @@ impl From<SinkError> for Halt {
 impl From<Halt> for SyncOutcome {
     fn from(halt: Halt) -> Self {
         match halt {
-            Halt::Cancelled => Self::Cancelled,
+            Halt::Cancelled { .. } => Self::Cancelled,
             Halt::Failed(code) => Self::Failed(code),
         }
     }
@@ -53,9 +56,13 @@ mod tests {
             SyncOutcome::from(timeout),
             SyncOutcome::Failed(FailureCode::Timeout)
         );
-        assert_eq!(SyncOutcome::from(Halt::Cancelled), SyncOutcome::Cancelled);
+        let idle_cancel = Halt::Cancelled { dropped: false };
+        let dropped_cancel = Halt::Cancelled { dropped: true };
+        assert_eq!(SyncOutcome::from(idle_cancel), SyncOutcome::Cancelled);
+        assert_eq!(SyncOutcome::from(dropped_cancel), SyncOutcome::Cancelled);
         assert!(archive.leaves_session_usable());
         assert!(!timeout.leaves_session_usable());
-        assert!(!Halt::Cancelled.leaves_session_usable());
+        assert!(idle_cancel.leaves_session_usable());
+        assert!(!dropped_cancel.leaves_session_usable());
     }
 }

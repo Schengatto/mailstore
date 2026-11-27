@@ -105,6 +105,23 @@ async fn cancel_during_stalled_fetch_returns_promptly() {
 }
 
 #[tokio::test]
+async fn cancel_between_commands_logs_out() {
+    let server = start_server(None).await;
+    let cancel = SyncCancel::default();
+    let observer = RecordingObserver::cancelling_at(CANCEL_AT, cancel.clone());
+
+    let report = run_sync_cancellable(&server, &mut MemorySink::default(), &observer, cancel).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Cancelled);
+    assert!(
+        server
+            .commands()
+            .iter()
+            .any(|command| command.verb == "LOGOUT")
+    );
+}
+
+#[tokio::test]
 async fn cancel_before_run_touches_nothing() {
     let server = start_server(None).await;
     let cancel = SyncCancel::default();

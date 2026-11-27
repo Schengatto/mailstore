@@ -59,7 +59,7 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
             .err()
             .is_none_or(Halt::leaves_session_usable)
         {
-            let _ = self.cancel.guard_imap(session.logout()).await;
+            let _ = session.logout().await;
         }
         result.map_or_else(SyncOutcome::from, |()| SyncOutcome::Completed)
     }
@@ -80,7 +80,7 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
         });
         for (index, folder) in folders.iter().enumerate() {
             if self.cancel.is_cancelled() {
-                return Err(Halt::Cancelled);
+                return Err(Halt::Cancelled { dropped: false });
             }
             let position = FolderPosition {
                 index,

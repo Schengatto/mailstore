@@ -31,8 +31,11 @@ impl SyncCancel {
         &self,
         work: impl Future<Output = Result<T, ImapError>>,
     ) -> Result<T, Halt> {
+        if self.is_cancelled() {
+            return Err(Halt::Cancelled { dropped: false });
+        }
         match self.until_cancelled(work).await {
-            None => Err(Halt::Cancelled),
+            None => Err(Halt::Cancelled { dropped: true }),
             Some(result) => Ok(result?),
         }
     }
@@ -70,6 +73,18 @@ mod tests {
         let stopped = cancel.guard_imap(async { Ok::<(), ImapError>(()) }).await;
 
         assert!(matches!(failed, Err(Halt::Failed(_))));
-        assert!(matches!(stopped, Err(Halt::Cancelled)));
+        assert!(matches!(stopped, Err(Halt::Cancelled { dropped: false })));
+    }
+
+    #[tokio::test]
+    async fn guard_reports_a_dropped_command_when_cancel_lands_mid_flight() {
+        let cancel = SyncCancel::default();
+
+        let (stopped, ()) = tokio::join!(
+            cancel.guard_imap(pending::<Result<(), ImapError>>()),
+            async { cancel.cancel() }
+        );
+
+        assert!(matches!(stopped, Err(Halt::Cancelled { dropped: true })));
     }
 }

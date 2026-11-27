@@ -56,7 +56,7 @@ impl<S: ArchiveSink, O: SyncObserver> SyncEngine<'_, S, O> {
         walk: &mut FolderWalk,
     ) -> Result<(), Halt> {
         let walked = self.walk_uids(session, walk).await;
-        if walked == Err(Halt::Cancelled) && walk.watermark.has_open_batch() {
+        if matches!(walked, Err(Halt::Cancelled { .. })) && walk.watermark.has_open_batch() {
             self.sink.commit_batch(walk.watermark.cursor())?;
             walk.watermark.batch_committed();
         }
