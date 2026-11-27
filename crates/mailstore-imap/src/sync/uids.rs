@@ -19,22 +19,21 @@ pub(super) async fn plan_uids(
     state: &FolderState,
 ) -> Result<UidPlan, Halt> {
     let low = resume_point(stored, state);
-    let (uids, final_mark) = match state.uid_next {
-        Some(uid_next) => {
-            let uids = search_chunks(session, cancel, low, uid_next.saturating_sub(1)).await?;
-            (uids, low.max(uid_next))
-        }
-        None => {
-            let uids = search_open(session, cancel, low).await?;
-            let final_mark = uids.last().map_or(low, |last| last.saturating_add(1));
-            (uids, final_mark)
-        }
+    let uids = match state.uid_next {
+        Some(uid_next) => search_chunks(session, cancel, low, uid_next.saturating_sub(1)).await?,
+        None => search_open(session, cancel, low).await?,
     };
     Ok(UidPlan {
         low,
+        final_mark: mark_after(low, &uids),
         uids,
-        final_mark,
     })
+}
+
+fn mark_after(low: u32, uids: &[u32]) -> u32 {
+    uids.last()
+        .map_or(low, |last| last.saturating_add(1))
+        .max(low)
 }
 
 fn resume_point(stored: &FolderCursor, state: &FolderState) -> u32 {
@@ -110,6 +109,13 @@ mod tests {
         assert_eq!(resume_point(&cursor(7, 51), &state(7)), 51);
         assert_eq!(resume_point(&cursor(7, 51), &state(8)), 1);
         assert_eq!(resume_point(&cursor(0, 0), &state(0)), 1);
+    }
+
+    #[test]
+    fn mark_after_follows_the_last_found_uid_never_uidnext() {
+        assert_eq!(mark_after(5, &[]), 5);
+        assert_eq!(mark_after(1, &[3, 9]), 10);
+        assert_eq!(mark_after(1, &[u32::MAX]), u32::MAX);
     }
 
     #[test]

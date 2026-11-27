@@ -140,7 +140,7 @@ async fn events_follow_the_run() {
 }
 
 #[tokio::test]
-async fn final_watermark_is_snapshot_uid_next() {
+async fn final_watermark_follows_the_last_found_uid() {
     let (_, sink, _) = first_run().await;
 
     let cursor = sink.cursor_of("INBOX").expect("INBOX has a cursor");
