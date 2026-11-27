@@ -1,4 +1,5 @@
 use super::cancel::SyncCancel;
+use super::classify::Stage;
 use super::events::{SyncEvent, SyncObserver, SyncOutcome, SyncReport};
 use super::folder::FolderPosition;
 use super::halt::Halt;
@@ -54,11 +55,11 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
             Err(halt) => return halt.into(),
         };
         let result = self.sync_folders(&mut session).await;
-        if result
+        let usable = result
             .as_ref()
             .err()
-            .is_none_or(Halt::leaves_session_usable)
-        {
+            .is_none_or(Halt::leaves_session_usable);
+        if usable && !self.cancel.dropped_a_command() {
             let _ = session.logout().await;
         }
         result.map_or_else(SyncOutcome::from, |()| SyncOutcome::Completed)
@@ -66,11 +67,14 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
 
     async fn open_session(&self) -> Result<ReadOnlySession, Halt> {
         let opening = ReadOnlySession::open(self.request.settings, self.request.credentials);
-        self.cancel.guard_imap(opening).await
+        self.cancel.guard_imap(Stage::Session, opening).await
     }
 
     async fn sync_folders(&mut self, session: &mut ReadOnlySession) -> Result<(), Halt> {
-        let listed = self.cancel.guard_imap(session.list_folders()).await?;
+        let listed = self
+            .cancel
+            .guard_imap(Stage::Session, session.list_folders())
+            .await?;
         let folders: Vec<_> = listed
             .into_iter()
             .filter(|folder| folder.selectable)
@@ -86,7 +90,10 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
                 index,
                 total: folders.len(),
             };
-            self.sync_folder(session, folder, position).await?;
+            match self.sync_folder(session, folder, position).await {
+                Err(Halt::FolderFailed(code)) => self.fail_folder(folder, code),
+                outcome => outcome?,
+            }
         }
         self.sink.mark_account_synced()?;
         Ok(())

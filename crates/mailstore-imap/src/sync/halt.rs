@@ -1,5 +1,5 @@
-use super::classify::failure_code;
-use super::events::{FailureCode, SyncOutcome};
+use super::classify::{Severity, Stage, classify};
+use super::events::{FailureCode, FolderFailureCode, SkipReason, SyncOutcome};
 use super::sink::SinkError;
 use crate::error::ImapError;
 
@@ -7,20 +7,37 @@ use crate::error::ImapError;
 pub(super) enum Halt {
     Cancelled { dropped: bool },
     Failed(FailureCode),
+    FolderFailed(FolderFailureCode),
+    MessageSkipped(SkipReason),
 }
 
 impl Halt {
+    pub(super) fn imap(error: &ImapError, stage: Stage) -> Self {
+        classify(error, stage).into()
+    }
+
+    pub(super) fn keeps_processed_work(&self) -> bool {
+        !matches!(self, Self::Failed(FailureCode::Archive))
+    }
+
     pub(super) fn leaves_session_usable(&self) -> bool {
         matches!(
             self,
-            Self::Failed(FailureCode::Archive) | Self::Cancelled { dropped: false }
+            Self::Failed(FailureCode::Archive)
+                | Self::Cancelled { dropped: false }
+                | Self::FolderFailed(_)
+                | Self::MessageSkipped(_)
         )
     }
 }
 
-impl From<ImapError> for Halt {
-    fn from(error: ImapError) -> Self {
-        Self::Failed(failure_code(&error))
+impl From<Severity> for Halt {
+    fn from(severity: Severity) -> Self {
+        match severity {
+            Severity::EndRun(code) => Self::Failed(code),
+            Severity::FailFolder(code) => Self::FolderFailed(code),
+            Severity::SkipMessage(reason) => Self::MessageSkipped(reason),
+        }
     }
 }
 
@@ -35,6 +52,7 @@ impl From<Halt> for SyncOutcome {
         match halt {
             Halt::Cancelled { .. } => Self::Cancelled,
             Halt::Failed(code) => Self::Failed(code),
+            Halt::FolderFailed(_) | Halt::MessageSkipped(_) => Self::Failed(FailureCode::Internal),
         }
     }
 }
@@ -46,7 +64,7 @@ mod tests {
     #[test]
     fn halts_convert_to_outcomes_and_session_usability() {
         let archive = Halt::from(SinkError::new(std::fmt::Error));
-        let timeout = Halt::from(ImapError::Timeout);
+        let timeout = Halt::imap(&ImapError::Timeout, Stage::Session);
 
         assert_eq!(
             SyncOutcome::from(archive),
@@ -64,5 +82,8 @@ mod tests {
         assert!(!timeout.leaves_session_usable());
         assert!(idle_cancel.leaves_session_usable());
         assert!(!dropped_cancel.leaves_session_usable());
+        assert!(!archive.keeps_processed_work());
+        assert!(timeout.keeps_processed_work());
+        assert!(dropped_cancel.keeps_processed_work());
     }
 }

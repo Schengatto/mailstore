@@ -1,7 +1,9 @@
 use super::SEARCH_CHUNK;
 use super::cancel::SyncCancel;
+use super::classify::Stage;
 use super::halt::Halt;
 use super::sink::FolderCursor;
+use crate::error::ImapError;
 use crate::session::{FolderState, ReadOnlySession, UidRange};
 
 pub(super) struct UidPlan {
@@ -57,8 +59,12 @@ async fn search_chunks(
 ) -> Result<Vec<u32>, Halt> {
     let mut uids = Vec::new();
     for (first, last) in chunk_bounds(low, high) {
-        let range = UidRange::between(first, last)?;
-        uids.extend(cancel.guard_imap(session.search_uids(range)).await?);
+        let range = UidRange::between(first, last).map_err(folder_halt)?;
+        uids.extend(
+            cancel
+                .guard_imap(Stage::Folder, session.search_uids(range))
+                .await?,
+        );
     }
     Ok(uids)
 }
@@ -68,8 +74,14 @@ async fn search_open(
     cancel: &SyncCancel,
     low: u32,
 ) -> Result<Vec<u32>, Halt> {
-    let range = UidRange::starting_at(low)?;
-    cancel.guard_imap(session.search_uids(range)).await
+    let range = UidRange::starting_at(low).map_err(folder_halt)?;
+    cancel
+        .guard_imap(Stage::Folder, session.search_uids(range))
+        .await
+}
+
+fn folder_halt(error: ImapError) -> Halt {
+    Halt::imap(&error, Stage::Folder)
 }
 
 #[cfg(test)]

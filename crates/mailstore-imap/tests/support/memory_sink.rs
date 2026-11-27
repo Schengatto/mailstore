@@ -31,6 +31,7 @@ pub struct MemorySink {
     pub completions: Vec<FolderCursor>,
     pub synced: bool,
     pub fail_after: Option<usize>,
+    pub fail_commits: bool,
     pub archive_calls: usize,
     pub calls_after_failure: usize,
     pub folder_cursor_calls: usize,
@@ -41,6 +42,13 @@ impl MemorySink {
     pub fn failing_after(archived_messages: usize) -> Self {
         Self {
             fail_after: Some(archived_messages),
+            ..Self::default()
+        }
+    }
+
+    pub fn failing_commits() -> Self {
+        Self {
+            fail_commits: true,
             ..Self::default()
         }
     }
@@ -126,6 +134,10 @@ impl ArchiveSink for MemorySink {
 
     fn commit_batch(&mut self, cursor: &FolderCursor) -> Result<(), SinkError> {
         self.enter();
+        if self.fail_commits {
+            self.failed = true;
+            return Err(SinkError::new(MemorySinkFailure));
+        }
         self.store(cursor);
         self.commits.push(*cursor);
         Ok(())

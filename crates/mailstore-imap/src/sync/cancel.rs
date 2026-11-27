@@ -1,16 +1,25 @@
 use std::future::Future;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tokio_util::sync::CancellationToken;
 
+use super::classify::Stage;
 use super::halt::Halt;
 use crate::error::ImapError;
 
 #[derive(Clone, Debug, Default)]
 pub struct SyncCancel {
     token: CancellationToken,
+    command_dropped: Arc<AtomicBool>,
 }
 
 impl SyncCancel {
+    pub(super) fn dropped_a_command(&self) -> bool {
+        self.command_dropped.load(Ordering::Acquire)
+    }
+
     pub fn cancel(&self) {
         self.token.cancel();
     }
@@ -29,14 +38,18 @@ impl SyncCancel {
 
     pub(super) async fn guard_imap<T>(
         &self,
+        stage: Stage,
         work: impl Future<Output = Result<T, ImapError>>,
     ) -> Result<T, Halt> {
         if self.is_cancelled() {
             return Err(Halt::Cancelled { dropped: false });
         }
         match self.until_cancelled(work).await {
-            None => Err(Halt::Cancelled { dropped: true }),
-            Some(result) => Ok(result?),
+            None => {
+                self.command_dropped.swap(true, Ordering::AcqRel);
+                Err(Halt::Cancelled { dropped: true })
+            }
+            Some(result) => result.map_err(|error| Halt::imap(&error, stage)),
         }
     }
 }
@@ -67,13 +80,16 @@ mod tests {
     async fn guard_maps_cancel_and_imap_errors_to_halts() {
         let cancel = SyncCancel::default();
         let failed = cancel
-            .guard_imap(async { Err::<(), _>(ImapError::Timeout) })
+            .guard_imap(Stage::Session, async { Err::<(), _>(ImapError::Timeout) })
             .await;
         cancel.cancel();
-        let stopped = cancel.guard_imap(async { Ok::<(), ImapError>(()) }).await;
+        let stopped = cancel
+            .guard_imap(Stage::Session, async { Ok::<(), ImapError>(()) })
+            .await;
 
         assert!(matches!(failed, Err(Halt::Failed(_))));
         assert!(matches!(stopped, Err(Halt::Cancelled { dropped: false })));
+        assert!(!cancel.dropped_a_command());
     }
 
     #[tokio::test]
@@ -81,10 +97,11 @@ mod tests {
         let cancel = SyncCancel::default();
 
         let (stopped, ()) = tokio::join!(
-            cancel.guard_imap(pending::<Result<(), ImapError>>()),
+            cancel.guard_imap(Stage::Session, pending::<Result<(), ImapError>>()),
             async { cancel.cancel() }
         );
 
         assert!(matches!(stopped, Err(Halt::Cancelled { dropped: true })));
+        assert!(cancel.dropped_a_command());
     }
 }

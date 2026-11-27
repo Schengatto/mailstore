@@ -3,7 +3,7 @@ mod support;
 
 use std::time::Duration;
 
-use mailstore_imap::{SyncCancel, SyncOutcome};
+use mailstore_imap::{FailureCode, SyncCancel, SyncOutcome};
 use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, FakeScript, Fault, ListenMode};
 use support::memory_sink::MemorySink;
 use support::recording_observer::RecordingObserver;
@@ -118,6 +118,45 @@ async fn cancel_between_commands_logs_out() {
             .commands()
             .iter()
             .any(|command| command.verb == "LOGOUT")
+    );
+}
+
+#[tokio::test]
+async fn failed_commit_after_dropped_command_never_logs_out() {
+    let server = start_server(Some(Fault::StallFetchOf(3))).await;
+    let cancel = SyncCancel::default();
+    let mut sink = MemorySink::failing_commits();
+    let observer = RecordingObserver::default();
+    let canceller = async {
+        while !server
+            .commands()
+            .iter()
+            .any(|command| command.verb == "UID FETCH" && command.arguments.starts_with("3 "))
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        cancel.cancel();
+    };
+
+    let (report, ()) = tokio::join!(
+        async {
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                run_sync_cancellable(&server, &mut sink, &observer, cancel.clone()),
+            )
+            .await
+            .expect("cancel ends the run before the inactivity timeout")
+        },
+        canceller
+    );
+
+    assert_eq!(report.outcome, SyncOutcome::Failed(FailureCode::Archive));
+    assert_eq!(sink.calls_after_failure, 0);
+    assert!(
+        server
+            .commands()
+            .iter()
+            .all(|command| command.verb != "LOGOUT")
     );
 }
 

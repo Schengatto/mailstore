@@ -11,19 +11,19 @@ pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &Fak
         "LIST" => list_reply(request, account),
         "EXAMINE" => examine_reply(request, state, script),
         "STATUS" => status_reply(request, script),
-        _ => selected_reply(request, state, account),
+        _ => selected_reply(request, state, script),
     })
 }
 
-fn selected_reply(request: &Request, state: &ConnectionState, account: &FakeAccount) -> Vec<u8> {
+fn selected_reply(request: &Request, state: &ConnectionState, script: &FakeScript) -> Vec<u8> {
     let selected = state
         .selected
         .as_deref()
-        .and_then(|name| account.folder(name));
+        .and_then(|name| script.account.folder(name));
     match selected {
         None => tagged(&request.tag, "NO no mailbox selected"),
         Some(folder) if request.verb == "UID SEARCH" => search_reply(request, folder),
-        Some(folder) => fetch_reply(request, folder),
+        Some(folder) => fetch_reply(request, folder, script),
     }
 }
 
@@ -53,6 +53,9 @@ fn examine_reply(request: &Request, state: &mut ConnectionState, script: &FakeSc
     let Some(folder) = selectable_folder(request, &script.account) else {
         return tagged(&request.tag, "NO no such mailbox");
     };
+    if script.rejects_examine_of(&folder.name) {
+        return tagged(&request.tag, "NO examine refused");
+    }
     state.selected = Some(folder.name.clone());
     let uid_next_line = if script.has_fault(Fault::OmitUidNext) {
         String::new()
@@ -125,10 +128,16 @@ fn search_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
     completed(request, format!("* SEARCH{uids}\r\n").as_bytes())
 }
 
-fn fetch_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
+fn fetch_reply(request: &Request, folder: &FakeFolder, script: &FakeScript) -> Vec<u8> {
     let Some(uid) = request.arguments.first().and_then(|uid| uid.parse().ok()) else {
         return tagged(&request.tag, "BAD invalid UID");
     };
+    if script.rejects_fetch_of(uid) {
+        return tagged(&request.tag, "NO fetch refused");
+    }
+    if script.empties_body_of(uid) {
+        return completed(request, b"");
+    }
     let found = folder
         .messages
         .iter()

@@ -4,6 +4,7 @@ use super::sink::FolderCursor;
 pub(super) struct Watermark {
     cursor: FolderCursor,
     processed_in_batch: usize,
+    held_at: Option<u32>,
 }
 
 impl Watermark {
@@ -11,6 +12,19 @@ impl Watermark {
         Self {
             cursor,
             processed_in_batch: 0,
+            held_at: None,
+        }
+    }
+
+    pub(super) fn hold_at(&mut self, uid: u32) {
+        self.held_at = Some(self.held_at.map_or(uid, |held| held.min(uid)));
+        self.processed_in_batch += 1;
+        self.cap_at_hold();
+    }
+
+    fn cap_at_hold(&mut self) {
+        if let Some(held) = self.held_at {
+            self.cursor.uid_next = self.cursor.uid_next.min(held);
         }
     }
 
@@ -21,6 +35,7 @@ impl Watermark {
     pub(super) fn advance_past(&mut self, uid: u32) {
         self.cursor.uid_next = uid.saturating_add(1);
         self.processed_in_batch += 1;
+        self.cap_at_hold();
     }
 
     pub(super) fn batch_is_full(&self) -> bool {
@@ -37,6 +52,7 @@ impl Watermark {
 
     pub(super) fn finish_at(&mut self, uid_next: u32) {
         self.cursor.uid_next = uid_next;
+        self.cap_at_hold();
     }
 }
 
@@ -81,6 +97,20 @@ mod tests {
 
         watermark.batch_committed();
         assert!(!watermark.has_open_batch());
+    }
+
+    #[test]
+    fn a_held_uid_caps_every_later_mark_at_the_lowest_skipped_uid() {
+        let mut watermark = watermark_at(1);
+
+        watermark.advance_past(1);
+        watermark.hold_at(2);
+        watermark.advance_past(3);
+        watermark.hold_at(4);
+        assert_eq!(watermark.cursor().uid_next, 2);
+
+        watermark.finish_at(9);
+        assert_eq!(watermark.cursor().uid_next, 2);
     }
 
     #[test]
