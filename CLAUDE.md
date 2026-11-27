@@ -14,6 +14,7 @@ session.
 - **Blob format**: `docs/architecture/blob-format.md`.
 - **Vault session**: `docs/architecture/vault-session.md`.
 - **Catalog**: `docs/architecture/catalog.md`.
+- **IMAP session**: `docs/architecture/imap-session.md`.
 - **Provider catalog**: `docs/architecture/provider-catalog.md`.
 - **Legacy app**: `Schengatto/mailstore-linux` (Electron). Read it for behaviour to port;
   never copy its Italian identifiers or comments.

@@ -1,7 +1,9 @@
 appimage
 appindicator
+archiver
 argon
 attachmentword
+authenticationfailed
 autoconfig
 autoincrement
 base16ct
@@ -51,6 +53,7 @@ libayatana
 libc
 librsvg
 libwebkit
+logindisabled
 mailstore
 manifestdependency
 mkfifo
@@ -67,6 +70,7 @@ nofollow
 nonblock
 normalisation
 normalises
+noselect
 notadb
 nsis
 ntfs
@@ -78,11 +82,13 @@ oldsender
 oldsubject
 onedrive
 patchelf
+peekable
 perché
 pkce
 protonmail
 qkxze
 randomblob
+rcgen
 relock
 relocks
 reparsed
@@ -100,9 +106,11 @@ rustls
 rustup
 rwsq
 sandboxed
+sasl
 schengatto
 sdyk
 secrecy
+selectability
 serde
 slint
 specta
@@ -119,6 +127,7 @@ tiscali
 tombstoned
 ueyg
 uidnext
+uids
 uidvalidity
 unindexed
 unixepoch
@@ -129,6 +138,7 @@ usize
 virgilio
 vitest
 vshu
+webpki
 worktrees
 wsrl
 xchacha
