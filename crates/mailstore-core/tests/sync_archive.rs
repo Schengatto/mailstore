@@ -5,7 +5,7 @@ use std::fs;
 
 use mailstore_imap::SyncOutcome;
 use mailstore_imap_fake::FakeFolder;
-use mailstore_store::Tombstones;
+use mailstore_store::{MemoryTombstones, Tombstones};
 use support::{
     Archive, account_with, digest_of, encrypted_session, files_under, inbox_with_messages,
     numbered_message, plaintext_session, run_sync, start_server,
@@ -219,4 +219,31 @@ async fn completed_run_stamps_the_account_as_synced() {
         archive.count("SELECT count(*) FROM accounts WHERE last_sync_at IS NOT NULL"),
         1
     );
+}
+
+#[tokio::test]
+async fn orphan_blob_gets_its_catalog_row_without_a_second_blob() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let mut session = plaintext_session(scratch.path());
+    let archive = Archive::create(root.path(), session.unlocked().unwrap());
+    let orphan = numbered_message(1);
+    archive
+        .blobs
+        .put(orphan.as_slice(), &MemoryTombstones::default())
+        .unwrap();
+    assert_eq!(archive.blob_count(), 1);
+    assert_eq!(archive.count("SELECT count(*) FROM messages"), 0);
+    let server = start_server(account_with([inbox_with_messages(7, 1..=1)])).await;
+
+    let report = run_sync(&server, &mut archive.sink()).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Completed);
+    assert_eq!(report.messages_added, 1);
+    assert_eq!(archive.blob_count(), 1);
+    assert_eq!(archive.count("SELECT count(*) FROM messages"), 1);
+    assert_eq!(archive.count("SELECT count(*) FROM placements"), 1);
+    let refs = archive.message_refs();
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].digest, digest_of(&orphan));
 }
