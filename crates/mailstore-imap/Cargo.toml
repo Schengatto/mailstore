@@ -14,9 +14,10 @@ futures-util = "0.3.34"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 secrecy = "0.10.3"
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["net", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "net", "time"] }
 tokio-io-timeout = "1.2.1"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
+tokio-util = "0.7.20"
 webpki-roots = "1.0.12"
 
 [dev-dependencies]

@@ -1,10 +1,13 @@
 #![allow(dead_code)]
 
+pub mod memory_sink;
+pub mod recording_observer;
+
 use std::num::NonZeroU16;
 
 use mailstore_imap::{
-    ConnectionSettings, Credentials, ImapError, ReadOnlySession, ServerEndpoint, Timeouts, TlsMode,
-    TlsTrust,
+    ArchiveSink, ConnectionSettings, Credentials, ImapError, ReadOnlySession, ServerEndpoint,
+    SyncCancel, SyncEngine, SyncObserver, SyncReport, SyncRequest, Timeouts, TlsMode, TlsTrust,
 };
 use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, FakeScript, Fault, ListenMode};
 use secrecy::SecretString;
@@ -133,4 +136,26 @@ pub async fn open_session(
     tls_mode: TlsMode,
 ) -> Result<ReadOnlySession, ImapError> {
     open_session_with(server, tls_mode, Timeouts::default()).await
+}
+
+pub async fn start_sync_server(account: FakeAccount) -> FakeImapServer {
+    FakeImapServer::start(FakeScript::new(ListenMode::ImplicitTls, account))
+        .await
+        .expect("fake server starts")
+}
+
+pub async fn run_sync<S: ArchiveSink, O: SyncObserver>(
+    server: &FakeImapServer,
+    sink: &mut S,
+    observer: &O,
+) -> SyncReport {
+    let settings = settings_for(server, TlsMode::Tls, Timeouts::default());
+    let credentials = password(USERNAME, PASSWORD);
+    let request = SyncRequest {
+        settings: &settings,
+        credentials: &credentials,
+    };
+    SyncEngine::new(request, sink, observer, SyncCancel::default())
+        .run()
+        .await
 }

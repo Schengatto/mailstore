@@ -2,6 +2,7 @@ mod credentials;
 mod error;
 mod session;
 mod settings;
+mod sync;
 mod transport;
 mod trust;
 
@@ -9,4 +10,10 @@ pub use credentials::Credentials;
 pub use error::ImapError;
 pub use session::{FetchedMessage, Folder, FolderState, FolderStatus, ReadOnlySession, UidRange};
 pub use settings::{ConnectionSettings, ServerEndpoint, Timeouts, TlsMode};
+pub use sync::{
+    ArchiveSink, Archived, COMMIT_EVERY, FailureCode, FolderCursor, FolderFailure,
+    FolderFailureCode, FolderKey, FolderResult, MessageOutcome, PlacementOutcome, SEARCH_CHUNK,
+    SinkError, SkipReason, SkippedMessage, SyncCancel, SyncEngine, SyncEvent, SyncObserver,
+    SyncOutcome, SyncReport, SyncRequest,
+};
 pub use trust::TlsTrust;

@@ -1,0 +1,122 @@
+use super::sink::{Archived, MessageOutcome, PlacementOutcome};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderFailureCode {
+    Rejected,
+    MissingUidValidity,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderResult {
+    Completed,
+    Failed(FolderFailureCode),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailureCode {
+    Connection,
+    Tls,
+    Authentication,
+    Timeout,
+    Protocol,
+    Archive,
+    Internal,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SyncOutcome {
+    #[default]
+    Completed,
+    Cancelled,
+    Failed(FailureCode),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkipReason {
+    MissingBody,
+    Rejected,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderFailure {
+    pub path: String,
+    pub code: FolderFailureCode,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SkippedMessage {
+    pub path: String,
+    pub uid: u32,
+    pub reason: SkipReason,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SyncReport {
+    pub outcome: SyncOutcome,
+    pub messages_added: usize,
+    pub placements_added: usize,
+    pub folders_completed: usize,
+    pub folders_failed: Vec<FolderFailure>,
+    pub skipped_messages: Vec<SkippedMessage>,
+}
+
+impl SyncReport {
+    pub(super) fn record(&mut self, archived: Archived) {
+        self.messages_added += usize::from(archived.message == MessageOutcome::Added);
+        self.placements_added += usize::from(archived.placement == PlacementOutcome::Added);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SyncEvent {
+    Connecting,
+    FoldersListed {
+        total: usize,
+    },
+    FolderStarted {
+        path: String,
+        index: usize,
+        total_folders: usize,
+        new_messages: usize,
+    },
+    MessageProgress {
+        path: String,
+        done: usize,
+        total: usize,
+    },
+    FolderFinished {
+        path: String,
+        result: FolderResult,
+    },
+    Finished(SyncReport),
+}
+
+pub trait SyncObserver {
+    fn on_event(&self, event: SyncEvent);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_counts_only_added_messages_and_placements() {
+        let mut report = SyncReport::default();
+
+        report.record(Archived {
+            message: MessageOutcome::Added,
+            placement: PlacementOutcome::Added,
+        });
+        report.record(Archived {
+            message: MessageOutcome::Known,
+            placement: PlacementOutcome::Updated,
+        });
+        report.record(Archived {
+            message: MessageOutcome::Tombstoned,
+            placement: PlacementOutcome::Skipped,
+        });
+
+        assert_eq!(report.messages_added, 1);
+        assert_eq!(report.placements_added, 1);
+    }
+}
