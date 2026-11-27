@@ -177,10 +177,31 @@ async fn sink_error_ends_run() {
     let report = run_sync(&server, &mut sink, &RecordingObserver::default()).await;
 
     assert_eq!(report.outcome, SyncOutcome::Failed(FailureCode::Archive));
-    assert_eq!(report.messages_added, 2);
+    assert_eq!(report.messages_added, 0);
+    assert_eq!(report.placements_added, 0);
+    assert_eq!(
+        report.archive_error.as_deref(),
+        Some("archive sink failed: memory sink failure")
+    );
     assert_eq!(sink.calls_after_failure, 0);
     assert!(sink.commits.is_empty());
     assert!(sink.completions.is_empty());
     assert!(!sink.synced);
     assert_eq!(sink.folder_cursor_calls, 1);
+}
+
+#[tokio::test]
+async fn report_counts_only_committed_batches() {
+    let account =
+        FakeAccount::new(USERNAME, PASSWORD).with_folder(folder_with_messages("INBOX", 120));
+    let server = start_sync_server(account).await;
+    let mut sink = MemorySink::failing_after(60);
+
+    let report = run_sync(&server, &mut sink, &RecordingObserver::default()).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Failed(FailureCode::Archive));
+    assert_eq!(sink.commits.len(), 1);
+    assert_eq!(report.messages_added, 50);
+    assert_eq!(report.placements_added, 50);
+    assert!(report.archive_error.is_some());
 }

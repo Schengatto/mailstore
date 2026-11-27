@@ -1,6 +1,5 @@
 use super::classify::{Severity, Stage, classify};
 use super::events::{FailureCode, FolderFailureCode, SkipReason, SyncOutcome};
-use super::sink::SinkError;
 use crate::error::ImapError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,12 +40,6 @@ impl From<Severity> for Halt {
     }
 }
 
-impl From<SinkError> for Halt {
-    fn from(_: SinkError) -> Self {
-        Self::Failed(FailureCode::Archive)
-    }
-}
-
 impl From<Halt> for SyncOutcome {
     fn from(halt: Halt) -> Self {
         match halt {
@@ -63,7 +56,7 @@ mod tests {
 
     #[test]
     fn halts_convert_to_outcomes_and_session_usability() {
-        let archive = Halt::from(SinkError::new(std::fmt::Error));
+        let archive = Halt::Failed(FailureCode::Archive);
         let timeout = Halt::imap(&ImapError::Timeout, Stage::Session);
 
         assert_eq!(

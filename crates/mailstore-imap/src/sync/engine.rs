@@ -1,9 +1,9 @@
 use super::cancel::SyncCancel;
 use super::classify::Stage;
-use super::events::{SyncEvent, SyncObserver, SyncOutcome, SyncReport};
+use super::events::{FailureCode, SyncEvent, SyncObserver, SyncOutcome, SyncReport};
 use super::folder::FolderPosition;
 use super::halt::Halt;
-use super::sink::ArchiveSink;
+use super::sink::{ArchiveSink, SinkError};
 use crate::credentials::Credentials;
 use crate::session::ReadOnlySession;
 use crate::settings::ConnectionSettings;
@@ -47,6 +47,13 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
 
     pub(super) fn emit(&self, event: SyncEvent) {
         self.observer.on_event(event);
+    }
+
+    pub(super) fn sink_result<T>(&mut self, result: Result<T, SinkError>) -> Result<T, Halt> {
+        result.map_err(|error| {
+            self.report.archive_error = Some(error.to_string());
+            Halt::Failed(FailureCode::Archive)
+        })
     }
 
     async fn execute(&mut self) -> SyncOutcome {
@@ -95,7 +102,7 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
                 outcome => outcome?,
             }
         }
-        self.sink.mark_account_synced()?;
-        Ok(())
+        let synced = self.sink.mark_account_synced();
+        self.sink_result(synced)
     }
 }

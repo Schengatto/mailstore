@@ -58,6 +58,7 @@ pub struct SyncReport {
     pub folders_completed: usize,
     pub folders_failed: Vec<FolderFailure>,
     pub skipped_messages: Vec<SkippedMessage>,
+    pub archive_error: Option<String>,
 }
 
 impl SyncReport {
