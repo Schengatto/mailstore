@@ -305,6 +305,12 @@ constructor, so only the catalog can produce one.
 `begin_batch() -> CatalogBatch` opens one SQLite transaction on the catalog connection. Every
 call below runs inside it.
 
+Open one batch at a time, and make no other write through the same `Catalog` while a batch is
+open. A sync keeps its batch open across up to 50 network fetches. Any other write in that
+window (a user tombstone, a rebuild, a second `begin_batch`) runs inside the sync's
+transaction: it is rolled back with it, or fails with "cannot start a transaction within a
+transaction". Callers that share a `Catalog` must serialize access to it.
+
 - `tombstones()` returns a `CatalogTombstones` over the same transaction.
 - `message_id(&MessageDigest) -> Option<MessageRowId>` finds an existing message row by digest
   and does not analyze anything.
