@@ -11,6 +11,7 @@ mod keyed_connection;
 mod migrations;
 mod search;
 mod tombstones;
+mod writes;
 
 pub use key::CatalogKey;
 pub use search::{
@@ -18,6 +19,7 @@ pub use search::{
     TextExtractor,
 };
 pub use tombstones::CatalogTombstones;
+pub use writes::{AccountId, FolderId, FolderMark, FolderRecord, NewAccount};
 
 pub(crate) const CATALOG_FILE: &str = "catalog.db";
 
