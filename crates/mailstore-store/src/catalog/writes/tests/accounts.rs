@@ -5,8 +5,12 @@ use super::{new_catalog, sample_account, seed_account};
 fn add_account_returns_distinct_ids() {
     let (_root, catalog) = new_catalog();
 
-    let first = catalog.add_account(&sample_account("a@example.test")).unwrap();
-    let second = catalog.add_account(&sample_account("b@example.test")).unwrap();
+    let first = catalog
+        .add_account(&sample_account("a@example.test"))
+        .unwrap();
+    let second = catalog
+        .add_account(&sample_account("b@example.test"))
+        .unwrap();
 
     assert_ne!(first, second);
 }

@@ -1,5 +1,6 @@
 use std::io::{self, Read};
 
+use crate::catalog::writes::MessageMetadata;
 use crate::error::StoreError;
 use crate::message_ref::MessageRef;
 
@@ -25,6 +26,10 @@ pub struct SearchResults {
 
 pub trait TextExtractor {
     fn extract(&self, message: &mut dyn Read) -> io::Result<MessageText>;
+}
+
+pub trait MessageAnalyzer {
+    fn analyze(&self, raw: &[u8]) -> (MessageMetadata, MessageText);
 }
 
 #[derive(Debug)]

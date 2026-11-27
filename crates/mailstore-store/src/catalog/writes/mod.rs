@@ -4,14 +4,23 @@ use super::Catalog;
 use super::migrations::catalog_error;
 use crate::error::StoreError;
 
+mod batch;
 mod types;
 
 #[cfg(test)]
 mod tests;
 
-pub use types::{AccountId, FolderId, FolderMark, FolderRecord, NewAccount};
+pub use batch::CatalogBatch;
+pub use types::{
+    AccountId, FolderId, FolderMark, FolderRecord, MessageMetadata, MessageRowId, NewAccount,
+    NewMessage, NewPlacement, PlacementOutcome, RecordedMessage,
+};
 
 impl Catalog<'_> {
+    pub fn begin_batch(&self) -> Result<CatalogBatch<'_>, StoreError> {
+        CatalogBatch::begin(self.connection())
+    }
+
     pub fn add_account(&self, account: &NewAccount<'_>) -> Result<AccountId, StoreError> {
         self.connection()
             .query_row(

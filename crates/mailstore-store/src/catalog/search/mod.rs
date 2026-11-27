@@ -13,7 +13,8 @@ mod tests;
 mod types;
 
 pub use types::{
-    MessageText, RebuildFailure, RebuildReport, SearchPage, SearchResults, TextExtractor,
+    MessageAnalyzer, MessageText, RebuildFailure, RebuildReport, SearchPage, SearchResults,
+    TextExtractor,
 };
 
 const MAX_PAGE_LIMIT: u32 = 200;

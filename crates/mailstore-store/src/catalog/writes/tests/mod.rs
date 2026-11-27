@@ -1,9 +1,16 @@
 use tempfile::TempDir;
 
-use super::{AccountId, NewAccount};
-use crate::catalog::{Catalog, CatalogKey};
+use super::{
+    AccountId, CatalogBatch, FolderId, MessageMetadata, MessageRowId, NewAccount, NewMessage,
+    NewPlacement, PlacementOutcome, RecordedMessage,
+};
+use crate::catalog::{Catalog, CatalogKey, MessageText};
+use crate::digest::MessageDigest;
+use crate::message_ref::MessageRef;
 
 mod accounts;
+mod batch;
+mod uid_validity;
 
 fn new_catalog() -> (TempDir, Catalog<'static>) {
     let root = tempfile::tempdir().expect("temp dir");
@@ -27,4 +34,70 @@ fn seed_account(catalog: &Catalog<'_>) -> AccountId {
     catalog
         .add_account(&sample_account("user@example.test"))
         .expect("add account")
+}
+
+fn seed_folder(catalog: &Catalog<'_>, path: &str) -> FolderId {
+    let account = seed_account(catalog);
+    catalog
+        .folder_record(account, path, "/")
+        .expect("folder record")
+        .id
+}
+
+fn message_ref(number: u8, length: u64) -> MessageRef {
+    MessageRef {
+        digest: MessageDigest::from_bytes([number; 32]),
+        length,
+    }
+}
+
+fn text_with_body(body: &str) -> MessageText {
+    MessageText {
+        subject: "Subject".to_owned(),
+        from_address: "sender@example.test".to_owned(),
+        body_text: body.to_owned(),
+        attachments_text: String::new(),
+    }
+}
+
+fn record(
+    batch: &CatalogBatch<'_>,
+    message_ref: &MessageRef,
+    text: &MessageText,
+) -> RecordedMessage {
+    batch
+        .record_message(&NewMessage {
+            message_ref,
+            metadata: &MessageMetadata::default(),
+            text,
+            indexed_at: 0,
+        })
+        .expect("record message")
+}
+
+fn place(
+    batch: &CatalogBatch<'_>,
+    message: MessageRowId,
+    folder: FolderId,
+    uid: (u32, u32),
+) -> PlacementOutcome {
+    batch
+        .record_placement(&NewPlacement {
+            message,
+            folder,
+            uid: uid.0,
+            uid_validity: uid.1,
+            flags: &[],
+            fetched_at: 0,
+        })
+        .expect("record placement")
+}
+
+fn count_rows(catalog: &Catalog<'_>, table: &str) -> i64 {
+    catalog
+        .connection()
+        .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })
+        .expect("count rows")
 }

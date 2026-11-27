@@ -22,9 +22,10 @@ pub use archive_lock::{
 };
 pub use blob_store::BlobStore;
 pub use catalog::{
-    AccountId, Catalog, CatalogKey, CatalogSearch, CatalogTombstones, FolderId, FolderMark,
-    FolderRecord, MessageText, NewAccount, RebuildFailure, RebuildReport, SearchPage,
-    SearchResults, TextExtractor,
+    AccountId, Catalog, CatalogBatch, CatalogKey, CatalogSearch, CatalogTombstones, FolderId,
+    FolderMark, FolderRecord, MessageAnalyzer, MessageMetadata, MessageRowId, MessageText,
+    NewAccount, NewMessage, NewPlacement, PlacementOutcome, RebuildFailure, RebuildReport,
+    RecordedMessage, SearchPage, SearchResults, TextExtractor,
 };
 pub use digest::MessageDigest;
 pub use error::StoreError;
