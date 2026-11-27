@@ -281,6 +281,68 @@ Out of scope: the store only indexes the strings it is given. Turning an HTML-on
 text is MAIL-38. Until then an HTML-only message has an empty `body_text` unless the extractor
 supplies text. The result carries no snippets or highlights.
 
+## Write API
+
+The sync engine writes accounts, folders, messages and placements through `Catalog`. None of
+these calls takes or returns a `rusqlite` type.
+
+`AccountId`, `FolderId` and `MessageRowId` wrap a row id. Each has `get() -> i64` and no public
+constructor, so only the catalog can produce one.
+
+### Accounts and folders
+
+- `add_account(&NewAccount) -> AccountId` inserts an `accounts` row.
+- `folder_record(AccountId, path, delimiter) -> FolderRecord { id, mark }` inserts the folder
+  when it is missing, with `uid_validity` 0 and `uid_next` 1. When it exists, it updates
+  `delimiter` and keeps the mark. `FolderMark { uid_validity, uid_next }` is the stored
+  watermark. The path is stored byte for byte, so spaces, non-ASCII text and the hierarchy
+  delimiter round-trip.
+- `mark_account_synced(AccountId, at)` sets `accounts.last_sync_at`. An unknown account changes
+  no row and is not an error.
+
+### Batch
+
+`begin_batch() -> CatalogBatch` opens one SQLite transaction on the catalog connection. Every
+call below runs inside it.
+
+- `tombstones()` returns a `CatalogTombstones` over the same transaction.
+- `message_id(&MessageDigest) -> Option<MessageRowId>` finds an existing message row by digest
+  and does not analyze anything.
+- `record_message(&NewMessage) -> RecordedMessage { id, added }` finds the row by digest. When
+  it exists, it writes nothing and returns `added: false`. Otherwise it inserts the `messages`
+  row and then the `message_text` row, through the same SQL as `CatalogSearch::index`, and
+  returns `added: true`. `subject` and `from_address` come from `MessageText`.
+  `to_addresses` and `cc_addresses` are stored as JSON arrays. A zero-length message is an
+  ordinary row with `length` 0.
+- `record_placement(&NewPlacement) -> PlacementOutcome` is a plain upsert on
+  `(message, folder, uid)`. A new key returns `Added`. An existing key gets new `uid_validity`,
+  `flags` (a JSON array) and `fetched_at`, and returns `Updated`. It does not check
+  tombstones. The caller must check `batch.tombstones().contains` first and record no placement
+  for a tombstoned digest.
+- `commit(FolderId, FolderMark)` writes the mark to `folders`, then commits. The rows and the
+  watermark become visible together, so a crash never leaves a watermark ahead of its rows.
+- `complete(FolderId, FolderMark)` writes the mark, then runs the rebind cleanup in the same
+  transaction, then commits. The cleanup deletes the folder's placements whose `uid_validity` differs from
+  the new mark, only for messages that also have a placement in that folder with the new
+  `uid_validity`. A message placed only under the old `uid_validity` keeps its placement.
+- Dropping a batch without calling `commit` or `complete` rolls back every row and the mark.
+
+`commit` never runs the cleanup, so stale placements stay until a `complete`.
+
+### `MessageAnalyzer`
+
+```rust
+pub trait MessageAnalyzer {
+    fn analyze(&self, raw: &[u8]) -> (MessageMetadata, MessageText);
+}
+```
+
+The MIME parser implements it. `mailstore-store` does not parse MIME. The engine calls it for
+each new message and passes both values to `NewMessage`.
+
+`MessageMetadata` has `message_id`, `to_addresses`, `cc_addresses`, `sent_at` and
+`has_attachments`. Its `Default` is empty.
+
 ## Errors
 
 `StoreError` variants added for the catalog:
@@ -299,6 +361,9 @@ The search API adds no variant. `index`, `remove`, `search` and a `rebuild` that
 `RebuildFailure`, not a return value. `RebuildFailure.error` is `Io` (missing or unreadable
 blob, or an extractor error), `DigestMismatch`, `Vault`, or a blob store error such as
 `UnexpectedEntry`.
+
+The write API adds no variant either. Every failure of `add_account`, `folder_record`,
+`mark_account_synced` and the batch calls is `StoreError::Catalog`.
 
 `rusqlite` types never appear in the public API.
 

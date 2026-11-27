@@ -5,14 +5,17 @@ use mailstore_vault::{
     Argon2idParams, RecoveryCode, VaultHeader, create_encrypted_vault, create_plaintext_vault,
     derive_subkeys,
 };
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use secrecy::SecretString;
 
 use super::corpus::{
     ACCOUNT_PASSWORD, ACCOUNT_USERNAME, ARCHIVE_PASSWORD, CorpusMessage, MESSAGES, message_id,
     raw_message,
 };
-use crate::{BlobSealing, BlobStore, Catalog, CatalogKey, MessageRef, MessageText};
+use crate::{
+    AccountId, BlobSealing, BlobStore, Catalog, CatalogBatch, CatalogKey, MessageMetadata,
+    MessageRef, MessageText, NewAccount, NewMessage,
+};
 
 const SEEDED_TIMESTAMP: i64 = 1_795_687_200;
 
@@ -52,54 +55,60 @@ fn write_header(root: &Path, header: &VaultHeader) {
 fn fill_archive(root: &Path, catalog_key: CatalogKey<'_>, sealing: BlobSealing<'_>) {
     let catalog = Catalog::create(root, catalog_key).unwrap();
     let blobs = BlobStore::new(root, sealing);
-    seed_account(catalog.connection());
+    let account = seed_account(&catalog);
+    let folder = catalog.folder_record(account, "INBOX", "/").unwrap();
+    let batch = catalog.begin_batch().unwrap();
     for message in &MESSAGES {
         let raw = raw_message(message);
         let stored = blobs.put(raw.as_slice(), &catalog.tombstones()).unwrap();
-        let message_ref = *stored.message_ref();
-        seed_message(catalog.connection(), message, &message_ref);
-        let text = MessageText {
-            subject: message.subject.to_owned(),
-            from_address: message.from_address.to_owned(),
-            body_text: message.body.to_owned(),
-            attachments_text: String::new(),
-        };
-        assert!(catalog.search().index(&message_ref.digest, &text).unwrap());
+        seed_message(&batch, message, stored.message_ref());
     }
+    batch.commit(folder.id, folder.mark).unwrap();
     drop(catalog);
 }
 
-fn seed_account(connection: &Connection) {
-    connection
+fn seed_account(catalog: &Catalog<'_>) -> AccountId {
+    let account = catalog
+        .add_account(&NewAccount {
+            provider_id: "custom",
+            display_name: "Portability",
+            kind: "imap",
+            host: "imap.example.org",
+            port: 993,
+            use_tls: true,
+            username: ACCOUNT_USERNAME,
+        })
+        .unwrap();
+    catalog
+        .connection()
         .execute(
-            "INSERT INTO accounts (provider_id, display_name, kind, host, port, username)
-             VALUES ('custom', 'Portability', 'imap', 'imap.example.org', 993, ?1)",
-            params![ACCOUNT_USERNAME],
+            "INSERT INTO credentials (account_id, password) VALUES (?1, ?2)",
+            params![account.get(), ACCOUNT_PASSWORD],
         )
         .unwrap();
-    connection
-        .execute(
-            "INSERT INTO credentials (account_id, password) VALUES (last_insert_rowid(), ?1)",
-            params![ACCOUNT_PASSWORD],
-        )
-        .unwrap();
+    account
 }
 
-fn seed_message(connection: &Connection, message: &CorpusMessage, message_ref: &MessageRef) {
-    connection
-        .execute(
-            "INSERT INTO messages
-                 (digest, length, message_id, subject, from_address, to_addresses, sent_at, indexed_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, json_array(?6), ?7, ?7)",
-            params![
-                message_ref.digest.as_bytes().as_slice(),
-                i64::try_from(message_ref.length).unwrap(),
-                message_id(message),
-                message.subject,
-                message.from_address,
-                message.to_address,
-                SEEDED_TIMESTAMP,
-            ],
-        )
+fn seed_message(batch: &CatalogBatch<'_>, message: &CorpusMessage, message_ref: &MessageRef) {
+    let metadata = MessageMetadata {
+        message_id: Some(message_id(message)),
+        to_addresses: vec![message.to_address.to_owned()],
+        sent_at: Some(SEEDED_TIMESTAMP),
+        ..MessageMetadata::default()
+    };
+    let text = MessageText {
+        subject: message.subject.to_owned(),
+        from_address: message.from_address.to_owned(),
+        body_text: message.body.to_owned(),
+        attachments_text: String::new(),
+    };
+    let recorded = batch
+        .record_message(&NewMessage {
+            message_ref,
+            metadata: &metadata,
+            text: &text,
+            indexed_at: SEEDED_TIMESTAMP,
+        })
         .unwrap();
+    assert!(recorded.added);
 }
