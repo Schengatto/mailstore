@@ -149,13 +149,20 @@ pub async fn run_sync<S: ArchiveSink, O: SyncObserver>(
     sink: &mut S,
     observer: &O,
 ) -> SyncReport {
+    run_sync_cancellable(server, sink, observer, SyncCancel::default()).await
+}
+
+pub async fn run_sync_cancellable<S: ArchiveSink, O: SyncObserver>(
+    server: &FakeImapServer,
+    sink: &mut S,
+    observer: &O,
+    cancel: SyncCancel,
+) -> SyncReport {
     let settings = settings_for(server, TlsMode::Tls, Timeouts::default());
     let credentials = password(USERNAME, PASSWORD);
     let request = SyncRequest {
         settings: &settings,
         credentials: &credentials,
     };
-    SyncEngine::new(request, sink, observer, SyncCancel::default())
-        .run()
-        .await
+    SyncEngine::new(request, sink, observer, cancel).run().await
 }

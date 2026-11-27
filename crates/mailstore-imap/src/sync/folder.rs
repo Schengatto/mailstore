@@ -55,6 +55,19 @@ impl<S: ArchiveSink, O: SyncObserver> SyncEngine<'_, S, O> {
         session: &mut ReadOnlySession,
         walk: &mut FolderWalk,
     ) -> Result<(), Halt> {
+        let walked = self.walk_uids(session, walk).await;
+        if walked == Err(Halt::Cancelled) && walk.watermark.has_open_batch() {
+            self.sink.commit_batch(walk.watermark.cursor())?;
+            walk.watermark.batch_committed();
+        }
+        walked
+    }
+
+    async fn walk_uids(
+        &mut self,
+        session: &mut ReadOnlySession,
+        walk: &mut FolderWalk,
+    ) -> Result<(), Halt> {
         for (position, uid) in walk.uids.iter().enumerate() {
             let message = self.cancel.guard_imap(session.fetch_message(*uid)).await?;
             let archived = self
