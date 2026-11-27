@@ -322,9 +322,10 @@ call below runs inside it.
 - `commit(FolderId, FolderMark)` writes the mark to `folders`, then commits. The rows and the
   watermark become visible together, so a crash never leaves a watermark ahead of its rows.
 - `complete(FolderId, FolderMark)` writes the mark, then runs the rebind cleanup in the same
-  transaction, then commits. The cleanup deletes the folder's placements whose `uid_validity` differs from
-  the new mark, only for messages that also have a placement in that folder with the new
-  `uid_validity`. A message placed only under the old `uid_validity` keeps its placement.
+  transaction, then commits. The cleanup deletes the folder's placements whose `uid_validity`
+  differs from the new mark, only for messages that also have a placement in that folder with
+  the new `uid_validity`. A message placed only under the old `uid_validity` keeps its
+  placement.
 - Dropping a batch without calling `commit` or `complete` rolls back every row and the mark.
 
 `commit` never runs the cleanup, so stale placements stay until a `complete`.
@@ -337,8 +338,10 @@ pub trait MessageAnalyzer {
 }
 ```
 
-The MIME parser implements it. `mailstore-store` does not parse MIME. The engine calls it for
-each new message and passes both values to `NewMessage`.
+`mailstore-store` does not parse MIME, and no MIME parser exists yet: it arrives with MAIL-38
+and MAIL-41. Today the trait has no production implementer. `CatalogSink` calls `analyze` only
+for a digest that has no `messages` row, and passes both values to `NewMessage`. The
+`mailstore-core` tests use a stub that fills only the subject.
 
 `MessageMetadata` has `message_id`, `to_addresses`, `cc_addresses`, `sent_at` and
 `has_attachments`. Its `Default` is empty.
@@ -363,7 +366,8 @@ blob, or an extractor error), `DigestMismatch`, `Vault`, or a blob store error s
 `UnexpectedEntry`.
 
 The write API adds no variant either. Every failure of `add_account`, `folder_record`,
-`mark_account_synced` and the batch calls is `StoreError::Catalog`.
+`mark_account_synced` and the batch calls is `StoreError::Catalog`, except
+`batch.tombstones()`: a failure of its `contains` or `insert` is `StoreError::Tombstones`.
 
 `rusqlite` types never appear in the public API.
 

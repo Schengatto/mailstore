@@ -7,7 +7,7 @@ text and the code disagree, the code is the source of truth; report the differen
 ## Purpose
 
 `ReadOnlySession` is the only IMAP entry point of the app. It wraps `async-imap`, exposes
-read operations only and keeps the client private. The sync engine (MAIL-32) builds on it.
+read operations only and keeps the client private. The sync engine (`sync-engine.md`) builds on it.
 
 ## Allowed commands
 
@@ -56,7 +56,8 @@ Sign-in runs under the inactivity timeout only.
 ## Cancel
 
 Cancel means drop. Dropping the in-flight future or the `ReadOnlySession` closes the socket.
-After a cancelled command the session is unusable. There is no cancellation token.
+After a cancelled command the session is unusable. The session has no cancellation token. The
+sync engine cancels with `SyncCancel` (`sync-engine.md`), which drops the in-flight future.
 
 ## Design defaults (open questions Q1-Q5)
 
@@ -91,8 +92,8 @@ access_token }`. Secrets are `SecretString`; errors never contain them.
 | `AuthenticationFailed` | `LOGIN` or `AUTHENTICATE` answered `NO` or `BAD`                      |
 | `InvalidUidRange`      | `UidRange` built with first 0 or last before first                    |
 | `MissingUidValidity`   | `EXAMINE` reply has no UIDVALIDITY                                    |
-| `MissingBody`          | `UID FETCH` returned no body for that UID                             |
-| `Rejected`             | the server answered `NO` to a command other than login or `STARTTLS`  |
+| `MissingBody`          | `UID FETCH` returned no body; also a server `NO` today (MAIL-62)      |
+| `Rejected`             | `NO` to any command but login, `STARTTLS` and `UID FETCH`             |
 | `Transport`            | I/O error on an open connection other than `TimedOut`                 |
 | `Protocol`             | `BAD`, parse or validation error                                      |
 
@@ -107,9 +108,10 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
 .with_message(uid, raw).with_flags(uid, ..).not_selectable())`.
 - `ListenMode` is `ImplicitTls` or `StartTls`.
 - `FakeScript::with_fault(Fault)`: `RefuseStartTls`, `SilentGreeting`, `StallOn(verb)`,
-  `OmitUidNext` (EXAMINE and STATUS leave out `UIDNEXT`), `StallExamineOf(folder)`, `StallFetchOf(uid)`,
-  `RejectExamineOf(folder)` (`NO` on EXAMINE), `RejectFetchOf(uid)` (`NO`
-  on that UID's fetch), `EmptyBodyFor(uid)` (fetch completes with no message).
+  `OmitUidNext` (EXAMINE and STATUS leave out `UIDNEXT`), `StallExamineOf(folder)`,
+  `StallFetchOf(uid)`, `RejectExamineOf(folder)` (`NO` on EXAMINE), `RejectFetchOf(uid)` (`NO`
+  on that UID's fetch; reads as `MissingBody` today), `EmptyBodyFor(uid)` (fetch completes
+  with no message).
 - `read_only_violations(&commands)` is the oracle: it returns one message per recorded
   command with a verb outside the allowlist, a body fetch without `PEEK`, or credentials
   sent before TLS. Assert it is empty.

@@ -9,6 +9,7 @@ session.
   history and decisions are in task descriptions and comments.
 - **Memory**: Archivist, project `mailstore`. Search before non-trivial work.
 - **Design**: `docs/superpowers/specs/2026-11-22-rust-tauri-port-design.md`.
+- **Sync engine**: `docs/architecture/sync-engine.md`.
 - **Coding standard**: `docs/architecture/clean-code.md`. It is binding.
 - **Vault format**: `docs/architecture/vault-format.md`.
 - **Blob format**: `docs/architecture/blob-format.md`.
