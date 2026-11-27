@@ -92,7 +92,9 @@ access_token }`. Secrets are `SecretString`; errors never contain them.
 | `InvalidUidRange`      | `UidRange` built with first 0 or last before first                    |
 | `MissingUidValidity`   | `EXAMINE` reply has no UIDVALIDITY                                    |
 | `MissingBody`          | `UID FETCH` returned no body for that UID                             |
-| `Protocol`             | any other `NO`, `BAD`, parse, validation or non-`TimedOut` I/O error  |
+| `Rejected`             | the server answered `NO` to a command other than login or `STARTTLS`  |
+| `Transport`            | I/O error on an open connection other than `TimedOut`                 |
+| `Protocol`             | `BAD`, parse or validation error                                      |
 
 ## Fake server for tests
 
