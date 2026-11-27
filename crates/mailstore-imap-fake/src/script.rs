@@ -9,6 +9,7 @@ pub enum Fault {
     RefuseStartTls,
     SilentGreeting,
     StallOn(&'static str),
+    OmitUidNext,
 }
 
 #[derive(Clone, Debug)]

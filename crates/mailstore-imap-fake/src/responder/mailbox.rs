@@ -1,6 +1,6 @@
 use super::{ConnectionState, Reply, completed, tagged};
 use crate::request::Request;
-use crate::script::{FakeAccount, FakeFolder, FakeScript};
+use crate::script::{FakeAccount, FakeFolder, FakeScript, Fault};
 
 pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &FakeScript) -> Reply {
     if !state.authenticated {
@@ -9,8 +9,8 @@ pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &Fak
     let account = &script.account;
     Reply::Send(match request.verb.as_str() {
         "LIST" => list_reply(request, account),
-        "EXAMINE" => examine_reply(request, state, account),
-        "STATUS" => status_reply(request, account),
+        "EXAMINE" => examine_reply(request, state, script),
+        "STATUS" => status_reply(request, script),
         _ => selected_reply(request, state, account),
     })
 }
@@ -48,33 +48,44 @@ fn selectable_folder<'a>(request: &Request, account: &'a FakeAccount) -> Option<
     account.folder(name).filter(|folder| folder.selectable)
 }
 
-fn examine_reply(request: &Request, state: &mut ConnectionState, account: &FakeAccount) -> Vec<u8> {
+fn examine_reply(request: &Request, state: &mut ConnectionState, script: &FakeScript) -> Vec<u8> {
     state.selected = None;
-    let Some(folder) = selectable_folder(request, account) else {
+    let Some(folder) = selectable_folder(request, &script.account) else {
         return tagged(&request.tag, "NO no such mailbox");
     };
     state.selected = Some(folder.name.clone());
+    let uid_next_line = if script.has_fault(Fault::OmitUidNext) {
+        String::new()
+    } else {
+        format!(
+            "* OK [UIDNEXT {}] predicted next UID\r\n",
+            folder.uid_next()
+        )
+    };
     let mut body = format!(
         "* {} EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n\
-         * OK [UIDVALIDITY {}] UIDs valid\r\n* OK [UIDNEXT {}] predicted next UID\r\n",
+         * OK [UIDVALIDITY {}] UIDs valid\r\n{uid_next_line}",
         folder.messages.len(),
         folder.uid_validity,
-        folder.uid_next()
     )
     .into_bytes();
     body.extend(tagged(&request.tag, "OK [READ-ONLY] EXAMINE completed"));
     body
 }
 
-fn status_reply(request: &Request, account: &FakeAccount) -> Vec<u8> {
-    let Some(folder) = selectable_folder(request, account) else {
+fn status_reply(request: &Request, script: &FakeScript) -> Vec<u8> {
+    let Some(folder) = selectable_folder(request, &script.account) else {
         return tagged(&request.tag, "NO no such mailbox");
     };
+    let uid_next_item = if script.has_fault(Fault::OmitUidNext) {
+        String::new()
+    } else {
+        format!(" UIDNEXT {}", folder.uid_next())
+    };
     let line = format!(
-        "* STATUS \"{}\" (MESSAGES {} UIDNEXT {} UIDVALIDITY {})\r\n",
+        "* STATUS \"{}\" (MESSAGES {}{uid_next_item} UIDVALIDITY {})\r\n",
         folder.name,
         folder.messages.len(),
-        folder.uid_next(),
         folder.uid_validity
     );
     completed(request, line.as_bytes())

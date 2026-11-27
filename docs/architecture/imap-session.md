@@ -106,7 +106,8 @@ access_token }`. Secrets are `SecretString`; errors never contain them.
 password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity)
 .with_message(uid, raw).with_flags(uid, ..).not_selectable())`.
 - `ListenMode` is `ImplicitTls` or `StartTls`.
-- `FakeScript::with_fault(Fault)`: `RefuseStartTls`, `SilentGreeting`, `StallOn(verb)`.
+- `FakeScript::with_fault(Fault)`: `RefuseStartTls`, `SilentGreeting`, `StallOn(verb)`,
+  `OmitUidNext` (EXAMINE and STATUS leave out `UIDNEXT`).
 - `read_only_violations(&commands)` is the oracle: it returns one message per recorded
   command with a verb outside the allowlist, a body fetch without `PEEK`, or credentials
   sent before TLS. Assert it is empty.
