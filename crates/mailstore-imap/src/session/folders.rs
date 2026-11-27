@@ -1,11 +1,11 @@
-use async_imap::types::{Name, NameAttribute};
-use futures_util::TryStreamExt;
+use async_imap::imap_proto::{
+    MailboxDatum, MailboxListData, NameAttribute, Response, ResponseCode, Status,
+};
 
 use super::ReadOnlySession;
+use super::reply::quoted;
 use crate::error::ImapError;
 
-const LIST_REFERENCE: &str = "";
-const LIST_PATTERN: &str = "*";
 const STATUS_ITEMS: &str = "(MESSAGES UIDNEXT UIDVALIDITY)";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,27 +29,59 @@ pub struct FolderStatus {
     pub uid_next: Option<u32>,
 }
 
+#[derive(Default)]
+struct ExamineSnapshot {
+    uid_validity: Option<u32>,
+    uid_next: Option<u32>,
+    exists: u32,
+}
+
+impl ExamineSnapshot {
+    fn absorb(&mut self, response: &Response<'_>) {
+        match response {
+            Response::MailboxData(MailboxDatum::Exists(count)) => self.exists = *count,
+            Response::Data {
+                status: Status::Ok,
+                outcome,
+            } => self.absorb_code(outcome.code.as_ref()),
+            _ => {}
+        }
+    }
+
+    fn absorb_code(&mut self, code: Option<&ResponseCode<'_>>) {
+        match code {
+            Some(ResponseCode::UidValidity(validity)) => self.uid_validity = Some(*validity),
+            Some(ResponseCode::UidNext(next)) => self.uid_next = Some(*next),
+            _ => {}
+        }
+    }
+}
+
 impl ReadOnlySession {
     pub async fn list_folders(&mut self) -> Result<Vec<Folder>, ImapError> {
-        let names = {
-            let stream = self
-                .inner
-                .list(Some(LIST_REFERENCE), Some(LIST_PATTERN))
-                .await?;
-            stream.try_collect::<Vec<_>>().await?
-        };
-        self.drain_unsolicited();
-        Ok(names.iter().map(folder_from_name).collect())
+        let tag = self.inner.run_command("LIST \"\" *").await?;
+        let mut folders = Vec::new();
+        self.read_tagged_reply(&tag, |response| {
+            if let Response::MailboxData(MailboxDatum::List(listed)) = response {
+                folders.push(folder_from_list(listed));
+            }
+        })
+        .await?;
+        Ok(folders)
     }
 
     pub async fn examine(&mut self, folder: &str) -> Result<FolderState, ImapError> {
-        let mailbox = self.inner.examine(folder).await?;
-        self.drain_unsolicited();
-        let uid_validity = mailbox.uid_validity.ok_or(ImapError::MissingUidValidity)?;
+        let tag = self
+            .inner
+            .run_command(format!("EXAMINE {}", quoted(folder)?))
+            .await?;
+        let mut snapshot = ExamineSnapshot::default();
+        self.read_tagged_reply(&tag, |response| snapshot.absorb(response))
+            .await?;
         Ok(FolderState {
-            uid_validity,
-            uid_next: mailbox.uid_next,
-            exists: mailbox.exists,
+            uid_validity: snapshot.uid_validity.ok_or(ImapError::MissingUidValidity)?,
+            uid_next: snapshot.uid_next,
+            exists: snapshot.exists,
         })
     }
 
@@ -64,11 +96,11 @@ impl ReadOnlySession {
     }
 }
 
-fn folder_from_name(name: &Name) -> Folder {
+fn folder_from_list(listed: &MailboxListData<'_>) -> Folder {
     Folder {
-        name: name.name().to_owned(),
-        delimiter: name.delimiter().map(str::to_owned),
-        selectable: !name.attributes().iter().any(is_unselectable),
+        name: listed.name.clone().into_owned(),
+        delimiter: listed.delimiter.as_deref().map(str::to_owned),
+        selectable: !listed.name_attributes.iter().any(is_unselectable),
     }
 }
 

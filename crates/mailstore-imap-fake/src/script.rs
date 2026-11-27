@@ -17,6 +17,10 @@ pub enum Fault {
     RejectExamineOf(&'static str),
     RejectFetchOf(u32),
     EmptyBodyFor(u32),
+    RejectList,
+    RejectSearchOf(&'static str),
+    CloseDuringExamineOf(&'static str),
+    CloseDuringSearchOf(&'static str),
 }
 
 #[derive(Clone, Debug)]
@@ -150,6 +154,25 @@ impl FakeScript {
         self.faults
             .iter()
             .any(|fault| matches!(fault, Fault::RejectExamineOf(rejected) if *rejected == folder))
+    }
+
+    pub(crate) fn rejects_search_of(&self, folder: &str) -> bool {
+        self.faults
+            .iter()
+            .any(|fault| matches!(fault, Fault::RejectSearchOf(rejected) if *rejected == folder))
+    }
+
+    pub(crate) fn closes_during(&self, request: &Request, selected: Option<&str>) -> bool {
+        let first_argument = request.arguments.first().map(String::as_str);
+        self.faults.iter().any(|fault| match fault {
+            Fault::CloseDuringExamineOf(folder) => {
+                request.verb == "EXAMINE" && first_argument == Some(*folder)
+            }
+            Fault::CloseDuringSearchOf(folder) => {
+                request.verb == "UID SEARCH" && selected == Some(*folder)
+            }
+            _ => false,
+        })
     }
 
     pub(crate) fn rejects_fetch_of(&self, uid: u32) -> bool {

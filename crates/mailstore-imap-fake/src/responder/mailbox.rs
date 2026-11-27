@@ -6,8 +6,12 @@ pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &Fak
     if !state.authenticated {
         return Reply::Send(tagged(&request.tag, "NO not authenticated"));
     }
+    if script.closes_during(request, state.selected.as_deref()) {
+        return Reply::Close(b"* BYE server shutting down\r\n".to_vec());
+    }
     let account = &script.account;
     Reply::Send(match request.verb.as_str() {
+        "LIST" if script.has_fault(Fault::RejectList) => tagged(&request.tag, "NO list refused"),
         "LIST" => list_reply(request, account),
         "EXAMINE" => examine_reply(request, state, script),
         "STATUS" => status_reply(request, script),
@@ -22,6 +26,9 @@ fn selected_reply(request: &Request, state: &ConnectionState, script: &FakeScrip
         .and_then(|name| script.account.folder(name));
     match selected {
         None => tagged(&request.tag, "NO no mailbox selected"),
+        Some(folder) if request.verb == "UID SEARCH" && script.rejects_search_of(&folder.name) => {
+            tagged(&request.tag, "NO search refused")
+        }
         Some(folder) if request.verb == "UID SEARCH" => search_reply(request, folder),
         Some(folder) => fetch_reply(request, folder, script),
     }

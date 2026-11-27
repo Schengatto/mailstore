@@ -14,13 +14,22 @@ read operations only and keeps the client private. The sync engine (`sync-engine
 | Method                  | Wire command                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------- |
 | `ReadOnlySession::open` | TCP connect, TLS, greeting, then `LOGIN` or `AUTHENTICATE XOAUTH2`                    |
-| `list_folders`          | `LIST "" "*"`                                                                         |
-| `examine(folder)`       | `EXAMINE`; returns `FolderState` (UIDVALIDITY, UIDNEXT, EXISTS)                       |
+| `list_folders`          | `LIST "" *`                                                                           |
+| `examine(folder)`       | `EXAMINE "folder"`; returns `FolderState` (UIDVALIDITY, UIDNEXT, EXISTS)              |
 | `status(folder)`        | `STATUS folder (MESSAGES UIDNEXT UIDVALIDITY)`                                        |
 | `search_uids(range)`    | `UID SEARCH UID first:last` or `UID first:*`; result filtered to the range, ascending |
 | `fetch_message(uid)`    | `UID FETCH uid (UID FLAGS BODY.PEEK[])`                                               |
 | `logout`                | `LOGOUT`                                                                              |
-| STARTTLS mode           | one raw `STARTTLS`, the only raw command in the crate                                 |
+| STARTTLS mode           | one raw `STARTTLS`                                                                    |
+
+`list_folders`, `examine` and `search_uids` send their command with `run_command` and read
+the replies up to their own tagged completion (`session/reply.rs`). `async-imap` 0.12 stops at
+the tagged line without checking its status, and returns success when the stream ends early.
+Reading the tag here makes a `NO` give `Rejected`, a `BAD` give `Protocol`, and a stream that
+ends before the tagged reply (for example `* BYE` and a clean close) give `ConnectionClosed`.
+A folder name with a CR or LF is refused as `Protocol` before anything is sent; otherwise it
+is sent quoted, with `\` and `"` escaped. The source guard allows these three raw commands
+and `STARTTLS` by their exact text, and no other.
 
 `UidRange::starting_at` and `between` reject a first UID of 0 or `last < first`. A folder is
 `selectable == false` when it has `\NoSelect` or `\NonExistent`. Nothing else exists: no
@@ -88,12 +97,12 @@ access_token }`. Secrets are `SecretString`; errors never contain them.
 | `Tls`                  | TLS handshake failed, including certificate rejection                 |
 | `StartTlsRejected`     | server answered `STARTTLS` with `NO` or `BAD`                         |
 | `Timeout`              | handshake deadline, or the inactivity timer, including during TLS     |
-| `ConnectionClosed`     | EOF before the greeting, or `async-imap` reports the connection lost  |
+| `ConnectionClosed`     | EOF before the greeting or before a tagged reply; connection lost     |
 | `AuthenticationFailed` | `LOGIN` or `AUTHENTICATE` answered `NO` or `BAD`                      |
 | `InvalidUidRange`      | `UidRange` built with first 0 or last before first                    |
 | `MissingUidValidity`   | `EXAMINE` reply has no UIDVALIDITY                                    |
 | `MissingBody`          | `UID FETCH` returned no body; also a server `NO` today (MAIL-62)      |
-| `Rejected`             | `NO` to any command but login, `STARTTLS` and `UID FETCH`             |
+| `Rejected`             | tagged `NO` to `LIST`, `EXAMINE`, `UID SEARCH` or `STATUS`            |
 | `Transport`            | I/O error on an open connection other than `TimedOut`                 |
 | `Protocol`             | `BAD`, parse or validation error                                      |
 
@@ -111,7 +120,9 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
   `OmitUidNext` (EXAMINE and STATUS leave out `UIDNEXT`), `StallExamineOf(folder)`,
   `StallFetchOf(uid)`, `RejectExamineOf(folder)` (`NO` on EXAMINE), `RejectFetchOf(uid)` (`NO`
   on that UID's fetch; reads as `MissingBody` today), `EmptyBodyFor(uid)` (fetch completes
-  with no message).
+  with no message), `RejectList` (`NO` on LIST), `RejectSearchOf(folder)` (`NO` on UID SEARCH
+  while that folder is selected), `CloseDuringExamineOf(folder)` and
+  `CloseDuringSearchOf(folder)` (`* BYE`, then a clean close instead of the reply).
 - `read_only_violations(&commands)` is the oracle: it returns one message per recorded
   command with a verb outside the allowlist, a body fetch without `PEEK`, or credentials
   sent before TLS. Assert it is empty.

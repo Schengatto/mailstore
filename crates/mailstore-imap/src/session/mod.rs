@@ -1,5 +1,6 @@
 mod folders;
 mod messages;
+mod reply;
 
 use async_imap::Session;
 

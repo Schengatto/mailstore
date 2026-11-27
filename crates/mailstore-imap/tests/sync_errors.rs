@@ -233,3 +233,79 @@ async fn authentication_failure_writes_nothing() {
     assert!(sink.completions.is_empty());
     assert!(!sink.synced);
 }
+
+fn inbox_and_sent() -> FakeAccount {
+    account_of(vec![
+        folder_with_uids("INBOX", &[1, 2, 3, 4]),
+        folder_with_uids("Sent", &[9]),
+    ])
+}
+
+async fn sync_inbox_and_sent(fault: Option<Fault>, sink: &mut MemorySink) -> SyncReport {
+    let server = start_server(inbox_and_sent(), fault).await;
+    run_sync(&server, sink, &RecordingObserver::default()).await
+}
+
+fn inbox_mark(sink: &MemorySink) -> Option<u32> {
+    sink.cursor_of("INBOX").map(|cursor| cursor.uid_next)
+}
+
+#[tokio::test]
+async fn rejected_search_fails_the_folder_without_moving_its_mark() {
+    let mut sink = MemorySink::default();
+
+    let report = sync_inbox_and_sent(Some(Fault::RejectSearchOf("INBOX")), &mut sink).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Completed);
+    assert_eq!(
+        report.folders_failed,
+        [FolderFailure {
+            path: "INBOX".to_owned(),
+            code: FolderFailureCode::Rejected
+        }]
+    );
+    assert_eq!(report.messages_added, 1);
+    assert_eq!(inbox_mark(&sink), Some(1));
+    let retried = sync_inbox_and_sent(None, &mut sink).await;
+    assert_eq!(retried.messages_added, 4);
+    assert_eq!(inbox_mark(&sink), Some(5));
+}
+
+#[tokio::test]
+async fn search_cut_off_by_bye_ends_the_run_without_moving_the_mark() {
+    let mut sink = MemorySink::default();
+
+    let report = sync_inbox_and_sent(Some(Fault::CloseDuringSearchOf("INBOX")), &mut sink).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Failed(FailureCode::Connection));
+    assert_eq!(inbox_mark(&sink), Some(1));
+    assert!(sink.completions.is_empty());
+    assert!(!sink.synced);
+    let retried = sync_inbox_and_sent(None, &mut sink).await;
+    assert_eq!(retried.outcome, SyncOutcome::Completed);
+    assert_eq!(retried.messages_added, 5);
+    assert_eq!(inbox_mark(&sink), Some(5));
+}
+
+#[tokio::test]
+async fn rejected_list_fails_the_run_without_stamping_the_account() {
+    let mut sink = MemorySink::default();
+
+    let report = sync_inbox_and_sent(Some(Fault::RejectList), &mut sink).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Failed(FailureCode::Protocol));
+    assert_eq!(sink.folder_cursor_calls, 0);
+    assert!(!sink.synced);
+}
+
+#[tokio::test]
+async fn examine_cut_off_by_bye_ends_the_run() {
+    let mut sink = MemorySink::default();
+
+    let report = sync_inbox_and_sent(Some(Fault::CloseDuringExamineOf("INBOX")), &mut sink).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Failed(FailureCode::Connection));
+    assert!(report.folders_failed.is_empty());
+    assert_eq!(sink.folder_cursor_calls, 1);
+    assert!(!sink.synced);
+}
