@@ -73,6 +73,33 @@ async fn same_bytes_in_two_folders_share_one_message() {
 }
 
 #[tokio::test]
+async fn analyzer_runs_once_per_new_digest() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let mut session = plaintext_session(scratch.path());
+    let archive = Archive::create(root.path(), session.unlocked().unwrap());
+    let inbox = FakeFolder::new("INBOX", 7)
+        .with_message(1, SHARED_MESSAGE)
+        .with_message(2, SHARED_MESSAGE)
+        .with_message(3, &numbered_message(3));
+    let nested = FakeFolder::new("INBOX/Archivio 2024", 8)
+        .with_message(5, SHARED_MESSAGE)
+        .with_message(6, &numbered_message(3));
+    let account = account_with([inbox, nested]);
+    let mut sink = archive.sink();
+
+    run_sync(&start_server(account.clone()).await, &mut sink).await;
+
+    assert_eq!(archive.count("SELECT count(*) FROM placements"), 5);
+    assert_eq!(archive.count("SELECT count(*) FROM messages"), 2);
+    assert_eq!(archive.analyzer.calls(), 2);
+
+    run_sync(&start_server(account).await, &mut sink).await;
+
+    assert_eq!(archive.analyzer.calls(), 2);
+}
+
+#[tokio::test]
 async fn zero_byte_message_is_archived() {
     let scratch = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();

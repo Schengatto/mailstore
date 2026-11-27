@@ -3,6 +3,7 @@
 use std::fs;
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use mailstore_core::{
     CatalogSink, IdleTimeout, SinkArchive, SystemClock, TempAttachments, UnlockedVault,
@@ -53,10 +54,20 @@ fn new_session(scratch: &Path) -> VaultSession<SystemClock> {
     VaultSession::new(SystemClock, IdleTimeout::default(), attachments)
 }
 
-pub struct StubAnalyzer;
+#[derive(Default)]
+pub struct StubAnalyzer {
+    calls: AtomicUsize,
+}
+
+impl StubAnalyzer {
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
 
 impl MessageAnalyzer for StubAnalyzer {
     fn analyze(&self, raw: &[u8]) -> (MessageMetadata, MessageText) {
+        self.calls.fetch_add(1, Ordering::SeqCst);
         let content = String::from_utf8_lossy(raw);
         let subject = content
             .lines()
@@ -99,7 +110,7 @@ impl<'vault> Archive<'vault> {
             catalog,
             blobs: BlobStore::new(root, vault.blob_sealing()),
             account,
-            analyzer: StubAnalyzer,
+            analyzer: StubAnalyzer::default(),
             clock: SystemWallClock,
         }
     }
