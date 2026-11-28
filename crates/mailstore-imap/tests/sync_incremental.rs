@@ -2,12 +2,10 @@
 mod support;
 
 use mailstore_imap::{SyncOutcome, SyncReport};
-use mailstore_imap_fake::{
-    FakeAccount, FakeFolder, FakeImapServer, FakeScript, Fault, ListenMode, read_only_violations,
-};
+use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, Fault, read_only_violations};
 use support::memory_sink::MemorySink;
 use support::recording_observer::RecordingObserver;
-use support::{PASSWORD, USERNAME, run_sync};
+use support::{PASSWORD, USERNAME, run_sync, start_faulty_server};
 
 const SERVER_UID_VALIDITY: u32 = 7;
 
@@ -29,14 +27,7 @@ async fn run_against(
     fault: Option<Fault>,
     sink: &mut MemorySink,
 ) -> (SyncReport, FakeImapServer) {
-    let script = FakeScript::new(ListenMode::ImplicitTls, account);
-    let script = match fault {
-        Some(fault) => script.with_fault(fault),
-        None => script,
-    };
-    let server = FakeImapServer::start(script)
-        .await
-        .expect("fake server starts");
+    let server = start_faulty_server(account, fault).await;
     let report = run_sync(&server, sink, &RecordingObserver::default()).await;
     (report, server)
 }

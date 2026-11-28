@@ -150,13 +150,13 @@ fn search_reply(request: &Request, folder: &FakeFolder, flood: bool) -> Vec<u8> 
         .collect();
     matching.sort_unstable();
     let uids: String = matching.iter().map(|uid| format!(" {uid}")).collect();
-    let flood_lines = flood
-        .then(|| search_flood(folder, highest_uid))
-        .unwrap_or_default();
-    completed(
-        request,
-        format!("{flood_lines}* SEARCH{uids}\r\n").as_bytes(),
-    )
+    let flood_lines = if flood {
+        search_flood(folder, highest_uid)
+    } else {
+        String::new()
+    };
+    let reply = format!("{flood_lines}* SEARCH{uids}\r\n");
+    completed(request, reply.as_bytes())
 }
 
 fn fetch_reply(request: &Request, folder: &FakeFolder, script: &FakeScript) -> Vec<u8> {

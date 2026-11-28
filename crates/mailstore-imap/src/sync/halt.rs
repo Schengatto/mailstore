@@ -55,7 +55,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn halts_convert_to_outcomes_and_session_usability() {
+    fn halts_convert_to_outcomes() {
         let archive = Halt::Failed(FailureCode::Archive);
         let timeout = Halt::imap(&ImapError::Timeout, Stage::Session);
 
@@ -67,16 +67,34 @@ mod tests {
             SyncOutcome::from(timeout),
             SyncOutcome::Failed(FailureCode::Timeout)
         );
-        let idle_cancel = Halt::Cancelled { dropped: false };
-        let dropped_cancel = Halt::Cancelled { dropped: true };
-        assert_eq!(SyncOutcome::from(idle_cancel), SyncOutcome::Cancelled);
-        assert_eq!(SyncOutcome::from(dropped_cancel), SyncOutcome::Cancelled);
+        assert_eq!(
+            SyncOutcome::from(Halt::Cancelled { dropped: false }),
+            SyncOutcome::Cancelled
+        );
+        assert_eq!(
+            SyncOutcome::from(Halt::Cancelled { dropped: true }),
+            SyncOutcome::Cancelled
+        );
+    }
+
+    #[test]
+    fn halts_report_session_usability() {
+        let archive = Halt::Failed(FailureCode::Archive);
+        let timeout = Halt::imap(&ImapError::Timeout, Stage::Session);
+
         assert!(archive.leaves_session_usable());
         assert!(!timeout.leaves_session_usable());
-        assert!(idle_cancel.leaves_session_usable());
-        assert!(!dropped_cancel.leaves_session_usable());
+        assert!(Halt::Cancelled { dropped: false }.leaves_session_usable());
+        assert!(!Halt::Cancelled { dropped: true }.leaves_session_usable());
+    }
+
+    #[test]
+    fn halts_report_whether_processed_work_is_kept() {
+        let archive = Halt::Failed(FailureCode::Archive);
+        let timeout = Halt::imap(&ImapError::Timeout, Stage::Session);
+
         assert!(!archive.keeps_processed_work());
         assert!(timeout.keeps_processed_work());
-        assert!(dropped_cancel.keeps_processed_work());
+        assert!(Halt::Cancelled { dropped: true }.keeps_processed_work());
     }
 }

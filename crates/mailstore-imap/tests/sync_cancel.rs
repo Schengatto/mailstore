@@ -4,10 +4,10 @@ mod support;
 use std::time::Duration;
 
 use mailstore_imap::{FailureCode, SyncCancel, SyncOutcome};
-use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, FakeScript, Fault, ListenMode};
+use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, Fault};
 use support::memory_sink::MemorySink;
 use support::recording_observer::RecordingObserver;
-use support::{PASSWORD, USERNAME, run_sync, run_sync_cancellable};
+use support::{PASSWORD, USERNAME, run_sync, run_sync_cancellable, start_faulty_server};
 
 const MESSAGE_COUNT: u32 = 120;
 const CANCEL_AT: usize = 60;
@@ -21,14 +21,7 @@ fn inbox_account() -> FakeAccount {
 }
 
 async fn start_server(fault: Option<Fault>) -> FakeImapServer {
-    let script = FakeScript::new(ListenMode::ImplicitTls, inbox_account());
-    let script = match fault {
-        Some(fault) => script.with_fault(fault),
-        None => script,
-    };
-    FakeImapServer::start(script)
-        .await
-        .expect("fake server starts")
+    start_faulty_server(inbox_account(), fault).await
 }
 
 fn fetched_uids(server: &FakeImapServer) -> Vec<u32> {

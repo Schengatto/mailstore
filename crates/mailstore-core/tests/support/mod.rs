@@ -306,3 +306,12 @@ fn settings_for(server: &FakeImapServer) -> ConnectionSettings {
         timeouts: Timeouts::default(),
     }
 }
+
+pub fn files_contain(directory: &Path, needle: &[u8]) -> bool {
+    files_under(directory).iter().any(|path| {
+        fs::read(path)
+            .unwrap()
+            .windows(needle.len())
+            .any(|window| window == needle)
+    })
+}

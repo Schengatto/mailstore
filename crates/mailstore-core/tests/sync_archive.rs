@@ -1,14 +1,12 @@
 #[cfg(test)]
 mod support;
 
-use std::fs;
-
 use mailstore_imap::SyncOutcome;
 use mailstore_imap_fake::FakeFolder;
 use mailstore_store::{MemoryTombstones, Tombstones};
 use support::{
-    Archive, account_with, digest_of, encrypted_session, files_under, inbox_with_messages,
-    numbered_message, plaintext_session, run_sync, start_server,
+    Archive, account_with, digest_of, encrypted_session, files_contain, files_under,
+    inbox_with_messages, numbered_message, plaintext_session, run_sync, start_server,
 };
 
 const SHARED_MESSAGE: &[u8] = b"Subject: shared\r\n\r\nsame bytes everywhere\r\n";
@@ -162,12 +160,7 @@ fn secret_message() -> Vec<u8> {
 }
 
 fn archive_holds_secret_bytes(root: &std::path::Path) -> bool {
-    files_under(root).iter().any(|path| {
-        let content = fs::read(path).unwrap();
-        content
-            .windows(SECRET_SUBJECT.len())
-            .any(|window| window == SECRET_SUBJECT.as_bytes())
-    })
+    files_contain(root, SECRET_SUBJECT.as_bytes())
 }
 
 #[tokio::test]

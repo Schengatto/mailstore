@@ -7,10 +7,12 @@ use mailstore_imap::{
     FailureCode, FolderFailure, FolderFailureCode, SkipReason, SkippedMessage, SyncEvent,
     SyncOutcome, SyncReport, Timeouts,
 };
-use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, FakeScript, Fault, ListenMode};
+use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, Fault};
 use support::memory_sink::MemorySink;
 use support::recording_observer::RecordingObserver;
-use support::{PASSWORD, USERNAME, password, run_sync, run_sync_configured};
+use support::{
+    PASSWORD, SyncSetup, USERNAME, password, run_sync, run_sync_configured, start_faulty_server,
+};
 
 fn folder_with_uids(name: &str, uids: &[u32]) -> FakeFolder {
     uids.iter().fold(FakeFolder::new(name, 7), |folder, uid| {
@@ -28,24 +30,13 @@ fn account_of(folders: Vec<FakeFolder>) -> FakeAccount {
     )
 }
 
-async fn start_server(account: FakeAccount, fault: Option<Fault>) -> FakeImapServer {
-    let script = FakeScript::new(ListenMode::ImplicitTls, account);
-    let script = match fault {
-        Some(fault) => script.with_fault(fault),
-        None => script,
-    };
-    FakeImapServer::start(script)
-        .await
-        .expect("fake server starts")
-}
-
 async fn run_inbox_with(
     fault: Option<Fault>,
     sink: &mut MemorySink,
     observer: &RecordingObserver,
 ) -> (SyncReport, FakeImapServer) {
     let account = account_of(vec![folder_with_uids("INBOX", &[1, 2, 3, 4])]);
-    let server = start_server(account, fault).await;
+    let server = start_faulty_server(account, fault).await;
     let report = run_sync(&server, sink, observer).await;
     (report, server)
 }
@@ -148,7 +139,7 @@ async fn rejected_examine_fails_folder_only() {
         folder_with_uids("INBOX", &[1]),
         folder_with_uids("Sent", &[1]),
     ]);
-    let server = start_server(account, Some(Fault::RejectExamineOf("INBOX"))).await;
+    let server = start_faulty_server(account, Some(Fault::RejectExamineOf("INBOX"))).await;
     let mut sink = MemorySink::default();
 
     let report = run_sync(&server, &mut sink, &RecordingObserver::default()).await;
@@ -176,7 +167,7 @@ async fn connection_loss_ends_run() {
         folder_with_uids("Second", &[1]),
         folder_with_uids("Third", &[1]),
     ]);
-    let server = start_server(account, Some(Fault::StallExamineOf("Second"))).await;
+    let server = start_faulty_server(account, Some(Fault::StallExamineOf("Second"))).await;
     let mut sink = MemorySink::default();
     let timeouts = Timeouts {
         inactivity: Duration::from_secs(1),
@@ -187,8 +178,10 @@ async fn connection_loss_ends_run() {
         &server,
         &mut sink,
         &RecordingObserver::default(),
-        timeouts,
-        &password(USERNAME, PASSWORD),
+        SyncSetup {
+            timeouts,
+            credentials: &password(USERNAME, PASSWORD),
+        },
     )
     .await;
 
@@ -210,15 +203,17 @@ async fn connection_loss_ends_run() {
 #[tokio::test]
 async fn authentication_failure_writes_nothing() {
     let account = account_of(vec![folder_with_uids("INBOX", &[1])]);
-    let server = start_server(account, None).await;
+    let server = start_faulty_server(account, None).await;
     let mut sink = MemorySink::default();
 
     let report = run_sync_configured(
         &server,
         &mut sink,
         &RecordingObserver::default(),
-        Timeouts::default(),
-        &password(USERNAME, "wrong"),
+        SyncSetup {
+            timeouts: Timeouts::default(),
+            credentials: &password(USERNAME, "wrong"),
+        },
     )
     .await;
 
@@ -242,7 +237,7 @@ fn inbox_and_sent() -> FakeAccount {
 }
 
 async fn sync_inbox_and_sent(fault: Option<Fault>, sink: &mut MemorySink) -> SyncReport {
-    let server = start_server(inbox_and_sent(), fault).await;
+    let server = start_faulty_server(inbox_and_sent(), fault).await;
     run_sync(&server, sink, &RecordingObserver::default()).await
 }
 
