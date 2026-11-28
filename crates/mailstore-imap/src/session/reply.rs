@@ -21,6 +21,12 @@ impl ReplyBudget {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ReplyLine {
+    Charged,
+    Payload,
+}
+
 impl ReadOnlySession {
     pub(super) async fn read_tagged_reply<F>(
         &mut self,
@@ -29,6 +35,21 @@ impl ReadOnlySession {
     ) -> Result<(), ImapError>
     where
         F: FnMut(&Response<'_>),
+    {
+        self.read_reply_with_payload(tag, |response| {
+            on_untagged(response);
+            ReplyLine::Charged
+        })
+        .await
+    }
+
+    pub(super) async fn read_reply_with_payload<F>(
+        &mut self,
+        tag: &RequestId,
+        mut on_untagged: F,
+    ) -> Result<(), ImapError>
+    where
+        F: FnMut(&Response<'_>) -> ReplyLine,
     {
         let mut budget = ReplyBudget {
             remaining: MAX_REPLY_BYTES,
@@ -47,8 +68,9 @@ impl ReadOnlySession {
                     outcome,
                 } if done == tag => return completion(status, outcome),
                 untagged => {
-                    budget.spend(line_length(response.borrow_owner()))?;
-                    on_untagged(untagged);
+                    if on_untagged(untagged) == ReplyLine::Charged {
+                        budget.spend(line_length(response.borrow_owner()))?;
+                    }
                 }
             }
         }

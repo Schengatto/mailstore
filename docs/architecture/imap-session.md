@@ -43,11 +43,18 @@ UIDs, an open range (`first:*`) included. `search_uids` is `search_lowest_uids` 
 `read_tagged_reply` adds up the raw size of every untagged response of one command: the bytes of
 the parsed line, not the `async-imap` read block that holds it (`line_length`). Once the
 total goes over `MAX_REPLY_BYTES` (16 MiB), the command fails with `Protocol` and the rest of
-the reply is not read, so the session is unusable afterwards. This bounds `LIST`, `EXAMINE` and
-`UID SEARCH`, including a server that sends untagged lines without end: the inactivity timeout
-never fires while bytes keep arriving, but the limit does. One response on its own is bounded
-only by the `async-imap` read buffer limit (512 MiB). `STATUS`, `UID FETCH` and `LOGOUT` read
-through `async-imap` and are not covered by this limit.
+the reply is not read, so the session is unusable afterwards. This bounds `LIST`, `EXAMINE`,
+`UID SEARCH` and `UID FETCH`, including a server that sends untagged lines without end: the
+inactivity timeout never fires while bytes keep arriving, but the limit does. One response on
+its own is bounded only by the `async-imap` read buffer limit (512 MiB). `STATUS` and `LOGOUT`
+read through `async-imap` and are not covered by this limit.
+
+`fetch_message` reads through `read_reply_with_payload` (`session/reply.rs`), whose callback
+tells the loop whether a line is the payload. The first `* n FETCH` with `UID <uid>` and a
+`BODY[]` literal is the payload and costs nothing, so a message larger than 16 MiB still
+archives; one message is bounded by the 512 MiB read buffer. Every other untagged line (other
+UIDs, a second FETCH of the same UID, `EXISTS`, `EXPUNGE`) spends the budget. No untagged line
+of a fetch reaches the `async-imap` unsolicited channel. A tagged `NO` maps to `Rejected`.
 
 `UidRange::starting_at` and `between` reject a first UID of 0 or `last < first`. A folder is
 `selectable == false` when it has `\NoSelect` or `\NonExistent`. Nothing else exists: no
@@ -119,8 +126,8 @@ access_token }`. Secrets are `SecretString`; errors never contain them.
 | `AuthenticationFailed` | `LOGIN` or `AUTHENTICATE` answered `NO` or `BAD`                  |
 | `InvalidUidRange`      | `UidRange` built with first 0 or last before first                |
 | `MissingUidValidity`   | `EXAMINE` reply has no UIDVALIDITY                                |
-| `MissingBody`          | `UID FETCH` returned no body; also a server `NO` today (MAIL-62)  |
-| `Rejected`             | tagged `NO` to `LIST`, `EXAMINE`, `UID SEARCH` or `STATUS`        |
+| `MissingBody`          | `UID FETCH` completed `OK` with no body for the requested UID     |
+| `Rejected`             | tagged `NO` to `LIST`, `EXAMINE`, `STATUS`, UID SEARCH or FETCH   |
 | `Transport`            | I/O error on an open connection other than `TimedOut`             |
 | `Protocol`             | `BAD`, parse or validation error, reply over `MAX_REPLY_BYTES`    |
 
@@ -137,13 +144,14 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
 - `FakeScript::with_fault(Fault)`: `RefuseStartTls`, `SilentGreeting`, `StallOn(verb)`,
   `OmitUidNext` (EXAMINE and STATUS leave out `UIDNEXT`), `StallExamineOf(folder)`,
   `StallFetchOf(uid)`, `RejectExamineOf(folder)` (`NO` on EXAMINE), `RejectFetchOf(uid)` (`NO`
-  on that UID's fetch; reads as `MissingBody` today), `EmptyBodyFor(uid)` (fetch completes
+  on that UID's fetch), `EmptyBodyFor(uid)` (fetch completes
   with no message), `RejectList` (`NO` on LIST), `RejectSearchOf(folder)` (`NO` on UID SEARCH
   while that folder is selected), `CloseDuringExamineOf(folder)` and
   `CloseDuringSearchOf(folder)` (`* BYE`, then a clean close instead of the reply),
   `FloodSearchOf(folder)` (2000 extra `* SEARCH` lines of repeated and out-of-range UIDs before
-  the real reply), `EndlessSearchOf(folder)` and `EndlessList` (untagged `* SEARCH` or
-  `* LIST` lines without end, until the client hangs up). `FakeFolder::with_uid_next(n)`
+  the real reply), `EndlessSearchOf(folder)`, `EndlessList` and `EndlessFetchOf(uid)` (untagged
+  `* SEARCH`, `* LIST` or `* 1 FETCH (UID 4000000000 FLAGS ())` lines without end, until the
+  client hangs up). `FakeFolder::with_uid_next(n)`
   reports a UIDNEXT of at least `n`.
 - `read_only_violations(&commands)` is the oracle: it returns one message per recorded
   command with a verb outside the allowlist, a body fetch without `PEEK`, or credentials
@@ -154,6 +162,8 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
 
 `crates/mailstore-imap/tests/source_guard.rs` reads every Rust file under
 `crates/mailstore-imap/src` as text. It fails on a mutating `.method(` or `::method(` call,
-`BODY[`, `BINARY[`, `RFC822`, an exposed `inner`, a raw `run_command` other than `STARTTLS`,
-or a relaxed-verification pattern. `Session<` may appear only in `credentials.rs` and
+a `uid_fetch` call (it bypasses the reply limit), `BODY[`, `BINARY[`, `RFC822`, an exposed
+`inner`, a raw `run_command` outside `ALLOWED_RAW_COMMANDS` (`STARTTLS`, `LIST`, `EXAMINE`,
+`UID SEARCH`, `UID FETCH`), a `FETCH_ITEMS` other than `(UID FLAGS BODY.PEEK[])` in
+`session/messages.rs`, or a relaxed-verification pattern. `Session<` may appear only in `credentials.rs` and
 `session/mod.rs`. After any change in `src`, run `cargo test -p mailstore-imap --test source_guard`.

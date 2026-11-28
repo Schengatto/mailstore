@@ -1,3 +1,4 @@
+use super::MAX_LISTED_SKIPPED_MESSAGES;
 use super::sink::{Archived, MessageOutcome, PlacementOutcome};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +59,7 @@ pub struct SyncReport {
     pub folders_completed: usize,
     pub folders_failed: Vec<FolderFailure>,
     pub skipped_messages: Vec<SkippedMessage>,
+    pub skipped_messages_unlisted: usize,
     pub archive_error: Option<String>,
 }
 
@@ -65,6 +67,14 @@ impl SyncReport {
     pub(super) fn record(&mut self, archived: Archived) {
         self.messages_added += usize::from(archived.message == MessageOutcome::Added);
         self.placements_added += usize::from(archived.placement == PlacementOutcome::Added);
+    }
+
+    pub(super) fn record_skip(&mut self, skipped: SkippedMessage) {
+        if self.skipped_messages.len() < MAX_LISTED_SKIPPED_MESSAGES {
+            self.skipped_messages.push(skipped);
+        } else {
+            self.skipped_messages_unlisted += 1;
+        }
     }
 }
 
@@ -119,5 +129,26 @@ mod tests {
 
         assert_eq!(report.messages_added, 1);
         assert_eq!(report.placements_added, 1);
+    }
+
+    #[test]
+    fn skips_beyond_the_listing_cap_are_only_counted() {
+        let mut report = SyncReport::default();
+        let listed = u32::try_from(MAX_LISTED_SKIPPED_MESSAGES).expect("cap fits a UID");
+
+        (1..=listed + 3).for_each(|uid| {
+            report.record_skip(SkippedMessage {
+                path: "INBOX".to_owned(),
+                uid,
+                reason: SkipReason::MissingBody,
+            });
+        });
+
+        assert_eq!(report.skipped_messages.len(), MAX_LISTED_SKIPPED_MESSAGES);
+        assert_eq!(
+            report.skipped_messages.last().map(|skip| skip.uid),
+            Some(listed)
+        );
+        assert_eq!(report.skipped_messages_unlisted, 3);
     }
 }

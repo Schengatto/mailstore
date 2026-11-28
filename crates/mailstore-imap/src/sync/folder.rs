@@ -145,7 +145,7 @@ impl<S: ArchiveSink, O: SyncObserver> SyncEngine<'_, S, O> {
                 walk.watermark.advance_past(uid);
             }
             Err(Halt::MessageSkipped(reason)) => {
-                self.report.skipped_messages.push(SkippedMessage {
+                self.report.record_skip(SkippedMessage {
                     path: walk.path.clone(),
                     uid,
                     reason,

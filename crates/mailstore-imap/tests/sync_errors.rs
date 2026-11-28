@@ -121,12 +121,10 @@ async fn rejected_fetch_skips_message() {
 
     assert_eq!(report.outcome, SyncOutcome::Completed);
     assert_eq!(report.messages_added, 3);
-    let skipped: Vec<u32> = report
-        .skipped_messages
-        .iter()
-        .map(|skipped| skipped.uid)
-        .collect();
-    assert_eq!(skipped, [3]);
+    assert_eq!(
+        report.skipped_messages,
+        [inbox_skip(3, SkipReason::Rejected)]
+    );
     assert_eq!(
         sink.cursor_of("INBOX").map(|cursor| cursor.uid_next),
         Some(3)

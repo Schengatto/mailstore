@@ -14,8 +14,9 @@ pub use session::{
 pub use settings::{ConnectionSettings, ServerEndpoint, Timeouts, TlsMode};
 pub use sync::{
     ArchiveSink, Archived, COMMIT_EVERY, FailureCode, FolderCursor, FolderFailure,
-    FolderFailureCode, FolderKey, FolderResult, MAX_SEARCHES_PER_WINDOW, MessageOutcome,
-    PlacementOutcome, SEARCH_CHUNK, SinkError, SkipReason, SkippedMessage, SyncCancel, SyncEngine,
-    SyncEvent, SyncObserver, SyncOutcome, SyncReport, SyncRequest, UID_WINDOW,
+    FolderFailureCode, FolderKey, FolderResult, MAX_LISTED_SKIPPED_MESSAGES,
+    MAX_SEARCHES_PER_WINDOW, MessageOutcome, PlacementOutcome, SEARCH_CHUNK, SinkError, SkipReason,
+    SkippedMessage, SyncCancel, SyncEngine, SyncEvent, SyncObserver, SyncOutcome, SyncReport,
+    SyncRequest, UID_WINDOW,
 };
 pub use trust::TlsTrust;
