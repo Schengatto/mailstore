@@ -45,6 +45,32 @@ impl UidRange {
     }
 }
 
+struct LowestUids {
+    range: UidRange,
+    limit: usize,
+    uids: BTreeSet<u32>,
+}
+
+impl LowestUids {
+    fn new(range: UidRange, limit: usize) -> Self {
+        Self {
+            range,
+            limit,
+            uids: BTreeSet::new(),
+        }
+    }
+
+    fn keep(&mut self, uid: u32) {
+        if !self.range.contains(uid) {
+            return;
+        }
+        self.uids.insert(uid);
+        if self.uids.len() > self.limit {
+            self.uids.pop_last();
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FetchedMessage {
     pub uid: u32,
@@ -54,18 +80,26 @@ pub struct FetchedMessage {
 
 impl ReadOnlySession {
     pub async fn search_uids(&mut self, range: UidRange) -> Result<Vec<u32>, ImapError> {
+        self.search_lowest_uids(range, usize::MAX).await
+    }
+
+    pub async fn search_lowest_uids(
+        &mut self,
+        range: UidRange,
+        limit: usize,
+    ) -> Result<Vec<u32>, ImapError> {
         let tag = self
             .inner
             .run_command(format!("UID SEARCH {}", range.search_query()))
             .await?;
-        let mut uids = BTreeSet::new();
+        let mut lowest = LowestUids::new(range, limit);
         self.read_tagged_reply(&tag, |response| {
             if let Response::MailboxData(MailboxDatum::Search(found)) = response {
-                uids.extend(found.iter().copied().filter(|uid| range.contains(*uid)));
+                found.iter().for_each(|uid| lowest.keep(*uid));
             }
         })
         .await?;
-        Ok(uids.into_iter().collect())
+        Ok(lowest.uids.into_iter().collect())
     }
 
     pub async fn fetch_message(&mut self, uid: u32) -> Result<FetchedMessage, ImapError> {
@@ -151,5 +185,17 @@ mod tests {
         assert_eq!(single.search_query(), "UID 7:7");
         assert!(single.contains(7));
         assert!(!single.contains(8));
+    }
+
+    #[test]
+    fn lowest_uids_keep_only_the_lowest_distinct_uids_in_range() {
+        let range = UidRange::between(2, 50).expect("valid range");
+        let mut lowest = LowestUids::new(range, 3);
+
+        [40, 1, 9, 9, 51, 3, 30, 2]
+            .into_iter()
+            .for_each(|uid| lowest.keep(uid));
+
+        assert_eq!(lowest.uids.into_iter().collect::<Vec<_>>(), [2, 3, 9]);
     }
 }

@@ -1,11 +1,15 @@
+use super::UID_WINDOW;
 use super::cancel::SyncCancel;
 use super::classify::Stage;
-use super::events::{FailureCode, SyncEvent, SyncObserver, SyncOutcome, SyncReport};
+use super::events::{
+    FailureCode, FolderFailure, FolderFailureCode, FolderResult, SyncEvent, SyncObserver,
+    SyncOutcome, SyncReport,
+};
 use super::folder::FolderPosition;
 use super::halt::Halt;
 use super::sink::{ArchiveSink, SinkError};
 use crate::credentials::Credentials;
-use crate::session::ReadOnlySession;
+use crate::session::{Folder, ReadOnlySession};
 use crate::settings::ConnectionSettings;
 
 #[derive(Clone, Copy)]
@@ -20,6 +24,7 @@ pub struct SyncEngine<'a, S, O> {
     pub(super) observer: &'a O,
     pub(super) cancel: SyncCancel,
     pub(super) report: SyncReport,
+    pub(super) uid_window: usize,
 }
 
 impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
@@ -35,7 +40,13 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
             observer,
             cancel,
             report: SyncReport::default(),
+            uid_window: UID_WINDOW,
         }
+    }
+
+    pub fn with_uid_window(mut self, uid_window: usize) -> Self {
+        self.uid_window = uid_window.max(1);
+        self
     }
 
     pub async fn run(mut self) -> SyncReport {
@@ -104,5 +115,16 @@ impl<'a, S: ArchiveSink, O: SyncObserver> SyncEngine<'a, S, O> {
         }
         let synced = self.sink.mark_account_synced();
         self.sink_result(synced)
+    }
+
+    fn fail_folder(&mut self, folder: &Folder, code: FolderFailureCode) {
+        self.report.folders_failed.push(FolderFailure {
+            path: folder.name.clone(),
+            code,
+        });
+        self.emit(SyncEvent::FolderFinished {
+            path: folder.name.clone(),
+            result: FolderResult::Failed(code),
+        });
     }
 }

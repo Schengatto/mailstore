@@ -1,13 +1,11 @@
 use super::classify::Stage;
 use super::engine::SyncEngine;
-use super::events::{
-    FolderFailure, FolderFailureCode, FolderResult, SkippedMessage, SyncEvent, SyncObserver,
-};
+use super::events::{FolderResult, SkippedMessage, SyncEvent, SyncObserver};
 use super::halt::Halt;
-use super::sink::{ArchiveSink, Archived, FolderCursor};
-use super::uids::plan_uids;
+use super::sink::{ArchiveSink, Archived, FolderCursor, FolderKey};
+use super::uids::{UidPlan, UidWindow, plan_uids, resume_point};
 use super::watermark::Watermark;
-use crate::session::{Folder, ReadOnlySession};
+use crate::session::{Folder, FolderState, ReadOnlySession};
 
 pub(super) struct FolderPosition {
     pub(super) index: usize,
@@ -16,9 +14,30 @@ pub(super) struct FolderPosition {
 
 struct FolderWalk {
     path: String,
+    state: FolderState,
+    window: UidWindow,
     uids: Vec<u32>,
+    done_before: usize,
     watermark: Watermark,
     uncommitted: Vec<Archived>,
+}
+
+impl FolderWalk {
+    fn new(folder: &Folder, key: FolderKey, state: FolderState, window: UidWindow) -> Self {
+        Self {
+            path: folder.name.clone(),
+            state,
+            window,
+            uids: Vec::new(),
+            done_before: 0,
+            watermark: Watermark::new(FolderCursor {
+                folder: key,
+                uid_validity: state.uid_validity,
+                uid_next: window.low,
+            }),
+            uncommitted: Vec::new(),
+        }
+    }
 }
 
 impl<S: ArchiveSink, O: SyncObserver> SyncEngine<'_, S, O> {
@@ -34,26 +53,41 @@ impl<S: ArchiveSink, O: SyncObserver> SyncEngine<'_, S, O> {
             .cancel
             .guard_imap(Stage::Folder, session.examine(&folder.name))
             .await?;
-        let plan = plan_uids(session, &self.cancel, &stored, &state).await?;
+        let window = UidWindow {
+            low: resume_point(&stored, &state),
+            size: self.uid_window,
+        };
+        let plan = plan_uids(session, &self.cancel, &state, window).await?;
         self.emit(SyncEvent::FolderStarted {
             path: folder.name.clone(),
             index: position.index,
             total_folders: position.total,
             new_messages: plan.uids.len(),
         });
-        let mut walk = FolderWalk {
-            path: folder.name.clone(),
-            uids: plan.uids,
-            watermark: Watermark::new(FolderCursor {
-                folder: stored.folder,
-                uid_validity: state.uid_validity,
-                uid_next: plan.low,
-            }),
-            uncommitted: Vec::new(),
-        };
-        self.archive_uids(session, &mut walk).await?;
-        walk.watermark.finish_at(plan.final_mark);
+        let mut walk = FolderWalk::new(folder, stored.folder, state, window);
+        let final_mark = self.archive_windows(session, &mut walk, plan).await?;
+        walk.watermark.finish_at(final_mark);
         self.complete_folder(&mut walk)
+    }
+
+    async fn archive_windows(
+        &mut self,
+        session: &mut ReadOnlySession,
+        walk: &mut FolderWalk,
+        mut plan: UidPlan,
+    ) -> Result<u32, Halt> {
+        loop {
+            walk.uids = plan.uids;
+            self.archive_uids(session, walk).await?;
+            let Some(next_low) = plan.next_low else {
+                return Ok(plan.final_mark);
+            };
+            if walk.watermark.has_open_batch() {
+                self.commit_batch(walk)?;
+            }
+            walk.window.low = next_low;
+            plan = plan_uids(session, &self.cancel, &walk.state, walk.window).await?;
+        }
     }
 
     async fn archive_uids(
@@ -78,17 +112,19 @@ impl<S: ArchiveSink, O: SyncObserver> SyncEngine<'_, S, O> {
         walk: &mut FolderWalk,
     ) -> Result<(), Halt> {
         let uids = std::mem::take(&mut walk.uids);
+        let total = walk.done_before + uids.len();
         for (position, uid) in uids.iter().enumerate() {
             self.process_uid(session, walk, *uid).await?;
             self.emit(SyncEvent::MessageProgress {
                 path: walk.path.clone(),
-                done: position + 1,
-                total: uids.len(),
+                done: walk.done_before + position + 1,
+                total,
             });
             if walk.watermark.batch_is_full() {
                 self.commit_batch(walk)?;
             }
         }
+        walk.done_before = total;
         Ok(())
     }
 
@@ -119,17 +155,6 @@ impl<S: ArchiveSink, O: SyncObserver> SyncEngine<'_, S, O> {
             Err(halt) => return Err(halt),
         }
         Ok(())
-    }
-
-    pub(super) fn fail_folder(&mut self, folder: &Folder, code: FolderFailureCode) {
-        self.report.folders_failed.push(FolderFailure {
-            path: folder.name.clone(),
-            code,
-        });
-        self.emit(SyncEvent::FolderFinished {
-            path: folder.name.clone(),
-            result: FolderResult::Failed(code),
-        });
     }
 
     fn commit_batch(&mut self, walk: &mut FolderWalk) -> Result<(), Halt> {

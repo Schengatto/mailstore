@@ -11,16 +11,17 @@ read operations only and keeps the client private. The sync engine (`sync-engine
 
 ## Allowed commands
 
-| Method                  | Wire command                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------- |
-| `ReadOnlySession::open` | TCP connect, TLS, greeting, then `LOGIN` or `AUTHENTICATE XOAUTH2`                    |
-| `list_folders`          | `LIST "" *`                                                                           |
-| `examine(folder)`       | `EXAMINE "folder"`; returns `FolderState` (UIDVALIDITY, UIDNEXT, EXISTS)              |
-| `status(folder)`        | `STATUS folder (MESSAGES UIDNEXT UIDVALIDITY)`                                        |
-| `search_uids(range)`    | `UID SEARCH UID first:last` or `UID first:*`; result filtered to the range, ascending |
-| `fetch_message(uid)`    | `UID FETCH uid (UID FLAGS BODY.PEEK[])`                                               |
-| `logout`                | `LOGOUT`                                                                              |
-| STARTTLS mode           | one raw `STARTTLS`                                                                    |
+| Method                             | Wire command                                                                          |
+| ---------------------------------- | ------------------------------------------------------------------------------------- |
+| `ReadOnlySession::open`            | TCP connect, TLS, greeting, then `LOGIN` or `AUTHENTICATE XOAUTH2`                    |
+| `list_folders`                     | `LIST "" *`                                                                           |
+| `examine(folder)`                  | `EXAMINE "folder"`; returns `FolderState` (UIDVALIDITY, UIDNEXT, EXISTS)              |
+| `status(folder)`                   | `STATUS folder (MESSAGES UIDNEXT UIDVALIDITY)`                                        |
+| `search_uids(range)`               | `UID SEARCH UID first:last` or `UID first:*`; result filtered to the range, ascending |
+| `search_lowest_uids(range, limit)` | same command; keeps only the lowest `limit` UIDs of the range, ascending              |
+| `fetch_message(uid)`               | `UID FETCH uid (UID FLAGS BODY.PEEK[])`                                               |
+| `logout`                           | `LOGOUT`                                                                              |
+| STARTTLS mode                      | one raw `STARTTLS`                                                                    |
 
 `list_folders`, `examine` and `search_uids` send their command with `run_command` and read
 the replies up to their own tagged completion (`session/reply.rs`). `async-imap` 0.12 stops at
@@ -33,8 +34,20 @@ and `STARTTLS` by their exact text, and no other.
 
 `search_uids` collects UIDs into a set as each `* SEARCH` line arrives and drops any UID
 outside the requested range. A server that repeats UIDs, or sends UIDs outside the range, cannot
-make one search hold more UIDs than its range contains. An open range (`first:*`) has no such
-bound.
+make one search hold more UIDs than its range contains. `search_lowest_uids(range, limit)` also
+drops the highest UID each time the set grows past `limit`, so it never holds more than `limit`
+UIDs, an open range (`first:*`) included. `search_uids` is `search_lowest_uids` with no limit.
+
+## Reply limit
+
+`read_tagged_reply` adds up the raw size of every untagged response of one command: the bytes of
+the parsed line, not the `async-imap` read block that holds it (`line_length`). Once the
+total goes over `MAX_REPLY_BYTES` (16 MiB), the command fails with `Protocol` and the rest of
+the reply is not read, so the session is unusable afterwards. This bounds `LIST`, `EXAMINE` and
+`UID SEARCH`, including a server that sends untagged lines without end: the inactivity timeout
+never fires while bytes keep arriving, but the limit does. One response on its own is bounded
+only by the `async-imap` read buffer limit (512 MiB). `STATUS`, `UID FETCH` and `LOGOUT` read
+through `async-imap` and are not covered by this limit.
 
 `UidRange::starting_at` and `between` reject a first UID of 0 or `last < first`. A folder is
 `selectable == false` when it has `\NoSelect` or `\NonExistent`. Nothing else exists: no
@@ -94,22 +107,22 @@ access_token }`. Secrets are `SecretString`; errors never contain them.
 
 ## `ImapError`
 
-| Variant                | When                                                                  |
-| ---------------------- | --------------------------------------------------------------------- |
-| `InvalidServerName`    | the host is not a valid TLS server name                               |
-| `TlsConfiguration`     | rustls rejects the config or a root certificate                       |
-| `Connect`              | TCP connect failed                                                    |
-| `Tls`                  | TLS handshake failed, including certificate rejection                 |
-| `StartTlsRejected`     | server answered `STARTTLS` with `NO` or `BAD`                         |
-| `Timeout`              | handshake deadline, or the inactivity timer, including during TLS     |
-| `ConnectionClosed`     | EOF before the greeting or before a tagged reply; connection lost     |
-| `AuthenticationFailed` | `LOGIN` or `AUTHENTICATE` answered `NO` or `BAD`                      |
-| `InvalidUidRange`      | `UidRange` built with first 0 or last before first                    |
-| `MissingUidValidity`   | `EXAMINE` reply has no UIDVALIDITY                                    |
-| `MissingBody`          | `UID FETCH` returned no body; also a server `NO` today (MAIL-62)      |
-| `Rejected`             | tagged `NO` to `LIST`, `EXAMINE`, `UID SEARCH` or `STATUS`            |
-| `Transport`            | I/O error on an open connection other than `TimedOut`                 |
-| `Protocol`             | `BAD`, parse or validation error                                      |
+| Variant                | When                                                              |
+| ---------------------- | ----------------------------------------------------------------- |
+| `InvalidServerName`    | the host is not a valid TLS server name                           |
+| `TlsConfiguration`     | rustls rejects the config or a root certificate                   |
+| `Connect`              | TCP connect failed                                                |
+| `Tls`                  | TLS handshake failed, including certificate rejection             |
+| `StartTlsRejected`     | server answered `STARTTLS` with `NO` or `BAD`                     |
+| `Timeout`              | handshake deadline, or the inactivity timer, including during TLS |
+| `ConnectionClosed`     | EOF before the greeting or before a tagged reply; connection lost |
+| `AuthenticationFailed` | `LOGIN` or `AUTHENTICATE` answered `NO` or `BAD`                  |
+| `InvalidUidRange`      | `UidRange` built with first 0 or last before first                |
+| `MissingUidValidity`   | `EXAMINE` reply has no UIDVALIDITY                                |
+| `MissingBody`          | `UID FETCH` returned no body; also a server `NO` today (MAIL-62)  |
+| `Rejected`             | tagged `NO` to `LIST`, `EXAMINE`, `UID SEARCH` or `STATUS`        |
+| `Transport`            | I/O error on an open connection other than `TimedOut`             |
+| `Protocol`             | `BAD`, parse or validation error, reply over `MAX_REPLY_BYTES`    |
 
 ## Fake server for tests
 
@@ -129,7 +142,9 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
   while that folder is selected), `CloseDuringExamineOf(folder)` and
   `CloseDuringSearchOf(folder)` (`* BYE`, then a clean close instead of the reply),
   `FloodSearchOf(folder)` (2000 extra `* SEARCH` lines of repeated and out-of-range UIDs before
-  the real reply). `FakeFolder::with_uid_next(n)` reports a UIDNEXT of at least `n`.
+  the real reply), `EndlessSearchOf(folder)` and `EndlessList` (untagged `* SEARCH` or
+  `* LIST` lines without end, until the client hangs up). `FakeFolder::with_uid_next(n)`
+  reports a UIDNEXT of at least `n`.
 - `read_only_violations(&commands)` is the oracle: it returns one message per recorded
   command with a verb outside the allowlist, a body fetch without `PEEK`, or credentials
   sent before TLS. Assert it is empty.

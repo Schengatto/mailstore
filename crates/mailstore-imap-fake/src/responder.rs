@@ -1,3 +1,4 @@
+mod faults;
 mod mailbox;
 mod sign_in;
 
@@ -19,6 +20,7 @@ pub(crate) enum Reply {
     UpgradeToTls(Vec<u8>),
     Challenge,
     Close(Vec<u8>),
+    Repeat(Vec<u8>),
 }
 
 pub(crate) fn respond(

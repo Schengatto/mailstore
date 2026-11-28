@@ -1,33 +1,52 @@
-use super::SEARCH_CHUNK;
 use super::cancel::SyncCancel;
 use super::classify::Stage;
 use super::halt::Halt;
 use super::sink::FolderCursor;
+use super::{MAX_SEARCHES_PER_WINDOW, SEARCH_CHUNK};
 use crate::error::ImapError;
 use crate::session::{FolderState, ReadOnlySession, UidRange};
 
-pub(super) struct UidPlan {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct UidWindow {
     pub(super) low: u32,
+    pub(super) size: usize,
+}
+
+impl UidWindow {
+    fn search_limit(self) -> usize {
+        self.size.saturating_add(1)
+    }
+}
+
+pub(super) struct UidPlan {
     pub(super) uids: Vec<u32>,
+    pub(super) next_low: Option<u32>,
     pub(super) final_mark: u32,
 }
 
 pub(super) async fn plan_uids(
     session: &mut ReadOnlySession,
     cancel: &SyncCancel,
-    stored: &FolderCursor,
     state: &FolderState,
+    window: UidWindow,
 ) -> Result<UidPlan, Halt> {
-    let low = resume_point(stored, state);
-    let uids = match state.uid_next {
-        Some(uid_next) => search_chunks(session, cancel, low, uid_next.saturating_sub(1)).await?,
-        None => search_open(session, cancel, low).await?,
+    let found = match state.uid_next {
+        Some(uid_next) => {
+            search_chunks(session, cancel, window, uid_next.saturating_sub(1)).await?
+        }
+        None => search_open(session, cancel, window).await?,
     };
-    Ok(UidPlan {
-        low,
-        final_mark: final_mark(low, state, &uids),
+    Ok(fit_window(found, state, window))
+}
+
+fn fit_window(mut uids: Vec<u32>, state: &FolderState, window: UidWindow) -> UidPlan {
+    let overflows = uids.len() > window.size;
+    uids.truncate(window.size);
+    UidPlan {
+        next_low: overflows.then(|| mark_after(window.low, &uids)),
+        final_mark: final_mark(window.low, state, &uids),
         uids,
-    })
+    }
 }
 
 fn final_mark(low: u32, state: &FolderState, uids: &[u32]) -> u32 {
@@ -43,7 +62,7 @@ fn mark_after(low: u32, uids: &[u32]) -> u32 {
         .max(low)
 }
 
-fn resume_point(stored: &FolderCursor, state: &FolderState) -> u32 {
+pub(super) fn resume_point(stored: &FolderCursor, state: &FolderState) -> u32 {
     if stored.uid_validity == state.uid_validity {
         stored.uid_next.max(1)
     } else {
@@ -51,26 +70,36 @@ fn resume_point(stored: &FolderCursor, state: &FolderState) -> u32 {
     }
 }
 
+fn chunk_width(low: u32, high: u32) -> u32 {
+    let span = high.saturating_sub(low).saturating_add(1);
+    span.div_ceil(MAX_SEARCHES_PER_WINDOW).max(SEARCH_CHUNK)
+}
+
 fn chunk_bounds(low: u32, high: u32) -> impl Iterator<Item = (u32, u32)> {
+    let width = chunk_width(low, high);
     (low..=high)
-        .step_by(SEARCH_CHUNK as usize)
-        .map(move |first| (first, first.saturating_add(SEARCH_CHUNK - 1).min(high)))
+        .step_by(width as usize)
+        .map(move |first| (first, first.saturating_add(width - 1).min(high)))
 }
 
 async fn search_chunks(
     session: &mut ReadOnlySession,
     cancel: &SyncCancel,
-    low: u32,
+    window: UidWindow,
     high: u32,
 ) -> Result<Vec<u32>, Halt> {
     let mut uids = Vec::new();
-    for (first, last) in chunk_bounds(low, high) {
+    for (first, last) in chunk_bounds(window.low, high) {
         let range = UidRange::between(first, last).map_err(folder_halt)?;
+        let wanted = window.search_limit() - uids.len();
         uids.extend(
             cancel
-                .guard_imap(Stage::Folder, session.search_uids(range))
+                .guard_imap(Stage::Folder, session.search_lowest_uids(range, wanted))
                 .await?,
         );
+        if uids.len() > window.size {
+            break;
+        }
     }
     Ok(uids)
 }
@@ -78,11 +107,14 @@ async fn search_chunks(
 async fn search_open(
     session: &mut ReadOnlySession,
     cancel: &SyncCancel,
-    low: u32,
+    window: UidWindow,
 ) -> Result<Vec<u32>, Halt> {
-    let range = UidRange::starting_at(low).map_err(folder_halt)?;
+    let range = UidRange::starting_at(window.low).map_err(folder_halt)?;
     cancel
-        .guard_imap(Stage::Folder, session.search_uids(range))
+        .guard_imap(
+            Stage::Folder,
+            session.search_lowest_uids(range, window.search_limit()),
+        )
         .await
 }
 
@@ -152,5 +184,33 @@ mod tests {
         assert_eq!(chunk_bounds(4, 3).count(), 0);
         assert_eq!(chunk_bounds(1, 0).count(), 0);
         assert_eq!(chunk_bounds(u32::MAX, u32::MAX).count(), 1);
+    }
+
+    #[test]
+    fn wide_spans_widen_the_chunks_to_the_search_budget() {
+        let bounds: Vec<(u32, u32)> = chunk_bounds(1, u32::MAX - 1).collect();
+
+        assert_eq!(bounds.len(), MAX_SEARCHES_PER_WINDOW as usize);
+        assert_eq!(bounds.first(), Some(&(1, 21_474_837)));
+        assert_eq!(bounds.last().map(|bound| bound.1), Some(u32::MAX - 1));
+        assert_eq!(chunk_width(1, 1_000_000), SEARCH_CHUNK);
+    }
+
+    #[test]
+    fn full_window_keeps_its_size_and_resumes_after_its_last_uid() {
+        let window = UidWindow { low: 4, size: 2 };
+        let filled = FolderState {
+            exists: 3,
+            ..state(7)
+        };
+
+        let overflowing = fit_window(vec![5, 8, 9], &filled, window);
+        let fitting = fit_window(vec![5, 8], &filled, window);
+
+        assert_eq!(overflowing.uids, [5, 8]);
+        assert_eq!(overflowing.next_low, Some(9));
+        assert_eq!(fitting.uids, [5, 8]);
+        assert_eq!(fitting.next_low, None);
+        assert_eq!(fitting.final_mark, 9);
     }
 }
