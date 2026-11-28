@@ -205,3 +205,31 @@ async fn report_counts_only_committed_batches() {
     assert_eq!(report.placements_added, 50);
     assert!(report.archive_error.is_some());
 }
+
+#[tokio::test]
+async fn empty_folder_is_marked_at_uidnext_and_not_searched_again() {
+    let account = FakeAccount::new(USERNAME, PASSWORD)
+        .with_folder(FakeFolder::new("INBOX", SERVER_UID_VALIDITY).with_uid_next(9000));
+    let mut sink = MemorySink::default();
+    run_sync(
+        &start_sync_server(account.clone()).await,
+        &mut sink,
+        &RecordingObserver::default(),
+    )
+    .await;
+    let second = start_sync_server(account).await;
+
+    let report = run_sync(&second, &mut sink, &RecordingObserver::default()).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Completed);
+    assert_eq!(
+        sink.cursor_of("INBOX").map(|cursor| cursor.uid_next),
+        Some(9000)
+    );
+    assert!(
+        second
+            .commands()
+            .iter()
+            .all(|command| command.verb != "UID SEARCH")
+    );
+}

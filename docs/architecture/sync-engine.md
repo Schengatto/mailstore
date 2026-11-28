@@ -34,13 +34,15 @@ the blob store and the catalog. The engine uses one `ReadOnlySession`, so it sen
    a full re-walk.
 3. With a server `UIDNEXT`, `UID SEARCH` runs in chunks of `SEARCH_CHUNK` = 5000 UIDs up to
    `UIDNEXT - 1`. Without `UIDNEXT` (`Fault::OmitUidNext` in tests), one open
-   `UID SEARCH low:*` runs. Either way the final mark is the last UID found plus 1, or `low`
-   when none is found, never `UIDNEXT` (`uids.rs:21-37`, `mod.rs:21`). Mail that arrives above
-   the last found UID during the run is picked up by the next run.
+   `UID SEARCH low:*` runs. When `EXAMINE` reported `EXISTS` 0 and a `UIDNEXT`, the final mark
+   is `max(low, UIDNEXT)`, so an empty folder is not searched again next run. Otherwise the
+   final mark is the last UID found plus 1, or `low` when none is found (`uids.rs:21-44`,
+   `mod.rs:21`). Mail that arrives above the last found UID during the run is picked up by the
+   next run.
 4. Emit `FolderStarted`. Fetch each UID, call `sink.archive_message`, emit `MessageProgress`
    (`folder.rs:75-122`).
 5. `sink.complete_folder` with the watermark cursor, then `FolderFinished` (`folder.rs:149`).
-   A folder with no new UIDs keeps its mark at `low`.
+   A non-empty folder with no new UIDs keeps its mark at `low`.
 
 A `UID SEARCH` answered `NO` fails the folder with `Rejected`; one answered `BAD` or cut off
 before its tagged reply ends the run. In both cases the folder's mark does not move.

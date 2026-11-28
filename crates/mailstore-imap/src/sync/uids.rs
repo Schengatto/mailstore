@@ -25,9 +25,16 @@ pub(super) async fn plan_uids(
     };
     Ok(UidPlan {
         low,
-        final_mark: mark_after(low, &uids),
+        final_mark: final_mark(low, state, &uids),
         uids,
     })
+}
+
+fn final_mark(low: u32, state: &FolderState, uids: &[u32]) -> u32 {
+    match state.uid_next {
+        Some(uid_next) if state.exists == 0 => uid_next.max(low),
+        _ => mark_after(low, uids),
+    }
 }
 
 fn mark_after(low: u32, uids: &[u32]) -> u32 {
@@ -116,6 +123,21 @@ mod tests {
         assert_eq!(mark_after(5, &[]), 5);
         assert_eq!(mark_after(1, &[3, 9]), 10);
         assert_eq!(mark_after(1, &[u32::MAX]), u32::MAX);
+    }
+
+    #[test]
+    fn empty_folder_is_marked_at_uidnext_and_others_after_the_last_found_uid() {
+        let empty = FolderState {
+            uid_next: Some(900),
+            ..state(7)
+        };
+        let filled = FolderState { exists: 2, ..empty };
+
+        assert_eq!(final_mark(5, &empty, &[]), 900);
+        assert_eq!(final_mark(950, &empty, &[]), 950);
+        assert_eq!(final_mark(5, &filled, &[]), 5);
+        assert_eq!(final_mark(5, &filled, &[6, 8]), 9);
+        assert_eq!(final_mark(5, &state(7), &[]), 5);
     }
 
     #[test]

@@ -129,7 +129,7 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
   while that folder is selected), `CloseDuringExamineOf(folder)` and
   `CloseDuringSearchOf(folder)` (`* BYE`, then a clean close instead of the reply),
   `FloodSearchOf(folder)` (2000 extra `* SEARCH` lines of repeated and out-of-range UIDs before
-  the real reply).
+  the real reply). `FakeFolder::with_uid_next(n)` reports a UIDNEXT of at least `n`.
 - `read_only_violations(&commands)` is the oracle: it returns one message per recorded
   command with a verb outside the allowlist, a body fetch without `PEEK`, or credentials
   sent before TLS. Assert it is empty.

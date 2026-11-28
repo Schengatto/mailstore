@@ -37,6 +37,7 @@ pub struct FakeFolder {
     pub selectable: bool,
     pub uid_validity: u32,
     pub messages: Vec<FakeMessage>,
+    pub uid_next_floor: u32,
 }
 
 impl FakeFolder {
@@ -46,6 +47,7 @@ impl FakeFolder {
             selectable: true,
             uid_validity,
             messages: Vec::new(),
+            uid_next_floor: 1,
         }
     }
 
@@ -65,6 +67,11 @@ impl FakeFolder {
         self
     }
 
+    pub fn with_uid_next(mut self, uid_next: u32) -> Self {
+        self.uid_next_floor = uid_next;
+        self
+    }
+
     pub fn not_selectable(mut self) -> Self {
         self.selectable = false;
         self
@@ -76,6 +83,7 @@ impl FakeFolder {
             .map(|message| message.uid)
             .max()
             .map_or(1, |highest| highest + 1)
+            .max(self.uid_next_floor)
     }
 }
 
