@@ -2,16 +2,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const REQUIRED_SOURCES: [&str; 3] = ["session/mod.rs", "session/messages.rs", "transport.rs"];
-const ALLOWED_RAW_COMMANDS: [&str; 4] = [
+const ALLOWED_RAW_COMMANDS: [&str; 5] = [
     "run_command_and_check_ok(\"STARTTLS\", None)",
     r#"run_command("LIST \"\" *")"#,
     r#"run_command(format!("EXAMINE {}", quoted(folder)?))"#,
     r#"run_command(format!("UID SEARCH {}", range.search_query()))"#,
+    r#"run_command(format!("UID FETCH {uid} {FETCH_ITEMS}"))"#,
 ];
+const FETCH_ITEMS_DECLARATION: &str = r#"const FETCH_ITEMS: &str = "(UID FLAGS BODY.PEEK[])";"#;
 const CLIENT_SESSION_OWNERS: [&str; 2] = ["credentials.rs", "session/mod.rs"];
-const MUTATING_METHODS: [&str; 19] = [
+const MUTATING_METHODS: [&str; 20] = [
     "select",
     "fetch",
+    "uid_fetch",
     "store",
     "uid_store",
     "copy",
@@ -126,6 +129,16 @@ fn session_source_calls_no_mutating_method() {
         let unexpected = text.matches("run_command").count() - allowed;
         assert_eq!(unexpected, 0, "{name} issues a raw run_command");
     }
+}
+
+#[test]
+fn message_fetch_requests_only_peeked_bodies() {
+    let declarations = production_sources()
+        .into_iter()
+        .filter(|(_, text)| text.contains("const FETCH_ITEMS"))
+        .map(|(name, text)| (name, text.contains(FETCH_ITEMS_DECLARATION)))
+        .collect::<Vec<_>>();
+    assert_eq!(declarations, [("session/messages.rs".to_owned(), true)]);
 }
 
 #[test]

@@ -1,10 +1,8 @@
-use async_imap::imap_proto::{MailboxDatum, Response};
-use async_imap::types::{Fetch, Flag};
-use futures_util::{Stream, TryStreamExt};
+use async_imap::imap_proto::{AttributeValue, MailboxDatum, Response};
 use std::collections::BTreeSet;
-use std::pin::pin;
 
 use super::ReadOnlySession;
+use super::reply::ReplyLine;
 use crate::error::ImapError;
 
 const FETCH_ITEMS: &str = "(UID FLAGS BODY.PEEK[])";
@@ -103,51 +101,60 @@ impl ReadOnlySession {
     }
 
     pub async fn fetch_message(&mut self, uid: u32) -> Result<FetchedMessage, ImapError> {
-        let responses = self.inner.uid_fetch(uid.to_string(), FETCH_ITEMS).await?;
-        let found = first_message(responses, uid).await?;
-        self.drain_unsolicited();
+        let tag = self
+            .inner
+            .run_command(format!("UID FETCH {uid} {FETCH_ITEMS}"))
+            .await?;
+        let mut found = None;
+        self.read_reply_with_payload(&tag, |response| {
+            if found.is_none() {
+                found = message_from_response(uid, response);
+                if found.is_some() {
+                    return ReplyLine::Payload;
+                }
+            }
+            ReplyLine::Charged
+        })
+        .await?;
         found.ok_or(ImapError::MissingBody(uid))
     }
 }
 
-async fn first_message<S>(responses: S, uid: u32) -> Result<Option<FetchedMessage>, ImapError>
-where
-    S: Stream<Item = Result<Fetch, async_imap::error::Error>>,
-{
-    let mut responses = pin!(responses);
-    let mut found = None;
-    while let Some(fetch) = responses.try_next().await? {
-        found = found.or_else(|| message_from_fetch(uid, &fetch));
-    }
-    Ok(found)
-}
-
-fn message_from_fetch(uid: u32, fetch: &Fetch) -> Option<FetchedMessage> {
-    if fetch.uid != Some(uid) {
+fn message_from_response(uid: u32, response: &Response<'_>) -> Option<FetchedMessage> {
+    let Response::Fetch(_, attributes) = response else {
+        return None;
+    };
+    if !attributes
+        .iter()
+        .any(|attribute| matches!(attribute, AttributeValue::Uid(found) if *found == uid))
+    {
         return None;
     }
-    Some(FetchedMessage {
-        uid,
-        flags: fetch.flags().map(|flag| flag_name(&flag)).collect(),
-        raw: fetch.body()?.to_vec(),
-    })
-}
-
-fn flag_name(flag: &Flag<'_>) -> String {
-    match flag {
-        Flag::Seen => "\\Seen".to_owned(),
-        Flag::Answered => "\\Answered".to_owned(),
-        Flag::Flagged => "\\Flagged".to_owned(),
-        Flag::Deleted => "\\Deleted".to_owned(),
-        Flag::Draft => "\\Draft".to_owned(),
-        Flag::Recent => "\\Recent".to_owned(),
-        Flag::MayCreate => "\\*".to_owned(),
-        Flag::Custom(name) => name.to_string(),
-    }
+    let raw = attributes.iter().find_map(|attribute| match attribute {
+        AttributeValue::BodySection {
+            section: None,
+            data: Some(body),
+            ..
+        }
+        | AttributeValue::Rfc822(Some(body)) => Some(body.to_vec()),
+        _ => None,
+    })?;
+    let flags = attributes
+        .iter()
+        .filter_map(|attribute| match attribute {
+            AttributeValue::Flags(names) => Some(names),
+            _ => None,
+        })
+        .flatten()
+        .map(|name| name.to_string())
+        .collect();
+    Some(FetchedMessage { uid, flags, raw })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::borrow::Cow;
+
     use super::*;
 
     #[test]
@@ -197,5 +204,55 @@ mod tests {
             .for_each(|uid| lowest.keep(uid));
 
         assert_eq!(lowest.uids.into_iter().collect::<Vec<_>>(), [2, 3, 9]);
+    }
+
+    fn fetch_response(attributes: Vec<AttributeValue<'static>>) -> Response<'static> {
+        Response::Fetch(1, attributes)
+    }
+
+    fn full_body(raw: &'static [u8]) -> AttributeValue<'static> {
+        AttributeValue::BodySection {
+            section: None,
+            index: None,
+            data: Some(Cow::Borrowed(raw)),
+        }
+    }
+
+    #[test]
+    fn requested_fetch_yields_uid_flags_and_body() {
+        let response = fetch_response(vec![
+            AttributeValue::Uid(5),
+            AttributeValue::Flags(vec![Cow::Borrowed("\\Seen"), Cow::Borrowed("$Label")]),
+            full_body(b"Subject: hi\r\n\r\nbody"),
+        ]);
+
+        let message = message_from_response(5, &response);
+
+        assert_eq!(
+            message,
+            Some(FetchedMessage {
+                uid: 5,
+                flags: vec!["\\Seen".to_owned(), "$Label".to_owned()],
+                raw: b"Subject: hi\r\n\r\nbody".to_vec(),
+            })
+        );
+    }
+
+    #[test]
+    fn fetch_of_another_uid_or_without_body_yields_nothing() {
+        let other_uid = fetch_response(vec![AttributeValue::Uid(6), full_body(b"x")]);
+        let without_body = fetch_response(vec![
+            AttributeValue::Uid(5),
+            AttributeValue::BodySection {
+                section: None,
+                index: None,
+                data: None,
+            },
+        ]);
+        let not_a_fetch = Response::MailboxData(MailboxDatum::Exists(9));
+
+        assert_eq!(message_from_response(5, &other_uid), None);
+        assert_eq!(message_from_response(5, &without_body), None);
+        assert_eq!(message_from_response(5, &not_a_fetch), None);
     }
 }

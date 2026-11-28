@@ -114,26 +114,25 @@ At every stage the run ends with: `Timeout` for `Timeout`; `Connection` for `Con
 A `ConnectionClosed` during `EXAMINE` or `UID SEARCH` (for example `* BYE` and a clean close
 before the tagged reply) ends the run with `Connection`; it never fails only that folder.
 
-A `LIST`, `EXAMINE` or `UID SEARCH` whose untagged lines pass `MAX_REPLY_BYTES` (16 MiB) fails
-with `Protocol` and ends the run with `Protocol`: the rest of that reply is never read, so the
-session cannot serve another command (see `imap-session.md`, "Reply limit").
+A `LIST`, `EXAMINE`, `UID SEARCH` or `UID FETCH` whose untagged lines pass `MAX_REPLY_BYTES`
+(16 MiB) fails with `Protocol` and ends the run with `Protocol`: the rest of that reply is never
+read, so the session cannot serve another command (see `imap-session.md`, "Reply limit"). The
+body of the requested message does not count toward the limit of its `UID FETCH`.
 
 A `SinkError` ends the run with `FailureCode::Archive`. Every sink call goes through
 `sink_result` (`engine.rs:63-68`), which also keeps the error's `Display` text in
 `SyncReport.archive_error`. That text names the storage failure and holds no message bytes or
 credentials. A failed folder is
 listed in `SyncReport.folders_failed` and the run continues. A skipped message is listed in
-`SyncReport.skipped_messages` and holds the watermark.
-
-Known gap (follow-up MAIL-62): `async-imap` 0.12 ignores the tagged status of `UID FETCH`, so
-a server `NO` there surfaces as `MissingBody`, not `Rejected`. `SkipReason::Rejected` is
-unreachable today; the message is still skipped and holds the watermark.
+`SyncReport.skipped_messages` (or counted in `skipped_messages_unlisted` past the cap) and
+holds the watermark. A server `NO` on `UID FETCH` skips with `SkipReason::Rejected`; an `OK`
+without a body for the requested UID skips with `SkipReason::MissingBody`.
 
 ## Events and report
 
-`SyncObserver::on_event(&self, SyncEvent)` is called inline from the run (`events.rs:96`).
+`SyncObserver::on_event(&self, SyncEvent)` is called inline from the run (`events.rs:106`).
 Events: `Connecting`, `FoldersListed`, `FolderStarted`, `MessageProgress`, `FolderFinished`,
-`Finished` (`events.rs:72-93`). Events and errors carry folder paths and counts only: no
+`Finished` (`events.rs:82-103`). Events and errors carry folder paths and counts only: no
 credentials, no message bytes.
 
 A folder whose `EXAMINE` or first-window `UID SEARCH` fails gets `FolderFinished { Failed }`
@@ -141,10 +140,13 @@ with no `FolderStarted` before it (`engine.rs:120-129`). A search that fails in 
 comes after `FolderStarted`. Do not expect the two events in pairs.
 `MessageProgress` counts processed UIDs, committed or not.
 
-`SyncReport` (`events.rs:54-62`) holds `outcome`, `messages_added` (new message rows),
+`SyncReport` (`events.rs:55-64`) holds `outcome`, `messages_added` (new message rows),
 `placements_added` (new placements), `folders_completed`, `folders_failed`,
-`skipped_messages` and `archive_error`. A known message adds a placement but no message
-(`events.rs:65-68`). The two counts include only work whose batch was committed: results wait
+`skipped_messages`, `skipped_messages_unlisted` and `archive_error`. A known message adds a
+placement but no message (`events.rs:67-70`). `skipped_messages` lists at most
+`MAX_LISTED_SKIPPED_MESSAGES` = 1000 skips (`mod.rs:25`); every later skip only adds 1 to
+`skipped_messages_unlisted` (`events.rs:72-78`), so a server that fails every fetch cannot grow
+the report without bound. The two counts include only work whose batch was committed: results wait
 in the folder walk and are folded into the report by `commit_batch` and `complete_folder`
 (`folder.rs:160-172`). After `Failed(Archive)` they leave out the rolled-back batch.
 

@@ -24,6 +24,7 @@ pub enum Fault {
     FloodSearchOf(&'static str),
     EndlessSearchOf(&'static str),
     EndlessList,
+    EndlessFetchOf(u32),
 }
 
 #[derive(Clone, Debug)]

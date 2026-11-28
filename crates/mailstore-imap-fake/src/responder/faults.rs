@@ -7,12 +7,18 @@ const SEARCH_FLOOD_WIDTH: usize = 50;
 const ENDLESS_BLOCK_LINES: usize = 1000;
 const ENDLESS_LIST_LINE: &str = "* LIST (\\HasNoChildren) \"/\" \"Endless\"\r\n";
 const ENDLESS_SEARCH_LINE: &str = "* SEARCH 1 2 3 4 5 6 7 8 9 10\r\n";
+const ENDLESS_FETCH_LINE: &str = "* 1 FETCH (UID 4000000000 FLAGS ())\r\n";
 
 pub(super) fn endless_reply(
     request: &Request,
     selected: Option<&str>,
     script: &FakeScript,
 ) -> Option<Reply> {
+    let fetched_uid = request
+        .arguments
+        .first()
+        .filter(|_| request.verb == "UID FETCH")
+        .and_then(|uid| uid.parse::<u32>().ok());
     let line = script.faults.iter().find_map(|fault| match fault {
         Fault::EndlessList if request.verb == "LIST" => Some(ENDLESS_LIST_LINE),
         Fault::EndlessSearchOf(folder)
@@ -20,6 +26,7 @@ pub(super) fn endless_reply(
         {
             Some(ENDLESS_SEARCH_LINE)
         }
+        Fault::EndlessFetchOf(uid) if fetched_uid == Some(*uid) => Some(ENDLESS_FETCH_LINE),
         _ => None,
     })?;
     Some(Reply::Repeat(line.repeat(ENDLESS_BLOCK_LINES).into_bytes()))
@@ -74,5 +81,20 @@ mod tests {
 
         assert!(matches!(inbox, Some(Reply::Repeat(bytes)) if bytes.starts_with(b"* SEARCH")));
         assert!(other.is_none());
+    }
+
+    #[test]
+    fn endless_fetch_repeats_only_for_the_faulty_uid() {
+        let faults = script(Fault::EndlessFetchOf(2));
+        let faulty = request("A3 UID FETCH 2 (UID FLAGS BODY.PEEK[])\r\n");
+        let healthy = request("A4 UID FETCH 3 (UID FLAGS BODY.PEEK[])\r\n");
+
+        let endless = endless_reply(&faulty, Some("INBOX"), &faults);
+        let normal = endless_reply(&healthy, Some("INBOX"), &faults);
+
+        assert!(
+            matches!(endless, Some(Reply::Repeat(bytes)) if bytes.starts_with(b"* 1 FETCH (UID 4000000000"))
+        );
+        assert!(normal.is_none());
     }
 }

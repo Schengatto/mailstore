@@ -99,6 +99,19 @@ async fn endless_list_ends_the_run_with_a_protocol_failure() {
 }
 
 #[tokio::test]
+async fn endless_untagged_fetch_ends_the_run_with_a_protocol_failure() {
+    let account = account_with(inbox_with(&[1, 2, 3]));
+    let server = start_faulty_server(account, Some(Fault::EndlessFetchOf(2))).await;
+    let mut sink = MemorySink::default();
+
+    let report = run_sync(&server, &mut sink, &RecordingObserver::default()).await;
+
+    assert_eq!(report.outcome, SyncOutcome::Failed(FailureCode::Protocol));
+    assert!(report.skipped_messages.is_empty());
+    assert_eq!(fetch_count(&server), 2);
+}
+
+#[tokio::test]
 async fn maximal_uidnext_runs_a_bounded_number_of_searches() {
     let folder = inbox_with(&[1, 2, 4_000_000_000]).with_uid_next(u32::MAX);
     let server = start_faulty_server(account_with(folder), None).await;
