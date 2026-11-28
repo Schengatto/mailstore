@@ -21,6 +21,7 @@ pub enum Fault {
     RejectSearchOf(&'static str),
     CloseDuringExamineOf(&'static str),
     CloseDuringSearchOf(&'static str),
+    FloodSearchOf(&'static str),
 }
 
 #[derive(Clone, Debug)]
@@ -160,6 +161,12 @@ impl FakeScript {
         self.faults
             .iter()
             .any(|fault| matches!(fault, Fault::RejectSearchOf(rejected) if *rejected == folder))
+    }
+
+    pub(crate) fn floods_search_of(&self, folder: &str) -> bool {
+        self.faults
+            .iter()
+            .any(|fault| matches!(fault, Fault::FloodSearchOf(flooded) if *flooded == folder))
     }
 
     pub(crate) fn closes_during(&self, request: &Request, selected: Option<&str>) -> bool {

@@ -31,6 +31,11 @@ A folder name with a CR or LF is refused as `Protocol` before anything is sent; 
 is sent quoted, with `\` and `"` escaped. The source guard allows these three raw commands
 and `STARTTLS` by their exact text, and no other.
 
+`search_uids` collects UIDs into a set as each `* SEARCH` line arrives and drops any UID
+outside the requested range. A server that repeats UIDs, or sends UIDs outside the range, cannot
+make one search hold more UIDs than its range contains. An open range (`first:*`) has no such
+bound.
+
 `UidRange::starting_at` and `between` reject a first UID of 0 or `last < first`. A folder is
 `selectable == false` when it has `\NoSelect` or `\NonExistent`. Nothing else exists: no
 `SELECT`, `STORE`, `COPY`, `MOVE`, `APPEND`, `EXPUNGE`, `CREATE`, `DELETE`, `RENAME`,
@@ -122,7 +127,9 @@ password)`, `with_access_token`, `with_folder(FakeFolder::new(name, uid_validity
   on that UID's fetch; reads as `MissingBody` today), `EmptyBodyFor(uid)` (fetch completes
   with no message), `RejectList` (`NO` on LIST), `RejectSearchOf(folder)` (`NO` on UID SEARCH
   while that folder is selected), `CloseDuringExamineOf(folder)` and
-  `CloseDuringSearchOf(folder)` (`* BYE`, then a clean close instead of the reply).
+  `CloseDuringSearchOf(folder)` (`* BYE`, then a clean close instead of the reply),
+  `FloodSearchOf(folder)` (2000 extra `* SEARCH` lines of repeated and out-of-range UIDs before
+  the real reply).
 - `read_only_violations(&commands)` is the oracle: it returns one message per recorded
   command with a verb outside the allowlist, a body fetch without `PEEK`, or credentials
   sent before TLS. Assert it is empty.

@@ -2,6 +2,9 @@ use super::{ConnectionState, Reply, completed, tagged};
 use crate::request::Request;
 use crate::script::{FakeAccount, FakeFolder, FakeScript, Fault};
 
+const SEARCH_FLOOD_LINES: usize = 2000;
+const SEARCH_FLOOD_WIDTH: usize = 50;
+
 pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &FakeScript) -> Reply {
     if !state.authenticated {
         return Reply::Send(tagged(&request.tag, "NO not authenticated"));
@@ -29,7 +32,9 @@ fn selected_reply(request: &Request, state: &ConnectionState, script: &FakeScrip
         Some(folder) if request.verb == "UID SEARCH" && script.rejects_search_of(&folder.name) => {
             tagged(&request.tag, "NO search refused")
         }
-        Some(folder) if request.verb == "UID SEARCH" => search_reply(request, folder),
+        Some(folder) if request.verb == "UID SEARCH" => {
+            search_reply(request, folder, script.floods_search_of(&folder.name))
+        }
         Some(folder) => fetch_reply(request, folder, script),
     }
 }
@@ -115,7 +120,20 @@ fn uid_range(set: &str, highest_uid: u32) -> Option<(u32, u32)> {
     Some((first.min(last), first.max(last)))
 }
 
-fn search_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
+fn search_flood(folder: &FakeFolder, highest_uid: u32) -> String {
+    let line: String = folder
+        .messages
+        .iter()
+        .map(|message| message.uid)
+        .chain([highest_uid + 1000])
+        .cycle()
+        .take(SEARCH_FLOOD_WIDTH)
+        .map(|uid| format!(" {uid}"))
+        .collect();
+    format!("* SEARCH{line}\r\n").repeat(SEARCH_FLOOD_LINES)
+}
+
+fn search_reply(request: &Request, folder: &FakeFolder, flood: bool) -> Vec<u8> {
     let highest_uid = folder.uid_next() - 1;
     let range = match request.arguments.as_slice() {
         [keyword, set] if keyword.eq_ignore_ascii_case("UID") => uid_range(set, highest_uid),
@@ -132,7 +150,13 @@ fn search_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
         .collect();
     matching.sort_unstable();
     let uids: String = matching.iter().map(|uid| format!(" {uid}")).collect();
-    completed(request, format!("* SEARCH{uids}\r\n").as_bytes())
+    let flood_lines = flood
+        .then(|| search_flood(folder, highest_uid))
+        .unwrap_or_default();
+    completed(
+        request,
+        format!("{flood_lines}* SEARCH{uids}\r\n").as_bytes(),
+    )
 }
 
 fn fetch_reply(request: &Request, folder: &FakeFolder, script: &FakeScript) -> Vec<u8> {

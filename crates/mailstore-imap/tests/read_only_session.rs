@@ -195,3 +195,17 @@ async fn examine_cut_off_by_bye_reports_a_closed_connection() {
 
     assert!(matches!(state, Err(ImapError::ConnectionClosed)));
 }
+
+#[tokio::test]
+async fn flooded_search_keeps_only_distinct_uids_in_range() {
+    let server = start_archive_server(Some(Fault::FloodSearchOf("INBOX"))).await;
+    let mut session = open_archive_session(&server, Timeouts::default()).await;
+    assert!(session.examine("INBOX").await.is_ok());
+    let Ok(bounded) = UidRange::between(2, 3) else {
+        panic!("range should be valid");
+    };
+
+    let uids = session.search_uids(bounded).await;
+
+    assert!(matches!(uids.as_deref(), Ok([2, 3])));
+}
