@@ -136,6 +136,9 @@ impl Connection {
                 reader.get_mut().shutdown().await?;
                 Ok(Flow::End(SessionEnd::Closed))
             }
+            Reply::Repeat(bytes) => loop {
+                write_reply(reader, &bytes).await?;
+            },
         }
     }
 

@@ -6,6 +6,7 @@ use async_imap::Session;
 
 pub use folders::{Folder, FolderState, FolderStatus};
 pub use messages::{FetchedMessage, UidRange};
+pub use reply::MAX_REPLY_BYTES;
 
 use crate::credentials::{Credentials, sign_in};
 use crate::error::ImapError;

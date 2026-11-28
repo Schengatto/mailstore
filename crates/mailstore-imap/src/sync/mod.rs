@@ -20,3 +20,6 @@ pub use sink::{
 
 pub const SEARCH_CHUNK: u32 = 5000;
 pub const COMMIT_EVERY: usize = 50;
+pub const UID_WINDOW: usize = 10_000;
+pub const MAX_SEARCHES_PER_WINDOW: u32 = 200;
+pub const MAX_LISTED_SKIPPED_MESSAGES: usize = 1000;

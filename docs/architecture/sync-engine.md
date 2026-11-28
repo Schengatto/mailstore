@@ -10,39 +10,46 @@ the blob store and the catalog. The engine uses one `ReadOnlySession`, so it sen
 `EXAMINE`, `UID SEARCH`, `UID FETCH` of `BODY.PEEK[]` and `LOGOUT` (`imap-session.md`).
 
 `SyncEngine::new(SyncRequest, &mut sink, &observer, SyncCancel)`, then `run()`
-(`engine.rs:26`, `engine.rs:41`). `run` returns a `SyncReport`; every ending is its `outcome`.
+(`engine.rs:31`, `engine.rs:52`). `run` returns a `SyncReport`; every ending is its `outcome`.
 
 ## Run
 
-1. Emit `Connecting`, open the session (`engine.rs:42`, `engine.rs:75`).
-2. `LIST`, keep selectable folders, emit `FoldersListed` (`engine.rs:80-91`). A `LIST` answered
+1. Emit `Connecting`, open the session (`engine.rs:53`, `engine.rs:86`).
+2. `LIST`, keep selectable folders, emit `FoldersListed` (`engine.rs:91-102`). A `LIST` answered
    `NO` or `BAD`, or cut off before its tagged reply, ends the run before any folder: no folder
    cursor is read and `last_sync_at` is not stamped.
-3. For each folder in listed order, check cancel, then `sync_folder` (`engine.rs:92-104`).
-4. After the last folder, `sink.mark_account_synced()` (`engine.rs:105`). A folder that failed
+3. For each folder in listed order, check cancel, then `sync_folder` (`engine.rs:103-115`).
+4. After the last folder, `sink.mark_account_synced()` (`engine.rs:116`). A folder that failed
    alone does not stop the run or this call.
-5. `LOGOUT` when the session is still usable and no command was dropped (`engine.rs:64-71`,
-   `halt.rs:22-30`), then emit `Finished(report)` (`engine.rs:44`).
+5. `LOGOUT` when the session is still usable and no command was dropped (`engine.rs:75-82`,
+   `halt.rs:22-30`), then emit `Finished(report)` (`engine.rs:55`).
 
 ## Folder
 
-`sync_folder` (`folder.rs:25`):
+`sync_folder` (`folder.rs:44`):
 
 1. `sink.folder_cursor(folder)` gives the stored `FolderCursor`. Then `EXAMINE`.
-2. `plan_uids` (`uids.rs:15`). The resume point is the stored `uid_next` (at least 1) when the
-   stored UIDVALIDITY equals the server one, else 1 (`uids.rs:39-45`). A changed UIDVALIDITY is
-   a full re-walk.
-3. With a server `UIDNEXT`, `UID SEARCH` runs in chunks of `SEARCH_CHUNK` = 5000 UIDs up to
-   `UIDNEXT - 1`. Without `UIDNEXT` (`Fault::OmitUidNext` in tests), one open
-   `UID SEARCH low:*` runs. When `EXAMINE` reported `EXISTS` 0 and a `UIDNEXT`, the final mark
-   is `max(low, UIDNEXT)`, so an empty folder is not searched again next run. Otherwise the
-   final mark is the last UID found plus 1, or `low` when none is found (`uids.rs:21-44`,
-   `mod.rs:21`). Mail that arrives above the last found UID during the run is picked up by the
-   next run.
-4. Emit `FolderStarted`. Fetch each UID, call `sink.archive_message`, emit `MessageProgress`
-   (`folder.rs:75-122`).
-5. `sink.complete_folder` with the watermark cursor, then `FolderFinished` (`folder.rs:149`).
-   A non-empty folder with no new UIDs keeps its mark at `low`.
+2. The resume point `low` is the stored `uid_next` (at least 1) when the stored UIDVALIDITY
+   equals the server one, else 1 (`uids.rs:65-71`). A changed UIDVALIDITY is a full re-walk.
+3. `plan_uids` (`uids.rs:27`) plans one window of at most `UID_WINDOW` = 10,000 UIDs from `low`
+   (`mod.rs:23`). With a server `UIDNEXT`, `UID SEARCH` runs in chunks up to `UIDNEXT - 1` and
+   stops once the window is full. A chunk is `SEARCH_CHUNK` = 5000 UIDs wide, or wider when the
+   span needs more than `MAX_SEARCHES_PER_WINDOW` = 200 chunks, so one window never sends more
+   than 200 searches (`uids.rs:73-105`). A `UIDNEXT` of 4294967295 costs 200 searches, not
+   ~859,000. Without `UIDNEXT` (`Fault::OmitUidNext` in tests), one open `UID SEARCH low:*`
+   runs. Each search keeps only the lowest UIDs it needs (`search_lowest_uids`), so a window
+   holds at most `UID_WINDOW + 1` UIDs; the extra one shows that the window is full.
+4. Emit `FolderStarted` with the size of the first window. Fetch each UID, call
+   `sink.archive_message`, emit `MessageProgress` (`folder.rs:109-129`). `done` and `total`
+   count across windows; `total` grows when a new window starts.
+5. When the window was full, commit the open batch, then plan the next window from the last
+   UID of this window plus 1 and repeat step 4, in the same run (`folder.rs:73-91`).
+6. After the last window, the final mark: when `EXAMINE` reported `EXISTS` 0 and a `UIDNEXT`,
+   it is `max(low, UIDNEXT)`, so an empty folder is not searched again next run. Otherwise it is
+   the last UID found plus 1, or the window's `low` when none is found (`uids.rs:52-63`). Mail
+   that arrives above the last found UID during the run is picked up by the next run.
+7. `sink.complete_folder` with the watermark cursor, then `FolderFinished`. A non-empty folder
+   with no new UIDs keeps its mark at `low`.
 
 A `UID SEARCH` answered `NO` fails the folder with `Rejected`; one answered `BAD` or cut off
 before its tagged reply ends the run. In both cases the folder's mark does not move.
@@ -50,7 +57,7 @@ before its tagged reply ends the run. In both cases the folder's mark does not m
 ## Watermark
 
 The cursor given to the sink starts at `uid_next = low` with the server UIDVALIDITY
-(`folder.rs:44-53`). `Watermark` (`watermark.rs`) moves it:
+(`folder.rs:26-40`). `Watermark` (`watermark.rs`) moves it:
 
 - A processed UID (archived, known or tombstoned) sets `uid_next = uid + 1`
   (`watermark.rs:35-39`). A tombstoned message therefore never holds the watermark.
@@ -62,9 +69,9 @@ The cursor given to the sink starts at `uid_next = low` with the server UIDVALID
 ## Batches and consistency
 
 - The engine calls `sink.commit_batch(cursor)` every `COMMIT_EVERY` = 50 processed UIDs
-  (skipped ones count), and once more when the walk stops early with unsaved work. On a normal
-  end, `complete_folder` commits the tail (`watermark.rs:41-47`, `folder.rs:59-73`,
-  `folder.rs:88-90`, `mod.rs:22`).
+  (skipped ones count), once more when a full UID window ends, and once more when the walk
+  stops early with unsaved work. On a normal end, `complete_folder` commits the tail
+  (`watermark.rs:41-47`, `folder.rs:73-107`, `folder.rs:123-125`, `mod.rs:22`).
 - Rows and the cursor of one batch become visible together or not at all
   (`CatalogBatch::commit`, `crates/mailstore-store/src/catalog/writes/batch.rs:120`), so the
   stored cursor never passes a UID whose row is not stored.
@@ -80,10 +87,10 @@ The cursor given to the sink starts at `uid_next = low` with the server UIDVALID
 - Every IMAP command runs through `guard_imap` (`cancel.rs:39-54`). If the token is already
   cancelled, no command is sent. Otherwise the command races the token, cancel wins, and the
   command future is dropped. That marks the session unusable: no `LOGOUT` is sent.
-- The engine also checks the token before each folder (`engine.rs:93`). A sink call is never
+- The engine also checks the token before each folder (`engine.rs:104`). A sink call is never
   interrupted.
 - A cancel requested before `run` stops at the first command: outcome `Cancelled`, no folder
-  cursor read, no archive write (`engine.rs:75-78`, `halt.rs:43-51`).
+  cursor read, no archive write (`engine.rs:86-89`, `halt.rs:43-51`).
 
 ## Errors
 
@@ -107,34 +114,41 @@ At every stage the run ends with: `Timeout` for `Timeout`; `Connection` for `Con
 A `ConnectionClosed` during `EXAMINE` or `UID SEARCH` (for example `* BYE` and a clean close
 before the tagged reply) ends the run with `Connection`; it never fails only that folder.
 
+A `LIST`, `EXAMINE`, `UID SEARCH` or `UID FETCH` whose untagged lines pass `MAX_REPLY_BYTES`
+(16 MiB) fails with `Protocol` and ends the run with `Protocol`: the rest of that reply is never
+read, so the session cannot serve another command (see `imap-session.md`, "Reply limit"). The
+body of the requested message does not count toward the limit of its `UID FETCH`.
+
 A `SinkError` ends the run with `FailureCode::Archive`. Every sink call goes through
-`sink_result` (`engine.rs:52-57`), which also keeps the error's `Display` text in
+`sink_result` (`engine.rs:63-68`), which also keeps the error's `Display` text in
 `SyncReport.archive_error`. That text names the storage failure and holds no message bytes or
 credentials. A failed folder is
 listed in `SyncReport.folders_failed` and the run continues. A skipped message is listed in
-`SyncReport.skipped_messages` and holds the watermark.
-
-Known gap (follow-up MAIL-62): `async-imap` 0.12 ignores the tagged status of `UID FETCH`, so
-a server `NO` there surfaces as `MissingBody`, not `Rejected`. `SkipReason::Rejected` is
-unreachable today; the message is still skipped and holds the watermark.
+`SyncReport.skipped_messages` (or counted in `skipped_messages_unlisted` past the cap) and
+holds the watermark. A server `NO` on `UID FETCH` skips with `SkipReason::Rejected`; an `OK`
+without a body for the requested UID skips with `SkipReason::MissingBody`.
 
 ## Events and report
 
-`SyncObserver::on_event(&self, SyncEvent)` is called inline from the run (`events.rs:96`).
+`SyncObserver::on_event(&self, SyncEvent)` is called inline from the run (`events.rs:106`).
 Events: `Connecting`, `FoldersListed`, `FolderStarted`, `MessageProgress`, `FolderFinished`,
-`Finished` (`events.rs:72-93`). Events and errors carry folder paths and counts only: no
+`Finished` (`events.rs:82-103`). Events and errors carry folder paths and counts only: no
 credentials, no message bytes.
 
-A folder whose `EXAMINE` or `UID SEARCH` fails gets `FolderFinished { Failed }` with no
-`FolderStarted` before it (`folder.rs:124-133`). Do not expect the two events in pairs.
+A folder whose `EXAMINE` or first-window `UID SEARCH` fails gets `FolderFinished { Failed }`
+with no `FolderStarted` before it (`engine.rs:120-129`). A search that fails in a later window
+comes after `FolderStarted`. Do not expect the two events in pairs.
 `MessageProgress` counts processed UIDs, committed or not.
 
-`SyncReport` (`events.rs:54-62`) holds `outcome`, `messages_added` (new message rows),
+`SyncReport` (`events.rs:55-64`) holds `outcome`, `messages_added` (new message rows),
 `placements_added` (new placements), `folders_completed`, `folders_failed`,
-`skipped_messages` and `archive_error`. A known message adds a placement but no message
-(`events.rs:65-68`). The two counts include only work whose batch was committed: results wait
+`skipped_messages`, `skipped_messages_unlisted` and `archive_error`. A known message adds a
+placement but no message (`events.rs:67-70`). `skipped_messages` lists at most
+`MAX_LISTED_SKIPPED_MESSAGES` = 1000 skips (`mod.rs:25`); every later skip only adds 1 to
+`skipped_messages_unlisted` (`events.rs:72-78`), so a server that fails every fetch cannot grow
+the report without bound. The two counts include only work whose batch was committed: results wait
 in the folder walk and are folded into the report by `commit_batch` and `complete_folder`
-(`folder.rs:135-147`). After `Failed(Archive)` they leave out the rolled-back batch.
+(`folder.rs:160-172`). After `Failed(Archive)` they leave out the rolled-back batch.
 
 ## `ArchiveSink` contract
 
@@ -160,7 +174,7 @@ in the folder walk and are folded into the report by `commit_batch` and `complet
       (`archiver.rs:71-73`). Otherwise `MessageAnalyzer::analyze`, then `record_message`
       (`archiver.rs:74-86`).
    3. `record_placement` (`archiver.rs:51-62`).
-   A failure drops the batch, which rolls it back.
+      A failure drops the batch, which rolls it back.
 3. `commit_batch` runs `CatalogBatch::commit` with the cursor as `FolderMark`
    (`mod.rs:119-125`).
 4. `complete_folder` runs `CatalogBatch::complete`, which also removes old-UIDVALIDITY

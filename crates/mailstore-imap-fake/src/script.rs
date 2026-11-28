@@ -22,6 +22,9 @@ pub enum Fault {
     CloseDuringExamineOf(&'static str),
     CloseDuringSearchOf(&'static str),
     FloodSearchOf(&'static str),
+    EndlessSearchOf(&'static str),
+    EndlessList,
+    EndlessFetchOf(u32),
 }
 
 #[derive(Clone, Debug)]

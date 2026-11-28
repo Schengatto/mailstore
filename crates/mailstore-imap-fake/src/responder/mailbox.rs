@@ -1,9 +1,7 @@
+use super::faults::{endless_reply, search_flood};
 use super::{ConnectionState, Reply, completed, tagged};
 use crate::request::Request;
 use crate::script::{FakeAccount, FakeFolder, FakeScript, Fault};
-
-const SEARCH_FLOOD_LINES: usize = 2000;
-const SEARCH_FLOOD_WIDTH: usize = 50;
 
 pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &FakeScript) -> Reply {
     if !state.authenticated {
@@ -11,6 +9,9 @@ pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &Fak
     }
     if script.closes_during(request, state.selected.as_deref()) {
         return Reply::Close(b"* BYE server shutting down\r\n".to_vec());
+    }
+    if let Some(endless) = endless_reply(request, state.selected.as_deref(), script) {
+        return endless;
     }
     let account = &script.account;
     Reply::Send(match request.verb.as_str() {
@@ -118,19 +119,6 @@ fn uid_range(set: &str, highest_uid: u32) -> Option<(u32, u32)> {
     let first = parse_bound(first, highest_uid)?;
     let last = parse_bound(last, highest_uid)?;
     Some((first.min(last), first.max(last)))
-}
-
-fn search_flood(folder: &FakeFolder, highest_uid: u32) -> String {
-    let line: String = folder
-        .messages
-        .iter()
-        .map(|message| message.uid)
-        .chain([highest_uid + 1000])
-        .cycle()
-        .take(SEARCH_FLOOD_WIDTH)
-        .map(|uid| format!(" {uid}"))
-        .collect();
-    format!("* SEARCH{line}\r\n").repeat(SEARCH_FLOOD_LINES)
 }
 
 fn search_reply(request: &Request, folder: &FakeFolder, flood: bool) -> Vec<u8> {
