@@ -1,10 +1,13 @@
 #![allow(dead_code)]
 
+pub mod memory_sink;
+pub mod recording_observer;
+
 use std::num::NonZeroU16;
 
 use mailstore_imap::{
-    ConnectionSettings, Credentials, ImapError, ReadOnlySession, ServerEndpoint, Timeouts, TlsMode,
-    TlsTrust,
+    ArchiveSink, ConnectionSettings, Credentials, ImapError, ReadOnlySession, ServerEndpoint,
+    SyncCancel, SyncEngine, SyncObserver, SyncReport, SyncRequest, Timeouts, TlsMode, TlsTrust,
 };
 use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, FakeScript, Fault, ListenMode};
 use secrecy::SecretString;
@@ -63,8 +66,8 @@ pub async fn start_walk_server(mode: ListenMode) -> FakeImapServer {
         .expect("fake server starts")
 }
 
-pub async fn start_archive_server(fault: Option<Fault>) -> FakeImapServer {
-    let script = FakeScript::new(ListenMode::ImplicitTls, archive_account());
+pub async fn start_faulty_server(account: FakeAccount, fault: Option<Fault>) -> FakeImapServer {
+    let script = FakeScript::new(ListenMode::ImplicitTls, account);
     let script = match fault {
         Some(fault) => script.with_fault(fault),
         None => script,
@@ -72,6 +75,10 @@ pub async fn start_archive_server(fault: Option<Fault>) -> FakeImapServer {
     FakeImapServer::start(script)
         .await
         .expect("fake server starts")
+}
+
+pub async fn start_archive_server(fault: Option<Fault>) -> FakeImapServer {
+    start_faulty_server(archive_account(), fault).await
 }
 
 pub async fn open_archive_session(server: &FakeImapServer, timeouts: Timeouts) -> ReadOnlySession {
@@ -133,4 +140,54 @@ pub async fn open_session(
     tls_mode: TlsMode,
 ) -> Result<ReadOnlySession, ImapError> {
     open_session_with(server, tls_mode, Timeouts::default()).await
+}
+
+pub async fn start_sync_server(account: FakeAccount) -> FakeImapServer {
+    FakeImapServer::start(FakeScript::new(ListenMode::ImplicitTls, account))
+        .await
+        .expect("fake server starts")
+}
+
+pub async fn run_sync<S: ArchiveSink, O: SyncObserver>(
+    server: &FakeImapServer,
+    sink: &mut S,
+    observer: &O,
+) -> SyncReport {
+    run_sync_cancellable(server, sink, observer, SyncCancel::default()).await
+}
+
+pub struct SyncSetup<'a> {
+    pub timeouts: Timeouts,
+    pub credentials: &'a Credentials,
+}
+
+pub async fn run_sync_configured<S: ArchiveSink, O: SyncObserver>(
+    server: &FakeImapServer,
+    sink: &mut S,
+    observer: &O,
+    setup: SyncSetup<'_>,
+) -> SyncReport {
+    let settings = settings_for(server, TlsMode::Tls, setup.timeouts);
+    let request = SyncRequest {
+        settings: &settings,
+        credentials: setup.credentials,
+    };
+    SyncEngine::new(request, sink, observer, SyncCancel::default())
+        .run()
+        .await
+}
+
+pub async fn run_sync_cancellable<S: ArchiveSink, O: SyncObserver>(
+    server: &FakeImapServer,
+    sink: &mut S,
+    observer: &O,
+    cancel: SyncCancel,
+) -> SyncReport {
+    let settings = settings_for(server, TlsMode::Tls, Timeouts::default());
+    let credentials = password(USERNAME, PASSWORD);
+    let request = SyncRequest {
+        settings: &settings,
+        credentials: &credentials,
+    };
+    SyncEngine::new(request, sink, observer, cancel).run().await
 }

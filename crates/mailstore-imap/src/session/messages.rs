@@ -1,5 +1,7 @@
+use async_imap::imap_proto::{MailboxDatum, Response};
 use async_imap::types::{Fetch, Flag};
 use futures_util::{Stream, TryStreamExt};
+use std::collections::BTreeSet;
 use std::pin::pin;
 
 use super::ReadOnlySession;
@@ -52,14 +54,18 @@ pub struct FetchedMessage {
 
 impl ReadOnlySession {
     pub async fn search_uids(&mut self, range: UidRange) -> Result<Vec<u32>, ImapError> {
-        let found = self.inner.uid_search(range.search_query()).await?;
-        self.drain_unsolicited();
-        let mut uids: Vec<u32> = found
-            .into_iter()
-            .filter(|uid| range.contains(*uid))
-            .collect();
-        uids.sort_unstable();
-        Ok(uids)
+        let tag = self
+            .inner
+            .run_command(format!("UID SEARCH {}", range.search_query()))
+            .await?;
+        let mut uids = BTreeSet::new();
+        self.read_tagged_reply(&tag, |response| {
+            if let Response::MailboxData(MailboxDatum::Search(found)) = response {
+                uids.extend(found.iter().copied().filter(|uid| range.contains(*uid)));
+            }
+        })
+        .await?;
+        Ok(uids.into_iter().collect())
     }
 
     pub async fn fetch_message(&mut self, uid: u32) -> Result<FetchedMessage, ImapError> {

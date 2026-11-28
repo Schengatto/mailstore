@@ -97,7 +97,7 @@ impl Connection {
             return Ok(Flow::Continue);
         };
         self.record(&request);
-        if self.context.script.stalls_on(&request.verb) {
+        if self.context.script.stalls(&request) {
             pending::<()>().await;
         }
         let reply = respond(&request, &mut self.state, &self.context.script);

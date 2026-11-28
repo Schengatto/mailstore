@@ -1,29 +1,41 @@
 use super::{ConnectionState, Reply, completed, tagged};
 use crate::request::Request;
-use crate::script::{FakeAccount, FakeFolder, FakeScript};
+use crate::script::{FakeAccount, FakeFolder, FakeScript, Fault};
+
+const SEARCH_FLOOD_LINES: usize = 2000;
+const SEARCH_FLOOD_WIDTH: usize = 50;
 
 pub(super) fn reply(request: &Request, state: &mut ConnectionState, script: &FakeScript) -> Reply {
     if !state.authenticated {
         return Reply::Send(tagged(&request.tag, "NO not authenticated"));
     }
+    if script.closes_during(request, state.selected.as_deref()) {
+        return Reply::Close(b"* BYE server shutting down\r\n".to_vec());
+    }
     let account = &script.account;
     Reply::Send(match request.verb.as_str() {
+        "LIST" if script.has_fault(Fault::RejectList) => tagged(&request.tag, "NO list refused"),
         "LIST" => list_reply(request, account),
-        "EXAMINE" => examine_reply(request, state, account),
-        "STATUS" => status_reply(request, account),
-        _ => selected_reply(request, state, account),
+        "EXAMINE" => examine_reply(request, state, script),
+        "STATUS" => status_reply(request, script),
+        _ => selected_reply(request, state, script),
     })
 }
 
-fn selected_reply(request: &Request, state: &ConnectionState, account: &FakeAccount) -> Vec<u8> {
+fn selected_reply(request: &Request, state: &ConnectionState, script: &FakeScript) -> Vec<u8> {
     let selected = state
         .selected
         .as_deref()
-        .and_then(|name| account.folder(name));
+        .and_then(|name| script.account.folder(name));
     match selected {
         None => tagged(&request.tag, "NO no mailbox selected"),
-        Some(folder) if request.verb == "UID SEARCH" => search_reply(request, folder),
-        Some(folder) => fetch_reply(request, folder),
+        Some(folder) if request.verb == "UID SEARCH" && script.rejects_search_of(&folder.name) => {
+            tagged(&request.tag, "NO search refused")
+        }
+        Some(folder) if request.verb == "UID SEARCH" => {
+            search_reply(request, folder, script.floods_search_of(&folder.name))
+        }
+        Some(folder) => fetch_reply(request, folder, script),
     }
 }
 
@@ -48,33 +60,47 @@ fn selectable_folder<'a>(request: &Request, account: &'a FakeAccount) -> Option<
     account.folder(name).filter(|folder| folder.selectable)
 }
 
-fn examine_reply(request: &Request, state: &mut ConnectionState, account: &FakeAccount) -> Vec<u8> {
+fn examine_reply(request: &Request, state: &mut ConnectionState, script: &FakeScript) -> Vec<u8> {
     state.selected = None;
-    let Some(folder) = selectable_folder(request, account) else {
+    let Some(folder) = selectable_folder(request, &script.account) else {
         return tagged(&request.tag, "NO no such mailbox");
     };
+    if script.rejects_examine_of(&folder.name) {
+        return tagged(&request.tag, "NO examine refused");
+    }
     state.selected = Some(folder.name.clone());
+    let uid_next_line = if script.has_fault(Fault::OmitUidNext) {
+        String::new()
+    } else {
+        format!(
+            "* OK [UIDNEXT {}] predicted next UID\r\n",
+            folder.uid_next()
+        )
+    };
     let mut body = format!(
         "* {} EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n\
-         * OK [UIDVALIDITY {}] UIDs valid\r\n* OK [UIDNEXT {}] predicted next UID\r\n",
+         * OK [UIDVALIDITY {}] UIDs valid\r\n{uid_next_line}",
         folder.messages.len(),
         folder.uid_validity,
-        folder.uid_next()
     )
     .into_bytes();
     body.extend(tagged(&request.tag, "OK [READ-ONLY] EXAMINE completed"));
     body
 }
 
-fn status_reply(request: &Request, account: &FakeAccount) -> Vec<u8> {
-    let Some(folder) = selectable_folder(request, account) else {
+fn status_reply(request: &Request, script: &FakeScript) -> Vec<u8> {
+    let Some(folder) = selectable_folder(request, &script.account) else {
         return tagged(&request.tag, "NO no such mailbox");
     };
+    let uid_next_item = if script.has_fault(Fault::OmitUidNext) {
+        String::new()
+    } else {
+        format!(" UIDNEXT {}", folder.uid_next())
+    };
     let line = format!(
-        "* STATUS \"{}\" (MESSAGES {} UIDNEXT {} UIDVALIDITY {})\r\n",
+        "* STATUS \"{}\" (MESSAGES {}{uid_next_item} UIDVALIDITY {})\r\n",
         folder.name,
         folder.messages.len(),
-        folder.uid_next(),
         folder.uid_validity
     );
     completed(request, line.as_bytes())
@@ -94,7 +120,20 @@ fn uid_range(set: &str, highest_uid: u32) -> Option<(u32, u32)> {
     Some((first.min(last), first.max(last)))
 }
 
-fn search_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
+fn search_flood(folder: &FakeFolder, highest_uid: u32) -> String {
+    let line: String = folder
+        .messages
+        .iter()
+        .map(|message| message.uid)
+        .chain([highest_uid + 1000])
+        .cycle()
+        .take(SEARCH_FLOOD_WIDTH)
+        .map(|uid| format!(" {uid}"))
+        .collect();
+    format!("* SEARCH{line}\r\n").repeat(SEARCH_FLOOD_LINES)
+}
+
+fn search_reply(request: &Request, folder: &FakeFolder, flood: bool) -> Vec<u8> {
     let highest_uid = folder.uid_next() - 1;
     let range = match request.arguments.as_slice() {
         [keyword, set] if keyword.eq_ignore_ascii_case("UID") => uid_range(set, highest_uid),
@@ -111,13 +150,25 @@ fn search_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
         .collect();
     matching.sort_unstable();
     let uids: String = matching.iter().map(|uid| format!(" {uid}")).collect();
-    completed(request, format!("* SEARCH{uids}\r\n").as_bytes())
+    let flood_lines = if flood {
+        search_flood(folder, highest_uid)
+    } else {
+        String::new()
+    };
+    let reply = format!("{flood_lines}* SEARCH{uids}\r\n");
+    completed(request, reply.as_bytes())
 }
 
-fn fetch_reply(request: &Request, folder: &FakeFolder) -> Vec<u8> {
+fn fetch_reply(request: &Request, folder: &FakeFolder, script: &FakeScript) -> Vec<u8> {
     let Some(uid) = request.arguments.first().and_then(|uid| uid.parse().ok()) else {
         return tagged(&request.tag, "BAD invalid UID");
     };
+    if script.rejects_fetch_of(uid) {
+        return tagged(&request.tag, "NO fetch refused");
+    }
+    if script.empties_body_of(uid) {
+        return completed(request, b"");
+    }
     let found = folder
         .messages
         .iter()

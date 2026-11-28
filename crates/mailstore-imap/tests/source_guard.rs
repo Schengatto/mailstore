@@ -2,7 +2,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const REQUIRED_SOURCES: [&str; 3] = ["session/mod.rs", "session/messages.rs", "transport.rs"];
-const ALLOWED_RAW_COMMAND: &str = "run_command_and_check_ok(\"STARTTLS\", None)";
+const ALLOWED_RAW_COMMANDS: [&str; 4] = [
+    "run_command_and_check_ok(\"STARTTLS\", None)",
+    r#"run_command("LIST \"\" *")"#,
+    r#"run_command(format!("EXAMINE {}", quoted(folder)?))"#,
+    r#"run_command(format!("UID SEARCH {}", range.search_query()))"#,
+];
 const CLIENT_SESSION_OWNERS: [&str; 2] = ["credentials.rs", "session/mod.rs"];
 const MUTATING_METHODS: [&str; 19] = [
     "select",
@@ -114,8 +119,11 @@ fn session_source_calls_no_mutating_method() {
         Vec::<String>::new()
     );
     for (name, text) in production_sources() {
-        let unexpected =
-            text.matches("run_command").count() - text.matches(ALLOWED_RAW_COMMAND).count();
+        let allowed: usize = ALLOWED_RAW_COMMANDS
+            .iter()
+            .map(|command| text.matches(command).count())
+            .sum();
+        let unexpected = text.matches("run_command").count() - allowed;
         assert_eq!(unexpected, 0, "{name} issues a raw run_command");
     }
 }

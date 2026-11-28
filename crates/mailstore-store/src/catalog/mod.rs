@@ -11,13 +11,18 @@ mod keyed_connection;
 mod migrations;
 mod search;
 mod tombstones;
+mod writes;
 
 pub use key::CatalogKey;
 pub use search::{
-    CatalogSearch, MessageText, RebuildFailure, RebuildReport, SearchPage, SearchResults,
-    TextExtractor,
+    CatalogSearch, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport, SearchPage,
+    SearchResults, TextExtractor,
 };
 pub use tombstones::CatalogTombstones;
+pub use writes::{
+    AccountId, CatalogBatch, FolderId, FolderMark, FolderRecord, MessageMetadata, MessageRowId,
+    NewAccount, NewMessage, NewPlacement, PlacementOutcome, RecordedMessage,
+};
 
 pub(crate) const CATALOG_FILE: &str = "catalog.db";
 

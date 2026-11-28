@@ -1,6 +1,7 @@
 appimage
 appindicator
 archiver
+archivio
 argon
 attachmentword
 authenticationfailed
@@ -19,6 +20,7 @@ contentless
 cyae
 decryptor
 dedup
+dedups
 deks
 desynchronise
 dlltool
@@ -49,6 +51,7 @@ ispdb
 jnirnr
 jsdom
 junctioned
+letti
 libayatana
 libc
 librsvg
@@ -85,6 +88,7 @@ patchelf
 peekable
 perché
 pkce
+posta
 protonmail
 qkxze
 randomblob

@@ -1,3 +1,5 @@
+use crate::request::Request;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListenMode {
     ImplicitTls,
@@ -9,6 +11,17 @@ pub enum Fault {
     RefuseStartTls,
     SilentGreeting,
     StallOn(&'static str),
+    OmitUidNext,
+    StallExamineOf(&'static str),
+    StallFetchOf(u32),
+    RejectExamineOf(&'static str),
+    RejectFetchOf(u32),
+    EmptyBodyFor(u32),
+    RejectList,
+    RejectSearchOf(&'static str),
+    CloseDuringExamineOf(&'static str),
+    CloseDuringSearchOf(&'static str),
+    FloodSearchOf(&'static str),
 }
 
 #[derive(Clone, Debug)]
@@ -24,6 +37,7 @@ pub struct FakeFolder {
     pub selectable: bool,
     pub uid_validity: u32,
     pub messages: Vec<FakeMessage>,
+    pub uid_next_floor: u32,
 }
 
 impl FakeFolder {
@@ -33,6 +47,7 @@ impl FakeFolder {
             selectable: true,
             uid_validity,
             messages: Vec::new(),
+            uid_next_floor: 1,
         }
     }
 
@@ -52,6 +67,11 @@ impl FakeFolder {
         self
     }
 
+    pub fn with_uid_next(mut self, uid_next: u32) -> Self {
+        self.uid_next_floor = uid_next;
+        self
+    }
+
     pub fn not_selectable(mut self) -> Self {
         self.selectable = false;
         self
@@ -63,6 +83,7 @@ impl FakeFolder {
             .map(|message| message.uid)
             .max()
             .map_or(1, |highest| highest + 1)
+            .max(self.uid_next_floor)
     }
 }
 
@@ -124,9 +145,56 @@ impl FakeScript {
         self.faults.contains(&fault)
     }
 
-    pub(crate) fn stalls_on(&self, verb: &str) -> bool {
+    pub(crate) fn stalls(&self, request: &Request) -> bool {
+        let first_argument = request.arguments.first().map(String::as_str);
+        self.faults.iter().any(|fault| match fault {
+            Fault::StallOn(verb) => *verb == request.verb,
+            Fault::StallExamineOf(folder) => {
+                request.verb == "EXAMINE" && first_argument == Some(*folder)
+            }
+            Fault::StallFetchOf(uid) => {
+                request.verb == "UID FETCH" && first_argument == Some(uid.to_string().as_str())
+            }
+            _ => false,
+        })
+    }
+
+    pub(crate) fn rejects_examine_of(&self, folder: &str) -> bool {
         self.faults
             .iter()
-            .any(|fault| matches!(fault, Fault::StallOn(stalled) if *stalled == verb))
+            .any(|fault| matches!(fault, Fault::RejectExamineOf(rejected) if *rejected == folder))
+    }
+
+    pub(crate) fn rejects_search_of(&self, folder: &str) -> bool {
+        self.faults
+            .iter()
+            .any(|fault| matches!(fault, Fault::RejectSearchOf(rejected) if *rejected == folder))
+    }
+
+    pub(crate) fn floods_search_of(&self, folder: &str) -> bool {
+        self.faults
+            .iter()
+            .any(|fault| matches!(fault, Fault::FloodSearchOf(flooded) if *flooded == folder))
+    }
+
+    pub(crate) fn closes_during(&self, request: &Request, selected: Option<&str>) -> bool {
+        let first_argument = request.arguments.first().map(String::as_str);
+        self.faults.iter().any(|fault| match fault {
+            Fault::CloseDuringExamineOf(folder) => {
+                request.verb == "EXAMINE" && first_argument == Some(*folder)
+            }
+            Fault::CloseDuringSearchOf(folder) => {
+                request.verb == "UID SEARCH" && selected == Some(*folder)
+            }
+            _ => false,
+        })
+    }
+
+    pub(crate) fn rejects_fetch_of(&self, uid: u32) -> bool {
+        self.has_fault(Fault::RejectFetchOf(uid))
+    }
+
+    pub(crate) fn empties_body_of(&self, uid: u32) -> bool {
+        self.has_fault(Fault::EmptyBodyFor(uid))
     }
 }

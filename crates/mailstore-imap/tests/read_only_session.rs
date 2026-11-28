@@ -151,3 +151,61 @@ async fn stalled_command_hits_inactivity_timeout() {
     assert!(matches!(result, Err(ImapError::Timeout)));
     assert!(started.elapsed() < Duration::from_secs(2));
 }
+
+async fn search_inbox_with(fault: Fault) -> Result<Vec<u32>, ImapError> {
+    let server = start_archive_server(Some(fault)).await;
+    let mut session = open_archive_session(&server, Timeouts::default()).await;
+    assert!(session.examine("INBOX").await.is_ok());
+    let Ok(open) = UidRange::starting_at(1) else {
+        panic!("range should be valid");
+    };
+    session.search_uids(open).await
+}
+
+#[tokio::test]
+async fn rejected_search_is_an_error_not_an_empty_result() {
+    let uids = search_inbox_with(Fault::RejectSearchOf("INBOX")).await;
+
+    assert!(matches!(uids, Err(ImapError::Rejected(_))));
+}
+
+#[tokio::test]
+async fn search_cut_off_by_bye_reports_a_closed_connection() {
+    let uids = search_inbox_with(Fault::CloseDuringSearchOf("INBOX")).await;
+
+    assert!(matches!(uids, Err(ImapError::ConnectionClosed)));
+}
+
+#[tokio::test]
+async fn rejected_list_is_an_error_not_an_empty_list() {
+    let server = start_archive_server(Some(Fault::RejectList)).await;
+    let mut session = open_archive_session(&server, Timeouts::default()).await;
+
+    let folders = session.list_folders().await;
+
+    assert!(matches!(folders, Err(ImapError::Rejected(_))));
+}
+
+#[tokio::test]
+async fn examine_cut_off_by_bye_reports_a_closed_connection() {
+    let server = start_archive_server(Some(Fault::CloseDuringExamineOf("INBOX"))).await;
+    let mut session = open_archive_session(&server, Timeouts::default()).await;
+
+    let state = session.examine("INBOX").await;
+
+    assert!(matches!(state, Err(ImapError::ConnectionClosed)));
+}
+
+#[tokio::test]
+async fn flooded_search_keeps_only_distinct_uids_in_range() {
+    let server = start_archive_server(Some(Fault::FloodSearchOf("INBOX"))).await;
+    let mut session = open_archive_session(&server, Timeouts::default()).await;
+    assert!(session.examine("INBOX").await.is_ok());
+    let Ok(bounded) = UidRange::between(2, 3) else {
+        panic!("range should be valid");
+    };
+
+    let uids = session.search_uids(bounded).await;
+
+    assert!(matches!(uids.as_deref(), Ok([2, 3])));
+}

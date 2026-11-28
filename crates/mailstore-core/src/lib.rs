@@ -1,3 +1,4 @@
+mod catalog_sink;
 mod clock;
 mod error;
 mod idle_timeout;
@@ -7,6 +8,7 @@ mod temp_attachments;
 mod unlocked_vault;
 mod watchdog;
 
+pub use catalog_sink::{CatalogSink, SinkArchive};
 pub use clock::{Clock, SystemClock};
 pub use error::CoreError;
 pub use idle_timeout::IdleTimeout;
