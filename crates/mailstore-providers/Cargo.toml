@@ -23,7 +23,7 @@ sha2 = "0.11.1"
 specta = { version = "=2.0.0-rc.28", features = ["derive"], optional = true }
 subtle = "2.6.1"
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["net", "time", "io-util", "rt"] }
+tokio = { version = "1.54.1", features = ["net", "time", "io-util", "rt", "macros"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 toml = { version = "1.2.2", default-features = false, features = ["std", "parse", "serde"] }
 url = "2.5.9"

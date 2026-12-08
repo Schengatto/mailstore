@@ -10,7 +10,7 @@ use super::CALLBACK_PATH;
 use crate::oauth::authorization::CallbackParameters;
 use crate::oauth::error::OAuthError;
 
-const HEAD_DEADLINE: Duration = Duration::from_secs(10);
+const HEAD_DEADLINE: Duration = Duration::from_secs(2);
 const DRAIN_DEADLINE: Duration = Duration::from_millis(200);
 const HEAD_LIMIT: usize = 8 * 1024;
 const READ_CHUNK: usize = 1024;

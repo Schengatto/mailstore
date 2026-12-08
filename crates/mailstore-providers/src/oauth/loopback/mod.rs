@@ -5,6 +5,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinSet;
 
 use super::authorization::CallbackParameters;
 use super::error::OAuthError;
@@ -14,6 +15,7 @@ use request::Reply;
 pub const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
 
 const CALLBACK_PATH: &str = "/callback";
+const MAX_CONNECTIONS: usize = 8;
 
 #[derive(Debug)]
 pub struct LoopbackRedirect {
@@ -48,14 +50,22 @@ impl LoopbackRedirect {
     }
 
     async fn serve(&self) -> Result<CallbackParameters, OAuthError> {
+        let mut connections = JoinSet::new();
         loop {
-            let stream = match self.listener.accept().await {
-                Ok((stream, _)) => stream,
-                Err(error) if is_transient(&error) => continue,
-                Err(error) => return Err(OAuthError::RedirectUnavailable(error)),
-            };
-            if let Some(outcome) = answer(stream).await {
-                return outcome;
+            let accepting = connections.len() < MAX_CONNECTIONS;
+            tokio::select! {
+                accepted = self.listener.accept(), if accepting => match accepted {
+                    Ok((stream, _)) => {
+                        connections.spawn(answer(stream));
+                    }
+                    Err(error) if is_transient(&error) => {}
+                    Err(error) => return Err(OAuthError::RedirectUnavailable(error)),
+                },
+                Some(finished) = connections.join_next() => {
+                    if let Ok(Some(outcome)) = finished {
+                        return outcome;
+                    }
+                }
             }
         }
     }
@@ -83,8 +93,10 @@ fn is_transient(error: &io::Error) -> bool {
 async fn answer(mut stream: TcpStream) -> Option<Result<CallbackParameters, OAuthError>> {
     match request::read_callback_target(&mut stream).await {
         Ok(target) => {
-            request::respond(&mut stream, Reply::Page).await;
-            Some(request::callback_parameters(&target))
+            let outcome = request::callback_parameters(&target);
+            let reply = if outcome.is_ok() { Reply::Page } else { Reply::BadRequest };
+            request::respond(&mut stream, reply).await;
+            Some(outcome)
         }
         Err(reply) => {
             request::respond(&mut stream, reply).await;

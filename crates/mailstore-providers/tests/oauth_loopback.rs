@@ -131,8 +131,9 @@ async fn answers_bad_request_for_malformed_request_line_and_keeps_waiting() {
 async fn duplicated_state_is_malformed() {
     let (address, waiting) = start_waiting().await;
 
-    send_raw(address, &get("/callback?code=c&state=one&state=two")).await;
+    let response = send_raw(address, &get("/callback?code=c&state=one&state=two")).await;
 
+    assert!(status_line(&response).contains("400"));
     assert!(matches!(
         waiting.await.unwrap(),
         Err(OAuthError::MalformedCallback)
@@ -176,4 +177,15 @@ async fn callback_parameters_debug_hides_values() {
 
     assert!(!rendered.contains("CODE-CANARY"));
     assert!(!rendered.contains("STATE-CANARY"));
+}
+
+#[tokio::test]
+async fn idle_connection_does_not_delay_the_callback() {
+    let (address, waiting) = start_waiting().await;
+    let _idle = TcpStream::connect(address).await.unwrap();
+
+    send_raw(address, &get("/callback?code=c&state=s")).await;
+    let outcome = tokio::time::timeout(Duration::from_secs(1), waiting).await;
+
+    assert!(outcome.unwrap().unwrap().unwrap().code.is_some());
 }
