@@ -90,7 +90,6 @@ fn malformed_file_is_a_vault_error() {
     assert!(matches!(outcome, Err(StoreError::Vault(_))));
 }
 
-#[cfg(unix)]
 #[test]
 fn directory_named_like_the_vault_is_rejected() {
     let root = tempfile::tempdir().unwrap();
