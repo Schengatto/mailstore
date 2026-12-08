@@ -4,9 +4,7 @@ use url::Url;
 
 use super::entry::{AuthMethod, Provider};
 use super::error::EntryProblem;
-
-const MAX_HOST_NAME_LENGTH: usize = 253;
-const MAX_HOST_LABEL_LENGTH: usize = 63;
+use super::host::is_valid_host_name;
 
 pub(crate) fn validate_provider(provider: &Provider) -> Result<(), EntryProblem> {
     validate_identity(provider)?;
@@ -34,7 +32,7 @@ fn validate_identity(provider: &Provider) -> Result<(), EntryProblem> {
 
 fn validate_server(provider: &Provider) -> Result<(), EntryProblem> {
     match &provider.imap {
-        Some(imap) if is_host_name(&imap.host) => Ok(()),
+        Some(imap) if is_valid_host_name(&imap.host) => Ok(()),
         Some(imap) => Err(EntryProblem::InvalidHost(imap.host.clone())),
         None if provider.domains.is_empty() => Ok(()),
         None => Err(EntryProblem::DomainsWithoutServer),
@@ -74,19 +72,6 @@ fn is_provider_id(id: &str) -> bool {
         && characters.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-fn is_host_name(text: &str) -> bool {
-    (1..=MAX_HOST_NAME_LENGTH).contains(&text.len()) && text.split('.').all(is_host_label)
-}
-
-fn is_host_label(label: &str) -> bool {
-    (1..=MAX_HOST_LABEL_LENGTH).contains(&label.len())
-        && label
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        && !label.starts_with('-')
-        && !label.ends_with('-')
-}
-
 fn is_email_domain(text: &str) -> bool {
-    is_host_name(text) && text.contains('.')
+    is_valid_host_name(text) && text.contains('.')
 }

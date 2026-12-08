@@ -2336,6 +2336,8 @@ name = "mailstore-providers"
 version = "0.2.1"
 dependencies = [
  "serde",
+ "serde_json",
+ "specta",
  "thiserror 2.0.21",
  "toml 1.2.2+spec-1.1.0",
  "url",

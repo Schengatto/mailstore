@@ -3,6 +3,8 @@ use std::num::NonZeroU16;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "ipc", derive(serde::Serialize, specta::Type))]
+#[cfg_attr(feature = "ipc", serde(rename_all(serialize = "camelCase")))]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Provider {
@@ -16,6 +18,7 @@ pub struct Provider {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "ipc", derive(serde::Serialize, specta::Type))]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct ImapServer {
@@ -25,6 +28,7 @@ pub struct ImapServer {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "ipc", derive(serde::Serialize, specta::Type))]
 pub enum TlsMode {
     #[serde(rename = "tls")]
     Tls,
@@ -33,6 +37,7 @@ pub enum TlsMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[cfg_attr(feature = "ipc", derive(serde::Serialize, specta::Type))]
 pub enum AuthMethod {
     #[serde(rename = "password")]
     Password,
