@@ -1,5 +1,9 @@
+use std::net::SocketAddr;
+
 use mailstore_oauth_fake::FakeAuthorizationServer;
 use mailstore_providers::{ClientRegistry, OAuthClient, OAuthClientKind, ProviderCatalog, TokenClient};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 pub const MICROSOFT_CLIENT_ID: &str = "test-microsoft-id";
 pub const GOOGLE_CLIENT_ID: &str = "test-google-id";
@@ -64,4 +68,12 @@ fn client_from(catalog: &ProviderCatalog) -> OAuthClient {
     )
     .client_for(catalog.by_id("fake").unwrap())
     .unwrap()
+}
+
+pub async fn send_raw(address: SocketAddr, request: &str) -> String {
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    let _ = stream.write_all(request.as_bytes()).await;
+    let mut response = Vec::new();
+    let _ = stream.read_to_end(&mut response).await;
+    String::from_utf8_lossy(&response).into_owned()
 }
