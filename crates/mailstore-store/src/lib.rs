@@ -1,4 +1,5 @@
 mod archive_lock;
+mod archive_usage;
 mod blob_store;
 mod catalog;
 mod digest;
@@ -21,12 +22,14 @@ pub use archive_lock::{
     ArchiveLock, DeviceId, HEARTBEAT_INTERVAL, LockHolder, LockOwner, STALE_AFTER, SystemWallClock,
     WallClock,
 };
+pub use archive_usage::{ArchiveUsage, archive_usage};
 pub use blob_store::BlobStore;
 pub use catalog::{
-    AccountId, Catalog, CatalogBatch, CatalogKey, CatalogSearch, CatalogTombstones, FolderId,
-    FolderMark, FolderRecord, MessageAnalyzer, MessageMetadata, MessageRowId, MessageText,
-    NewAccount, NewMessage, NewPlacement, PlacementOutcome, RebuildFailure, RebuildReport,
-    RecordedMessage, SearchPage, SearchResults, TextExtractor,
+    AccountChanges, AccountId, AccountRecord, Catalog, CatalogBatch, CatalogCounts, CatalogKey,
+    CatalogSearch, CatalogTombstones, FolderId, FolderMark, FolderRecord, IntegrityOutcome,
+    MessageAnalyzer, MessageMetadata, MessageRowId, MessageText, NewAccount, NewMessage,
+    NewPlacement, PlacementOutcome, RebuildFailure, RebuildReport, RecordedMessage, SearchPage,
+    SearchResults, TextExtractor,
 };
 pub use digest::MessageDigest;
 pub use error::StoreError;

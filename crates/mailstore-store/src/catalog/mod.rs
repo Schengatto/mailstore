@@ -6,14 +6,19 @@ use rusqlite::Connection;
 use self::keyed_connection::{Mode, connect};
 use crate::error::StoreError;
 
+mod accounts;
 mod key;
 mod keyed_connection;
+mod maintenance;
 mod migrations;
 mod search;
+mod settings;
 mod tombstones;
 mod writes;
 
+pub use accounts::{AccountChanges, AccountRecord};
 pub use key::CatalogKey;
+pub use maintenance::{CatalogCounts, IntegrityOutcome};
 pub use search::{
     CatalogSearch, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport, SearchPage,
     SearchResults, TextExtractor,

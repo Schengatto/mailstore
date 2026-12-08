@@ -286,8 +286,9 @@ supplies text. The result carries no snippets or highlights.
 The sync engine writes accounts, folders, messages and placements through `Catalog`. None of
 these calls takes or returns a `rusqlite` type.
 
-`AccountId`, `FolderId` and `MessageRowId` wrap a row id. Each has `get() -> i64` and no public
-constructor, so only the catalog can produce one.
+`AccountId`, `FolderId` and `MessageRowId` wrap a row id. Each has `get() -> i64`. Only
+`AccountId` has a public constructor, `AccountId::new(i64)`, so core can rebuild an id that
+comes from the UI. `FolderId` and `MessageRowId` come only from the catalog.
 
 ### Accounts and folders
 
@@ -351,6 +352,47 @@ for a digest that has no `messages` row, and passes both values to `NewMessage`.
 
 `MessageMetadata` has `message_id`, `to_addresses`, `cc_addresses`, `sent_at` and
 `has_attachments`. Its `Default` is empty.
+
+### Accounts
+
+Only core builds these inputs.
+
+- `create_account(&NewAccount, password) -> AccountId` inserts the `accounts` row and the
+  `credentials` row in one transaction. `add_account` stays for the sync engine tests and
+  inserts no credential.
+- `account(id) -> Option<AccountRecord>` and `accounts() -> Vec<AccountRecord>`, ordered by id.
+  `AccountRecord` has `id`, `provider_id`, `display_name`, `kind`, `host`, `port`, `use_tls`,
+  `username` and `last_sync_at`. It never holds the password.
+- `update_account(id, &AccountChanges) -> bool` rewrites `display_name`, `host`, `port`,
+  `use_tls` and `username`. `false` means the row does not exist. The provider is immutable.
+- `set_credential(id, password)` inserts or replaces the password.
+- `delete_account(id) -> bool` deletes the row. `folders`, `placements`, `credentials` and
+  `oauth_tokens` go by `ON DELETE CASCADE`. `messages` rows stay.
+
+`use_tls` means implicit TLS. `1` is TLS from the first byte and `0` is STARTTLS. The schema
+has no security column and plaintext IMAP cannot be stored.
+
+### Settings
+
+`get_setting(key) -> Option<String>` and `put_setting(key, value)`, an upsert into
+`settings`. Core owns the key strings.
+
+### Maintenance
+
+- `counts() -> CatalogCounts` with the row counts of `accounts`, `folders`, `messages` and
+  `placements`.
+- `check_integrity(encrypted) -> IntegrityOutcome { problems }` runs `PRAGMA integrity_check`,
+  and `PRAGMA cipher_integrity_check` when `encrypted` is true. Every row that is not `ok`
+  counts as a problem. The count stops at 100 and no problem text is returned, because the
+  text can quote row content.
+- `vacuum()` runs `VACUUM`. It leaves no side file, so the checks in `keyed_connection.rs`
+  still pass on the next open.
+
+### Archive usage
+
+`archive_usage(root) -> ArchiveUsage { catalog_bytes, blob_bytes }` is a free function. It
+checks the archive root, reads the size of `catalog.db` and sums the regular files under
+`blobs/`. It does not follow symbolic links.
 
 ## Errors
 
