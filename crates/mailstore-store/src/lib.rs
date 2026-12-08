@@ -11,6 +11,7 @@ mod sealing;
 mod stored;
 mod temp_files;
 mod tombstones;
+mod vault_file;
 mod verified_reader;
 
 #[cfg(test)]
@@ -33,4 +34,5 @@ pub use message_ref::MessageRef;
 pub use sealing::BlobSealing;
 pub use stored::Stored;
 pub use tombstones::{MemoryTombstones, Tombstones};
+pub use vault_file::{VAULT_FILE, read_vault_header, replace_vault_header, write_new_vault_header};
 pub use verified_reader::VerifiedBlobReader;

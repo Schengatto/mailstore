@@ -1,5 +1,27 @@
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
+
+use tempfile::{Builder, NamedTempFile};
+
+pub(crate) fn stage_synced(
+    root: &Path,
+    prefix: &str,
+    suffix: &str,
+    bytes: &[u8],
+) -> io::Result<NamedTempFile> {
+    let mut staged = Builder::new()
+        .prefix(prefix)
+        .suffix(suffix)
+        .tempfile_in(root)?;
+    staged.write_all(bytes)?;
+    staged.as_file().sync_all()?;
+    Ok(staged)
+}
+
+pub(crate) fn sync_published(root: &Path, published: &Path) -> io::Result<()> {
+    sync_published_entry(published)?;
+    sync_directory(root)
+}
 
 #[cfg(unix)]
 pub(crate) fn sync_directory(directory: &Path) -> io::Result<()> {

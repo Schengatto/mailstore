@@ -175,6 +175,21 @@ first.
 The recovery slot and the DEK stay unchanged. If any step fails, the header is not
 modified.
 
+## File I/O
+
+`mailstore-store` reads and writes the header as `vault.json` in the archive root.
+
+- `read_vault_header` opens the file without following links and reads at most 64 KiB.
+  A longer file, a symbolic link or a directory returns `UnexpectedEntry`. A missing file
+  returns `VaultMissing`. A malformed header returns `StoreError::Vault`.
+- `write_new_vault_header` stages `.vault-<random>.partial` in the archive root, syncs it
+  and publishes it without replacing anything. An existing `vault.json` returns
+  `VaultExists` and stays intact.
+- `replace_vault_header` stages the same way and replaces `vault.json` atomically.
+  Password change uses it.
+- Both writers sync the published file and the archive root directory.
+- A staging file left by a crash is removed by `ArchiveLock::acquire`.
+
 ## What is never stored
 
 - The DEK, the subkeys, the KEKs, the password and the recovery code in plaintext.
