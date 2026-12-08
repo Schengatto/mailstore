@@ -2340,12 +2340,25 @@ version = "0.2.1"
 name = "mailstore-providers"
 version = "0.2.1"
 dependencies = [
+ "base64 0.23.1",
+ "bytes",
+ "getrandom 0.4.3",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rustls",
+ "secrecy",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "specta",
+ "subtle",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
  "toml 1.2.2+spec-1.1.0",
  "url",
+ "webpki-roots",
 ]
 
 [[package]]
