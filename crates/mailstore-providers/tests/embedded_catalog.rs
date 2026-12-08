@@ -1,4 +1,4 @@
-use mailstore_providers::{AuthMethod, ProviderCatalog, TlsMode};
+use mailstore_providers::{AuthMethod, OAuthClientKind, ProviderCatalog, TlsMode};
 
 const INITIAL_IDS: [&str; 17] = [
     "gmail",
@@ -130,5 +130,39 @@ fn every_entry_with_a_server_has_a_help_url() {
 
     for provider in catalog.providers().iter().filter(|p| p.imap.is_some()) {
         assert!(provider.help_url.is_some(), "provider {}", provider.id);
+    }
+}
+
+#[test]
+fn oauth_providers_have_endpoints() {
+    let catalog = embedded();
+
+    let gmail = catalog.by_id("gmail").unwrap().oauth.as_ref().unwrap();
+    assert_eq!(gmail.client, OAuthClientKind::Google);
+    assert!(gmail.scopes.contains(&"https://mail.google.com/".to_owned()));
+    assert_eq!(
+        gmail.authorization_parameters.get("access_type").map(String::as_str),
+        Some("offline")
+    );
+    for id in ["outlook", "microsoft365"] {
+        let endpoints = catalog.by_id(id).unwrap().oauth.as_ref().unwrap();
+        assert_eq!(endpoints.client, OAuthClientKind::Microsoft, "provider {id}");
+        for scope in ["https://outlook.office.com/IMAP.AccessAsUser.All", "offline_access"] {
+            assert!(endpoints.scopes.iter().any(|s| s == scope), "provider {id}");
+        }
+    }
+}
+
+#[test]
+fn only_oauth_providers_have_endpoints() {
+    let catalog = embedded();
+
+    for provider in catalog.providers() {
+        assert_eq!(
+            provider.oauth.is_some(),
+            provider.auth_methods.contains(&AuthMethod::OAuth2),
+            "provider {}",
+            provider.id
+        );
     }
 }

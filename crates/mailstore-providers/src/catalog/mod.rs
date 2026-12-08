@@ -1,6 +1,7 @@
 mod entry;
 mod error;
 mod host;
+mod oauth_validation;
 mod validation;
 
 use std::collections::{HashMap, HashSet};
@@ -8,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use serde::de::Error as _;
 
 use entry::CatalogFile;
-pub use entry::{AuthMethod, ImapServer, Provider, TlsMode};
+pub use entry::{AuthMethod, ImapServer, OAuthClientKind, OAuthEndpoints, Provider, TlsMode};
 pub use error::{CatalogError, EntryProblem};
 pub use host::is_valid_host_name;
 use validation::validate_provider;
