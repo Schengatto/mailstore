@@ -6,6 +6,6 @@ pub use catalog::{
     ProviderCatalog, TlsMode, is_valid_host_name,
 };
 pub use oauth::{
-    AuthorizationErrorCode, AuthorizationState, ClientRegistry, OAuthClient, OAuthError,
-    PkceVerifier, TokenErrorCode,
+    AuthorizationCode, AuthorizationErrorCode, AuthorizationState, ClientRegistry, OAuthClient,
+    OAuthError, PkceVerifier, TokenClient, TokenErrorCode, TokenSet,
 };

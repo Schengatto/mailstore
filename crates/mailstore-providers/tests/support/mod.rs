@@ -69,3 +69,6 @@ security = "tls"
 "#
     )
 }
+
+#[cfg(test)]
+pub mod oauth;

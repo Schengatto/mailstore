@@ -2361,6 +2361,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "mailstore-oauth-fake",
  "rustls",
  "secrecy",
  "serde",

@@ -31,3 +31,7 @@ webpki-roots = "1.0.12"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+mailstore-oauth-fake = { path = "../mailstore-oauth-fake" }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
