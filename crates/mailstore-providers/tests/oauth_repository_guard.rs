@@ -131,6 +131,54 @@ fn loopback_binds_only_ipv4_loopback() {
     }
 }
 
+#[cfg(test)]
+fn planted_file_matches(needle: &str) -> bool {
+    let directory = tempfile::tempdir().unwrap();
+    let planted = directory.path().join("planted.rs");
+    fs::write(&planted, format!("let value = \"{needle}\";")).unwrap();
+    fs::write(directory.path().join("clean.rs"), "let value = 1;").unwrap();
+
+    let files = text_files_under(directory.path());
+
+    files_containing(&files, needle) == vec![planted.display().to_string()]
+}
+
+#[test]
+fn scanner_returns_the_file_planted_with_each_needle_kind() {
+    assert!(planted_file_matches(GOOGLE_CLIENT_SECRET_PREFIX));
+    for pattern in RELAXED_VERIFICATION_PATTERNS {
+        assert!(planted_file_matches(pattern), "{pattern}");
+    }
+    for pattern in LOOPBACK_FORBIDDEN_PATTERNS {
+        assert!(planted_file_matches(pattern), "{pattern}");
+    }
+}
+
+#[test]
+fn scanner_ignores_a_clean_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("clean.rs"), "let value = 1;").unwrap();
+
+    let files = text_files_under(directory.path());
+
+    assert_eq!(
+        files_containing(&files, GOOGLE_CLIENT_SECRET_PREFIX),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn repository_walk_reaches_this_guard_file() {
+    let guard_path = Path::new("crates")
+        .join("mailstore-providers")
+        .join("tests")
+        .join("oauth_repository_guard.rs");
+
+    let files = text_files_under(&repository_root());
+
+    assert!(files.iter().any(|file| file.path.ends_with(&guard_path)));
+}
+
 #[test]
 fn client_id_detector_flags_real_looking_identifiers_only() {
     let suffix = GOOGLE_CLIENT_ID_SUFFIX;
