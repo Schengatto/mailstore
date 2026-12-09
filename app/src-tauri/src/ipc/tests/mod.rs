@@ -13,7 +13,9 @@ use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 use super::{BINDINGS_RELATIVE_PATH, bindings_path, contract_builder, render_bindings};
 use crate::new_shared_session;
 
+mod contract;
 mod errors;
+mod harness;
 
 fn app_with(session: &SharedSession<SystemClock>) -> App<MockRuntime> {
     mock_builder()
@@ -45,7 +47,10 @@ fn call_vault_status(session: &SharedSession<SystemClock>) -> Result<Value, Valu
 fn vault_status_reports_locked_for_fresh_session() {
     let session = new_shared_session().unwrap();
 
-    assert_eq!(call_vault_status(&session), Ok(json!({ "locked": true })));
+    assert_eq!(
+        call_vault_status(&session),
+        Ok(json!({ "locked": true, "archive": null }))
+    );
 }
 
 #[test]
@@ -54,7 +59,10 @@ fn vault_status_reports_unlocked_after_unlock() {
     let header = create_plaintext_vault().unwrap();
     session.lock().unwrap().unlock_plaintext(&header).unwrap();
 
-    assert_eq!(call_vault_status(&session), Ok(json!({ "locked": false })));
+    assert_eq!(
+        call_vault_status(&session),
+        Ok(json!({ "locked": false, "archive": null }))
+    );
 }
 
 #[test]

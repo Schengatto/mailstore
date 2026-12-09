@@ -2270,11 +2270,14 @@ name = "mailstore-app"
 version = "0.2.1"
 dependencies = [
  "mailstore-core",
+ "mailstore-providers",
  "mailstore-store",
  "mailstore-vault",
+ "secrecy",
  "serde",
  "serde_json",
  "specta",
+ "specta-serde",
  "specta-typescript",
  "tauri",
  "tauri-build",

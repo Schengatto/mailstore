@@ -5,11 +5,91 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
+	archiveCreate: (root: string, protection: ProtectionInput, options?: InvokeOptions) => typedError<CreatedArchive, IpcError>(__TAURI_INVOKE("archive_create", { root, protection }, options)),
+	archiveOpen: (root: string, credential: CredentialInput, confirmTakeover: boolean, options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("archive_open", { root, credential, confirmTakeover }, options)),
+	archiveStats: (options?: InvokeOptions) => typedError<ArchiveStats, IpcError>(__TAURI_INVOKE("archive_stats", undefined, options)),
+	archiveIntegrity: (options?: InvokeOptions) => typedError<IntegrityReport, IpcError>(__TAURI_INVOKE("archive_integrity", undefined, options)),
+	archiveVacuum: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("archive_vacuum", undefined, options)),
 	vaultStatus: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_status", undefined, options)),
+	vaultUnlock: (credential: CredentialInput, options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_unlock", { credential }, options)),
+	vaultLock: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_lock", undefined, options)),
+	vaultChangePassword: (current: CredentialInput, newPassword: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("vault_change_password", { current, newPassword }, options)),
+	providersList: (options?: InvokeOptions) => __TAURI_INVOKE<Provider_Serialize[]>("providers_list", undefined, options),
+	providersGet: (id: string, options?: InvokeOptions) => typedError<Provider_Serialize | null, IpcError>(__TAURI_INVOKE("providers_get", { id }, options)),
+	providersResolve: (email: string, options?: InvokeOptions) => typedError<Provider_Serialize | null, IpcError>(__TAURI_INVOKE("providers_resolve", { email }, options)),
+	accountsList: (options?: InvokeOptions) => typedError<Account[], IpcError>(__TAURI_INVOKE("accounts_list", undefined, options)),
+	accountsGet: (id: AccountKey, options?: InvokeOptions) => typedError<Account, IpcError>(__TAURI_INVOKE("accounts_get", { id }, options)),
+	accountsCreate: (input: AccountCreateInput, options?: InvokeOptions) => typedError<Account, IpcError>(__TAURI_INVOKE("accounts_create", { input }, options)),
+	accountsUpdate: (id: AccountKey, input: AccountUpdateInput, options?: InvokeOptions) => typedError<Account, IpcError>(__TAURI_INVOKE("accounts_update", { id, input }, options)),
+	accountsDelete: (id: AccountKey, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("accounts_delete", { id }, options)),
+	settingsGet: (options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_get", undefined, options)),
+	settingsSet: (update: SettingUpdateInput, options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_set", { update }, options)),
 };
 
 /* Types */
+export type Account = {
+	id: number,
+	providerId: string,
+	displayName: string,
+	host: string,
+	port: number,
+	security: ConnectionSecurity,
+	username: string,
+	lastSyncAt: number | null,
+};
+
+export type AccountCreateInput = {
+	providerId: string,
+	displayName: string,
+	username: string,
+	password: string,
+	server: ServerInput | null,
+};
+
+export type AccountKey = number;
+
+export type AccountUpdateInput = {
+	displayName: string,
+	username: string,
+	password: string | null,
+	server: ServerInput | null,
+};
+
+export type ArchiveInfo = {
+	encrypted: boolean,
+};
+
+export type ArchiveStats = {
+	accounts: number,
+	folders: number,
+	messages: number,
+	placements: number,
+	catalogBytes: number,
+	blobBytes: number,
+};
+
+export type AuthMethod = "password" | "app_password" | "oauth2";
+
+export type ConnectionSecurity = "tls" | "startTls";
+
+export type CreatedArchive = {
+	recoveryCode: string | null,
+};
+
+export type CredentialInput = { kind: "none" } | { kind: "password"; password: string } | { kind: "recoveryCode"; code: string };
+
+export type ImapServer = {
+	host: string,
+	port: number,
+	security: TlsMode,
+};
+
 export type InputField = "Root" | "Credential" | "Password" | "RecoveryCode" | "Email" | "ProviderId" | "DisplayName" | "Username" | "Server" | "Host" | "Port" | "AuthMethod" | "SettingValue" | "Takeover" | "PageLimit" | "Cursor";
+
+export type IntegrityReport = {
+	ok: boolean,
+	problems: number,
+};
 
 export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" };
 
@@ -20,8 +100,47 @@ export type LockHolderView = {
 	readable: boolean,
 };
 
+export type ProtectionInput = { kind: "password"; password: string } | { kind: "plaintext" };
+
+export type Provider = Provider_Serialize | Provider_Deserialize;
+
+export type Provider_Deserialize = {
+	id: string,
+	display_name: string,
+	domains?: string[],
+	imap?: ImapServer | null,
+	auth_methods: AuthMethod[],
+	help_url?: string | null,
+};
+
+export type Provider_Serialize = {
+	id: string,
+	displayName: string,
+	domains: string[],
+	imap: ImapServer | null,
+	authMethods: AuthMethod[],
+	helpUrl: string | null,
+};
+
+export type ServerInput = {
+	host: string,
+	port: number,
+	security: ConnectionSecurity,
+};
+
+export type SettingUpdateInput = { key: "theme"; value: ThemeView };
+
+export type SettingsView = {
+	theme: ThemeView | null,
+};
+
+export type ThemeView = "light" | "dark";
+
+export type TlsMode = "tls" | "starttls";
+
 export type VaultStatus = {
 	locked: boolean,
+	archive: ArchiveInfo | null,
 };
 
 /* Tauri Specta runtime */

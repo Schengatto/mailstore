@@ -6,7 +6,7 @@ use std::time::Duration;
 use mailstore_core::{
     CoreError, IdleTimeout, InputField, OpenCredential, OpenRequest, PreparedArchive, Protection,
 };
-use mailstore_store::{CATALOG_FILE, StoreError};
+use mailstore_store::{CATALOG_FILE, StoreError, VAULT_FILE};
 use mailstore_vault::{RecoveryCode, VaultError, VaultMode};
 use secrecy::{ExposeSecret, SecretString};
 use support::TEST_PARAMS;
@@ -224,13 +224,13 @@ fn idle_timeout_releases_the_lock() {
 #[test]
 fn failed_catalog_creation_removes_the_vault_file_and_allows_a_retry() {
     let root = TempDir::new().unwrap();
-    let blocker = root.path().join("catalog.db-journal");
+    let blocker = root.path().join(format!("{CATALOG_FILE}-journal"));
     std::fs::create_dir(&blocker).unwrap();
 
     let failed = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
 
     assert!(failed.is_err());
-    assert!(!root.path().join("vault.json").exists());
+    assert!(!root.path().join(VAULT_FILE).exists());
     assert!(!lock_file_exists(root.path()));
     std::fs::remove_dir(&blocker).unwrap();
     assert!(PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext).is_ok());

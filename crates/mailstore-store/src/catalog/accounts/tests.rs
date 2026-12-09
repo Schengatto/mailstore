@@ -80,7 +80,7 @@ fn accounts_are_listed_by_id() {
 fn update_of_a_missing_account_reports_false() {
     let (_root, catalog) = new_catalog();
     let updated = catalog
-        .update_account(AccountId(7), &changes_for("x@example.test"))
+        .update_account(AccountId::new(7),&changes_for("x@example.test"))
         .unwrap();
     assert!(!updated);
 }
