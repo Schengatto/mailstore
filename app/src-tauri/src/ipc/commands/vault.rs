@@ -1,20 +1,27 @@
 use std::sync::Arc;
 
-use mailstore_core::{LockOwner, SharedSession, SystemClock, change_password};
+use mailstore_core::{
+    CoreError, InputField, LockOwner, SharedSession, SystemClock, change_password,
+};
+use mailstore_vault::{VaultError, VaultMode};
 use tauri::State;
 
 use super::open::{OpenAttempt, open_and_install, remembered_root};
-use super::runtime::{blocking, lock_session};
+use super::runtime::{Session, blocking, lock_session};
 use crate::ipc::IpcError;
 use crate::ipc::dto::{CredentialInput, VaultStatus, calibrated_params, secret};
 
 #[tauri::command]
 #[specta::specta]
-pub fn vault_status(
+pub async fn vault_status(
     session: State<'_, SharedSession<SystemClock>>,
 ) -> Result<VaultStatus, IpcError> {
-    let guard = lock_session(&session)?;
-    Ok(VaultStatus::of(&guard))
+    let session = Arc::clone(&session);
+    blocking(move || {
+        let guard = lock_session(&session)?;
+        Ok(VaultStatus::of(&guard))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -63,8 +70,9 @@ pub async fn vault_change_password(
 ) -> Result<(), IpcError> {
     let session = Arc::clone(&session);
     blocking(move || {
+        require_open_encrypted_archive(&session)?;
         let current = current.into_parsed()?;
-        let new_password = secret(mailstore_core::InputField::Password, new_password)?;
+        let new_password = secret(InputField::Password, new_password)?;
         let params = calibrated_params()?;
         let mut guard = lock_session(&session)?;
         Ok(change_password(
@@ -75,4 +83,12 @@ pub async fn vault_change_password(
         )?)
     })
     .await
+}
+
+fn require_open_encrypted_archive(session: &Session) -> Result<(), IpcError> {
+    let mut guard = lock_session(session)?;
+    if guard.archive()?.header().mode() == VaultMode::Plaintext {
+        return Err(CoreError::from(VaultError::NotEncrypted).into());
+    }
+    Ok(())
 }

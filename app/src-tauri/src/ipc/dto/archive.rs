@@ -16,6 +16,14 @@ pub enum CredentialInput {
 }
 
 #[derive(Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveOpenInput {
+    pub root: String,
+    pub credential: CredentialInput,
+    pub confirm_takeover: bool,
+}
+
+#[derive(Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ProtectionInput {
     Password { password: String },

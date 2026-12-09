@@ -63,11 +63,11 @@ round trip through the generated bindings without a Tauri runtime.
 | Command | Arguments | Result | Kind |
 |---|---|---|---|
 | `archive_create` | `root: string`, `protection: ProtectionInput` | `CreatedArchive` (`recoveryCode`) | async |
-| `archive_open` | `root: string`, `credential: CredentialInput`, `confirmTakeover: boolean` | `VaultStatus` | async |
+| `archive_open` | `input: ArchiveOpenInput` (`root`, `credential`, `confirmTakeover`) | `VaultStatus` | async |
 | `archive_stats` | none | `ArchiveStats` | async |
 | `archive_integrity` | none | `IntegrityReport` | async |
 | `archive_vacuum` | none | `null` | async |
-| `vault_status` | none | `VaultStatus` | sync |
+| `vault_status` | none | `VaultStatus` | async |
 | `vault_unlock` | `credential: CredentialInput` | `VaultStatus` | async |
 | `vault_lock` | none | `VaultStatus` | async |
 | `vault_change_password` | `current: CredentialInput`, `newPassword: string` | `null` | async |
@@ -210,8 +210,17 @@ this contract for catalog lists. MAIL-41 ships only the shared pieces.
 
 - Every data command is `async` and runs its work through `blocking`
   (`tauri::async_runtime::spawn_blocking`) with clones of the `Arc`s taken from Tauri
-  `State`. No blocking work runs on the main thread. `vault_status` and the provider
-  commands are synchronous because they do no I/O.
+  `State`. No blocking work runs on the main thread. `vault_status` is `async` too: it
+  takes the session mutex, which a data command can hold for minutes. The provider
+  commands are synchronous because they do no I/O and take no lock.
+- `vault_change_password` checks the session first (`VaultLocked`, `NoArchiveOpen`,
+  `NotEncrypted`) under a short guard, then parses the secrets and calibrates Argon2id
+  outside the mutex, then takes the guard again for the change itself.
+- `archive_create` and `archive_open` resolve the root before any other file work. They
+  reject UNC and device paths (`\\host\share`, `\\?\`, `\\.\`), control characters and
+  path segments that end with `.` or a space, then canonicalize the root and check it
+  again, so a link to a network share is rejected too. Errors are
+  `InvalidInput { field: "Root" }`.
 - `with_archive` locks the session mutex, asks the session for `archive()` (which fails with
   `VaultLocked` while locked) and runs the closure with that access. The mutex is held for
   the whole call, VACUUM included.

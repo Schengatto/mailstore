@@ -9,8 +9,8 @@ pub use accounts::{
     Account, AccountCreateInput, AccountKey, AccountUpdateInput, ConnectionSecurity, ServerInput,
 };
 pub use archive::{
-    ArchiveInfo, ArchiveStats, CreatedArchive, CredentialInput, IntegrityReport, ProtectionInput,
-    VaultStatus,
+    ArchiveInfo, ArchiveOpenInput, ArchiveStats, CreatedArchive, CredentialInput, IntegrityReport,
+    ProtectionInput, VaultStatus,
 };
 pub use secret::{ParsedCredential, ParsedProtection, calibrated_params, secret};
 pub use settings::{SettingUpdateInput, SettingsView, ThemeView};

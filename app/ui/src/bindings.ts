@@ -6,7 +6,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	archiveCreate: (root: string, protection: ProtectionInput, options?: InvokeOptions) => typedError<CreatedArchive, IpcError>(__TAURI_INVOKE("archive_create", { root, protection }, options)),
-	archiveOpen: (root: string, credential: CredentialInput, confirmTakeover: boolean, options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("archive_open", { root, credential, confirmTakeover }, options)),
+	archiveOpen: (input: ArchiveOpenInput, options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("archive_open", { input }, options)),
 	archiveStats: (options?: InvokeOptions) => typedError<ArchiveStats, IpcError>(__TAURI_INVOKE("archive_stats", undefined, options)),
 	archiveIntegrity: (options?: InvokeOptions) => typedError<IntegrityReport, IpcError>(__TAURI_INVOKE("archive_integrity", undefined, options)),
 	archiveVacuum: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("archive_vacuum", undefined, options)),
@@ -57,6 +57,12 @@ export type AccountUpdateInput = {
 
 export type ArchiveInfo = {
 	encrypted: boolean,
+};
+
+export type ArchiveOpenInput = {
+	root: string,
+	credential: CredentialInput,
+	confirmTakeover: boolean,
 };
 
 export type ArchiveStats = {

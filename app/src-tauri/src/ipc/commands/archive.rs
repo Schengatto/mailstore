@@ -10,7 +10,7 @@ use super::open::{OpenAttempt, open_and_install};
 use super::runtime::{blocking, lock_session, with_archive};
 use crate::ipc::IpcError;
 use crate::ipc::dto::{
-    ArchiveStats, CreatedArchive, CredentialInput, IntegrityReport, ProtectionInput, VaultStatus,
+    ArchiveOpenInput, ArchiveStats, CreatedArchive, IntegrityReport, ProtectionInput, VaultStatus,
 };
 
 #[tauri::command]
@@ -39,24 +39,21 @@ pub async fn archive_create(
 
 #[tauri::command]
 #[specta::specta]
-#[allow(clippy::too_many_arguments)]
 pub async fn archive_open(
     session: State<'_, SharedSession<SystemClock>>,
     owner: State<'_, LockOwner>,
-    root: String,
-    credential: CredentialInput,
-    confirm_takeover: bool,
+    input: ArchiveOpenInput,
 ) -> Result<VaultStatus, IpcError> {
     let session = Arc::clone(&session);
     let owner = *owner;
     blocking(move || {
-        let credential = credential.into_parsed()?;
-        let root = PathBuf::from(root);
+        let credential = input.credential.into_parsed()?;
+        let root = PathBuf::from(input.root);
         let attempt = OpenAttempt {
             root: &root,
             owner,
             credential: &credential,
-            confirm_takeover,
+            confirm_takeover: input.confirm_takeover,
         };
         open_and_install(&session, &attempt)
     })
