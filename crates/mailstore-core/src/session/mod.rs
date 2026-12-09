@@ -6,13 +6,17 @@ use mailstore_vault::{Credential, VaultHeader};
 use crate::clock::Clock;
 use crate::error::CoreError;
 use crate::idle_timeout::IdleTimeout;
+use crate::open_archive::{OpenArchive, RememberedArchive};
 use crate::temp_attachments::TempAttachments;
 use crate::unlocked_vault::UnlockedVault;
+
+mod archive;
 
 enum SessionState {
     Locked,
     Unlocked {
         vault: UnlockedVault,
+        archive: Option<OpenArchive>,
         last_activity: Instant,
     },
 }
@@ -22,6 +26,15 @@ pub struct VaultSession<C: Clock> {
     idle_timeout: IdleTimeout,
     temp_attachments: TempAttachments,
     state: SessionState,
+    remembered: Option<RememberedArchive>,
+}
+
+fn release_archive(state: SessionState) -> Result<(), CoreError> {
+    let SessionState::Unlocked { vault, archive, .. } = state else {
+        return Ok(());
+    };
+    drop(vault);
+    archive.map_or(Ok(()), OpenArchive::release)
 }
 
 impl<C: Clock> VaultSession<C> {
@@ -31,6 +44,7 @@ impl<C: Clock> VaultSession<C> {
             idle_timeout,
             temp_attachments,
             state: SessionState::Locked,
+            remembered: None,
         }
     }
 
@@ -52,28 +66,32 @@ impl<C: Clock> VaultSession<C> {
         credential: Credential<'_>,
     ) -> Result<(), CoreError> {
         let vault = UnlockedVault::encrypted(header, credential)?;
-        self.install(vault);
+        self.install_state(vault, None);
         Ok(())
     }
 
     pub fn unlock_plaintext(&mut self, header: &VaultHeader) -> Result<(), CoreError> {
         let vault = UnlockedVault::plaintext(header)?;
-        self.install(vault);
+        self.install_state(vault, None);
         Ok(())
     }
 
-    fn install(&mut self, vault: UnlockedVault) {
+    fn install_state(&mut self, vault: UnlockedVault, archive: Option<OpenArchive>) {
         self.state = SessionState::Locked;
         let _ = self.temp_attachments.clear();
         self.state = SessionState::Unlocked {
             vault,
+            archive,
             last_activity: self.clock.now(),
         };
     }
 
     pub fn lock(&mut self) -> Result<(), CoreError> {
-        self.state = SessionState::Locked;
-        self.temp_attachments.clear()?;
+        let previous = std::mem::replace(&mut self.state, SessionState::Locked);
+        let released = release_archive(previous);
+        let cleared = self.temp_attachments.clear();
+        released?;
+        cleared?;
         Ok(())
     }
 
@@ -97,6 +115,7 @@ impl<C: Clock> VaultSession<C> {
             SessionState::Unlocked {
                 vault,
                 last_activity,
+                ..
             } => {
                 *last_activity = now;
                 Ok(vault)

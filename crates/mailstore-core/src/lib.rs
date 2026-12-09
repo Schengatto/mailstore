@@ -4,6 +4,7 @@ mod error;
 mod idle_timeout;
 mod input;
 mod lock_heartbeat;
+mod open_archive;
 mod paging;
 mod session;
 mod temp_attachments;
@@ -19,6 +20,10 @@ pub use input::{
 };
 pub use lock_heartbeat::{SharedArchiveLock, spawn_lock_heartbeat};
 pub use mailstore_store::{AccountId, DeviceId, LockHolder, LockOwner};
+pub use open_archive::{
+    ArchiveAccess, OpenArchive, OpenCredential, OpenRequest, PreparedArchive, Protection,
+    RememberedArchive,
+};
 pub use paging::{DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page, PageRequest, page_limit};
 pub use session::VaultSession;
 pub use temp_attachments::TempAttachments;

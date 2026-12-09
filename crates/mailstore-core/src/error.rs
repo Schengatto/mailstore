@@ -12,6 +12,8 @@ pub enum CoreError {
     NoArchiveOpen,
     #[error("invalid input: {0:?}")]
     InvalidInput(InputField),
+    #[error("the archive folder already contains archive data")]
+    ArchiveNotEmpty,
     #[error("unknown provider")]
     UnknownProvider,
     #[error("account not found")]
@@ -22,4 +24,10 @@ pub enum CoreError {
     Vault(#[from] mailstore_vault::VaultError),
     #[error("temporary attachment storage failed: {0}")]
     TempStorage(#[from] std::io::Error),
+}
+
+impl CoreError {
+    pub(crate) fn storage_io(error: std::io::Error) -> Self {
+        Self::Store(mailstore_store::StoreError::Io(error))
+    }
 }

@@ -60,6 +60,7 @@ type DataCommand = fn(&mut VaultSession<FakeClock>) -> Result<(), CoreError>;
 const DATA_COMMANDS: &[(&str, DataCommand)] = &[
     ("unlocked", |session| session.unlocked().map(|_| ())),
     ("record_activity", |session| session.record_activity()),
+    ("archive", |session| session.archive().map(|_| ())),
     ("temp_attachment_path", |session| {
         session.temp_attachment_path("report.pdf").map(|_| ())
     }),
@@ -101,4 +102,12 @@ fn every_data_command_fails_after_idle_timeout() {
     clock.advance(Duration::from_secs(60));
 
     assert_every_command_is_locked(&mut session);
+}
+
+#[test]
+fn no_archive_open_on_vault_only_session() {
+    let (mut session, _clock) = new_session();
+    unlock(&mut session);
+
+    assert!(matches!(session.archive(), Err(CoreError::NoArchiveOpen)));
 }

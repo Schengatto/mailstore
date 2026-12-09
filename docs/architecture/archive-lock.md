@@ -135,28 +135,34 @@ id only makes our own old locks look foreign, which the stale rule already handl
 - If `.lock` vanishes twice during acquire or take over, the call returns an I/O error
   (`WouldBlock`).
 
-## What MAIL-43 must wire
+## Wiring (MAIL-41)
 
-- Device id: `DeviceId::load_or_create(<app_data_dir>/device-id)` once at startup, then
-  `LockOwner::current(device_id)`.
-- Acquire before unlock (recommended default; the lease lifetime is MAIL-43's decision):
-  `ArchiveLock::acquire(archive_root, owner, SystemWallClock)` before the vault opens. It
-  also sweeps temp files, so no separate blob sweep.
-- In use: on `ArchiveInUse { holder, stale }` show a dialog with the holder (device id, pid,
+`mailstore-core` wires the lock into the vault session. MAIL-43 keeps only the dialogs.
+
+- Owner: the app loads `DeviceId::load_or_create(<app_data_dir>/device-id)` once at startup
+  and passes `LockOwner::current(device_id)` to every open and create call. The session does
+  not store it.
+- Acquire before unlock: `PreparedArchive::open` and `PreparedArchive::create` call
+  `ArchiveLock::acquire(archive_root, owner, SystemWallClock)` before the key derivation.
+  This also sweeps temp files. With a confirmed takeover, `OpenRequest::takeover` makes it
+  call `ArchiveLock::take_over` with the holder.
+- Heartbeat: it starts after the catalog opens, through `spawn_lock_heartbeat(&lock,
+  HEARTBEAT_INTERVAL)` on a `SharedArchiveLock`. Any earlier error drops the lock, which
+  releases it.
+- Guard writes: `ArchiveAccess::ensure_writable()` calls `ensure_held()`. A lost lock gives
+  `ArchiveLockLost`.
+- Release: `VaultSession::lock()` drops the keys, then releases the lock (`Arc::try_unwrap`,
+  `Mutex::into_inner` with poison recovery, `release()`; `Drop` if another reference
+  exists), then clears the temp files. It runs on explicit lock, idle timeout, app exit and
+  session drop.
+
+MAIL-43 still owns:
+
+- The in-use dialog: on `ArchiveInUse { holder, stale }` show the holder (device id, pid,
   heartbeat time, `is_readable`) and `stale`. Only a stale holder offers "take over".
-- Confirmed takeover: after the user confirms, `ArchiveLock::take_over(archive_root, owner,
-  SystemWallClock, &holder)` with exactly the holder the user saw. A new `ArchiveInUse`
-  means the holder changed: show the dialog again.
-- Heartbeat: wrap the lock in `SharedArchiveLock` and call
-  `spawn_lock_heartbeat(&lock, HEARTBEAT_INTERVAL)`.
-- Guard writes: `ensure_held()` before every write. `ArchiveLockLost` means stop writing and
-  tell the user. The heartbeat thread exits silently on loss, so also poll `ensure_held()`
-  or `JoinHandle::is_finished()` on a timer to show the notice.
+- A new `ArchiveInUse` after a confirmed takeover means the holder changed: show the dialog
+  again.
+- The lost-lock notice. The heartbeat thread exits silently on loss, so poll
+  `ensure_writable()` on a timer to show it.
 - Unplugged drive: `ArchiveUnavailable` from `refresh` is not a loss. Use the existing
   "drive missing" UI.
-- Release (recommended default: when the vault locks, the archive closes and on
-  `RunEvent::Exit`; the lease lifetime is MAIL-43's decision): dropping the last strong
-  `Arc` of the `SharedArchiveLock` releases through `Drop`. That is best effort and swallows
-  errors, and the heartbeat thread exits on its next tick. For an explicit release that
-  reports errors, use `Arc::try_unwrap` (retry briefly if it fails because the heartbeat
-  tick holds a reference), then `Mutex::into_inner` with poison recovery, then `release()`.

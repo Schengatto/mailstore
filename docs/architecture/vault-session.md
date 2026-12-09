@@ -24,14 +24,30 @@ An archive in plaintext mode uses the same state machine. Its `UnlockedVault` ho
 subkeys (`subkeys()` returns `None`). Opening an encrypted header as plaintext fails with
 `CredentialRequired`.
 
+## Archive ownership
+
+The session owns the open archive: `Unlocked` holds `archive: Option<OpenArchive>` (root,
+vault header, shared archive lock). The vault-only constructors `unlock_encrypted` and
+`unlock_plaintext` leave it `None`; a data command then fails with `NoArchiveOpen`.
+
+- `PreparedArchive::open` and `PreparedArchive::create` run outside the session mutex: they
+  take the archive lock first, then derive keys and open the catalog, then start the
+  heartbeat. `VaultSession::install` moves the result in.
+- `begin_open()` locks the current state first, so reopening the same root never collides
+  with the session's own `.lock`.
+- `remembered()` returns the root and mode of the last installed archive. Only `install`
+  sets it and `lock()` keeps it, so a credential alone can reopen it. It is not persisted.
+- Core never calibrates Argon2id: `Protection::Password` carries the parameters.
+
 ## What lock releases
 
+- The archive lock: `.lock` is removed (`release()`, or `Drop` as fallback).
 - The subkeys. `Subkeys` wraps `SecretBox`, which zeroizes on drop. The DEK never outlives
   `unlock_encrypted`: it is derived into subkeys and dropped inside that function.
 - The temp attachment directory, with every file in it.
 
-Lock drops the keys first, then removes the directory. If the removal fails, the keys are
-already gone.
+Lock order: it drops the keys first, then releases the archive lock, then removes the temp
+directory, and returns the first error. The state is already Locked when it returns.
 
 ## Idle timeout
 
@@ -39,7 +55,7 @@ already gone.
   The user can change the value while a session runs (`set_idle_timeout`).
 - The session expires when the idle time is greater than or equal to the limit.
 - Every gated call counts as activity and restarts the timer: `unlocked()`,
-  `record_activity()` and `temp_attachment_path()`.
+  `record_activity()`, `archive()` and `temp_attachment_path()`.
 - The check is lazy and also periodic. Every gated call checks first. In the app, a
   watchdog thread (`spawn_idle_watchdog`) checks every 5 seconds. It holds only a `Weak`
   reference and stops when the session is dropped.
@@ -72,9 +88,12 @@ An attachment that the user opens in an external viewer is written to a temp dir
 
 ## Rule for new data commands
 
-1. Every core service takes `&UnlockedVault`. It never opens the archive by itself.
-2. Every Tauri data command gets the vault through `VaultSession::unlocked()`. That call
-   enforces the idle timeout and records the activity.
+1. Every core service is a free function taking `&ArchiveAccess<'_>`. It never opens the
+   archive by itself. A writer calls `access.ensure_writable()?` before its first write.
+2. Every Tauri data command gets the access through `VaultSession::archive()`. That call
+   enforces the idle timeout, returns `VaultLocked` when locked, then `NoArchiveOpen` when no
+   archive is open, then records the activity. A locked session never reports
+   `NoArchiveOpen`.
 3. Every new data command is added to the `DATA_COMMANDS` table in
    `crates/mailstore-core/tests/locked_commands.rs`. The table is tested on a new
    session, after `lock()` and after the idle timeout; each command must return

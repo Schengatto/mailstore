@@ -1,0 +1,222 @@
+mod support;
+
+use std::path::Path;
+use std::time::Duration;
+
+use mailstore_core::{
+    CoreError, IdleTimeout, InputField, OpenCredential, OpenRequest, PreparedArchive, Protection,
+};
+use mailstore_store::StoreError;
+use mailstore_vault::{RecoveryCode, VaultError, VaultMode};
+use secrecy::{ExposeSecret, SecretString};
+use support::TEST_PARAMS;
+use support::archive::{create_archive, fake_clock_session, test_owner};
+use tempfile::TempDir;
+
+const LOCK_FILE: &str = ".lock";
+
+fn password() -> SecretString {
+    SecretString::from("correct horse")
+}
+
+fn open_with(
+    root: &Path,
+    credential: OpenCredential<'_>,
+) -> Result<PreparedArchive, CoreError> {
+    PreparedArchive::open(OpenRequest {
+        root,
+        owner: test_owner(),
+        credential,
+        takeover: None,
+    })
+}
+
+fn lock_file_exists(root: &Path) -> bool {
+    root.join(LOCK_FILE).exists()
+}
+
+fn create_encrypted(root: &Path) -> (PreparedArchive, RecoveryCode) {
+    let password = password();
+    let (prepared, code) = create_archive(root, Protection::Password(&password, TEST_PARAMS));
+    (prepared, code.expect("encrypted creation returns a recovery code"))
+}
+
+fn error_of(result: Result<PreparedArchive, CoreError>) -> CoreError {
+    result.map(|_| ()).unwrap_err()
+}
+
+#[test]
+fn create_encrypted_returns_a_recovery_code() {
+    let root = TempDir::new().unwrap();
+
+    let (_prepared, code) = create_encrypted(root.path());
+
+    assert!(!code.to_printable().expose_secret().is_empty());
+    assert!(root.path().join("vault.json").is_file());
+    assert!(lock_file_exists(root.path()));
+}
+
+#[test]
+fn create_plaintext_returns_no_recovery_code() {
+    let root = TempDir::new().unwrap();
+
+    let (_prepared, code) = create_archive(root.path(), Protection::Plaintext);
+
+    assert!(code.is_none());
+}
+
+#[test]
+fn create_on_an_existing_archive_is_refused() {
+    let root = TempDir::new().unwrap();
+    drop(create_archive(root.path(), Protection::Plaintext));
+
+    let result = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
+
+    assert!(matches!(result.map(|_| ()), Err(CoreError::ArchiveNotEmpty)));
+}
+
+#[test]
+fn create_tolerates_unrelated_files() {
+    let root = TempDir::new().unwrap();
+    std::fs::write(root.path().join("notes.txt"), b"keep me").unwrap();
+
+    let (_prepared, code) = create_archive(root.path(), Protection::Plaintext);
+
+    assert!(code.is_none());
+    assert!(root.path().join("notes.txt").is_file());
+}
+
+#[test]
+fn open_with_password_succeeds_after_release() {
+    let root = TempDir::new().unwrap();
+    drop(create_encrypted(root.path()));
+
+    let opened = open_with(root.path(), OpenCredential::Password(&password()));
+
+    assert!(opened.is_ok());
+}
+
+#[test]
+fn open_with_recovery_code_succeeds() {
+    let root = TempDir::new().unwrap();
+    let (created, code) = create_encrypted(root.path());
+    drop(created);
+
+    let opened = open_with(root.path(), OpenCredential::RecoveryCode(&code));
+
+    assert!(opened.is_ok());
+}
+
+#[test]
+fn wrong_password_fails_and_releases_the_lock() {
+    let root = TempDir::new().unwrap();
+    drop(create_encrypted(root.path()));
+    let wrong = SecretString::from("wrong horse");
+
+    let error = error_of(open_with(root.path(), OpenCredential::Password(&wrong)));
+
+    assert!(matches!(error, CoreError::Vault(VaultError::InvalidCredentials)));
+    assert!(!lock_file_exists(root.path()));
+}
+
+#[test]
+fn encrypted_archive_without_credential_requires_one() {
+    let root = TempDir::new().unwrap();
+    drop(create_encrypted(root.path()));
+
+    let error = error_of(open_with(root.path(), OpenCredential::None));
+
+    assert!(matches!(error, CoreError::CredentialRequired));
+    assert!(!lock_file_exists(root.path()));
+}
+
+#[test]
+fn plaintext_archive_rejects_a_credential() {
+    let root = TempDir::new().unwrap();
+    drop(create_archive(root.path(), Protection::Plaintext));
+
+    let error = error_of(open_with(root.path(), OpenCredential::Password(&password())));
+
+    assert!(matches!(error, CoreError::InvalidInput(InputField::Credential)));
+}
+
+#[test]
+fn open_while_another_owner_holds_the_lock_reports_in_use() {
+    let root = TempDir::new().unwrap();
+    let (_held, _code) = create_encrypted(root.path());
+
+    let error = error_of(open_with(root.path(), OpenCredential::Password(&password())));
+
+    assert!(matches!(
+        error,
+        CoreError::Store(StoreError::ArchiveInUse { stale: false, .. })
+    ));
+    assert!(lock_file_exists(root.path()));
+}
+
+#[test]
+fn lock_removes_the_lock_file_and_keeps_the_remembered_archive() {
+    let root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _clock) = fake_clock_session(scratch.path());
+    let (prepared, _code) = create_encrypted(root.path());
+    session.install(prepared);
+
+    session.lock().unwrap();
+
+    assert!(!lock_file_exists(root.path()));
+    let remembered = session.remembered().unwrap();
+    assert_eq!(remembered.root(), root.path());
+    assert_eq!(remembered.mode(), VaultMode::Encrypted);
+    assert!(matches!(session.archive(), Err(CoreError::VaultLocked)));
+}
+
+#[test]
+fn reopen_through_the_remembered_archive() {
+    let root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _clock) = fake_clock_session(scratch.path());
+    let (prepared, _code) = create_encrypted(root.path());
+    session.install(prepared);
+    session.lock().unwrap();
+    let remembered_root = session.remembered().unwrap().root().to_path_buf();
+
+    session.begin_open().unwrap();
+    let reopened = open_with(&remembered_root, OpenCredential::Password(&password())).unwrap();
+    session.install(reopened);
+
+    let access = session.archive().unwrap();
+    assert_eq!(access.root(), root.path());
+    assert_eq!(access.header().mode(), VaultMode::Encrypted);
+    access.ensure_writable().unwrap();
+    access.catalog().unwrap();
+}
+
+#[test]
+fn begin_open_releases_the_current_archive_so_the_same_root_reopens() {
+    let root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _clock) = fake_clock_session(scratch.path());
+    let (prepared, _code) = create_archive(root.path(), Protection::Plaintext);
+    session.install(prepared);
+
+    session.begin_open().unwrap();
+
+    assert!(!lock_file_exists(root.path()));
+    assert!(open_with(root.path(), OpenCredential::None).is_ok());
+}
+
+#[test]
+fn idle_timeout_releases_the_lock() {
+    let root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, clock) = fake_clock_session(scratch.path());
+    let (prepared, _code) = create_archive(root.path(), Protection::Plaintext);
+    session.install(prepared);
+    session.set_idle_timeout(IdleTimeout::After(Duration::from_secs(60)));
+
+    clock.advance(Duration::from_secs(60));
+
+    assert!(matches!(session.archive(), Err(CoreError::VaultLocked)));
+    assert!(!lock_file_exists(root.path()));
+}

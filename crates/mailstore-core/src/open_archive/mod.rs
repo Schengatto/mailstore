@@ -1,0 +1,83 @@
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use mailstore_store::{ArchiveLock, HEARTBEAT_INTERVAL, SystemWallClock};
+use mailstore_vault::{VaultHeader, VaultMode};
+
+use crate::error::CoreError;
+use crate::lock_heartbeat::{SharedArchiveLock, spawn_lock_heartbeat};
+use crate::unlocked_vault::UnlockedVault;
+
+mod access;
+mod create;
+mod prepare;
+
+pub use access::ArchiveAccess;
+pub use create::Protection;
+pub use prepare::{OpenCredential, OpenRequest};
+
+pub struct OpenArchive {
+    root: PathBuf,
+    header: VaultHeader,
+    lock: SharedArchiveLock<SystemWallClock>,
+}
+
+impl OpenArchive {
+    pub(crate) fn release(self) -> Result<(), CoreError> {
+        let Ok(mutex) = Arc::try_unwrap(self.lock) else {
+            return Ok(());
+        };
+        let lock = mutex.into_inner().unwrap_or_else(PoisonError::into_inner);
+        Ok(lock.release()?)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RememberedArchive {
+    root: PathBuf,
+    mode: VaultMode,
+}
+
+impl RememberedArchive {
+    pub(crate) fn of(archive: &OpenArchive) -> Self {
+        Self {
+            root: archive.root.clone(),
+            mode: archive.header.mode(),
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn mode(&self) -> VaultMode {
+        self.mode
+    }
+}
+
+pub struct PreparedArchive {
+    vault: UnlockedVault,
+    archive: OpenArchive,
+}
+
+impl PreparedArchive {
+    pub(crate) fn into_parts(self) -> (UnlockedVault, OpenArchive) {
+        (self.vault, self.archive)
+    }
+
+    fn assemble(
+        root: &Path,
+        header: VaultHeader,
+        vault: UnlockedVault,
+        lock: ArchiveLock<SystemWallClock>,
+    ) -> Result<Self, CoreError> {
+        let lock = Arc::new(Mutex::new(lock));
+        spawn_lock_heartbeat(&lock, HEARTBEAT_INTERVAL).map_err(CoreError::storage_io)?;
+        let archive = OpenArchive {
+            root: root.to_path_buf(),
+            header,
+            lock,
+        };
+        Ok(Self { vault, archive })
+    }
+}
