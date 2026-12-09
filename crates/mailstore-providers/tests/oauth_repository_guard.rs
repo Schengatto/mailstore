@@ -18,31 +18,37 @@ const GOOGLE_CLIENT_ID_SUFFIX: &str = concat!(".apps.", "googleusercontent", ".c
 const GOOGLE_CLIENT_SECRET_PREFIX: &str = concat!("GOCSP", "X-");
 const MINIMUM_CLIENT_ID_DIGITS: usize = 6;
 
+#[cfg(test)]
 struct SourceFile {
     path: PathBuf,
     text: String,
 }
 
+#[cfg(test)]
 fn repository_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+#[cfg(test)]
 fn provider_sources(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
 }
 
+#[cfg(test)]
 fn is_skipped(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| SKIPPED_DIRECTORIES.contains(&name))
 }
 
+#[cfg(test)]
 fn has_text_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| TEXT_EXTENSIONS.contains(&extension))
 }
 
+#[cfg(test)]
 fn read_text_file(path: PathBuf) -> Option<SourceFile> {
     if !path.is_file() || !has_text_extension(&path) {
         return None;
@@ -51,6 +57,7 @@ fn read_text_file(path: PathBuf) -> Option<SourceFile> {
     Some(SourceFile { path, text })
 }
 
+#[cfg(test)]
 fn collect_text_files(directory: &Path, files: &mut Vec<SourceFile>) {
     for entry in fs::read_dir(directory).unwrap() {
         let path = entry.unwrap().path();
@@ -62,6 +69,7 @@ fn collect_text_files(directory: &Path, files: &mut Vec<SourceFile>) {
     }
 }
 
+#[cfg(test)]
 fn text_files_under(directory: &Path) -> Vec<SourceFile> {
     let mut files = Vec::new();
     collect_text_files(directory, &mut files);
@@ -69,6 +77,7 @@ fn text_files_under(directory: &Path) -> Vec<SourceFile> {
     files
 }
 
+#[cfg(test)]
 fn files_containing(files: &[SourceFile], pattern: &str) -> Vec<String> {
     files
         .iter()
@@ -77,6 +86,7 @@ fn files_containing(files: &[SourceFile], pattern: &str) -> Vec<String> {
         .collect()
 }
 
+#[cfg(test)]
 fn digits_before(text: &str, end: usize) -> usize {
     text[..end]
         .chars()
@@ -86,6 +96,7 @@ fn digits_before(text: &str, end: usize) -> usize {
         .count()
 }
 
+#[cfg(test)]
 fn has_google_client_id(text: &str) -> bool {
     text.match_indices(GOOGLE_CLIENT_ID_SUFFIX)
         .any(|(index, _)| digits_before(text, index) >= MINIMUM_CLIENT_ID_DIGITS)

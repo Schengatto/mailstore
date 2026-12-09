@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 const REQUIRED_URL_PREFIX: &str = "https://";
+const BROWSER_OPEN_FAILURE_MESSAGE: &str = "system browser could not be opened";
 
 pub struct WindowsPlatform {
     app_data_dir: PathBuf,
@@ -31,7 +32,8 @@ impl PlatformServices for WindowsPlatform {
 
     fn open_authorization_url(&self, url: &str) -> io::Result<()> {
         ensure_https(url)?;
-        tauri_plugin_opener::open_url(url, None::<&str>).map_err(io::Error::other)
+        tauri_plugin_opener::open_url(url, None::<&str>)
+            .map_err(|_| io::Error::other(BROWSER_OPEN_FAILURE_MESSAGE))
     }
 }
 
