@@ -233,7 +233,9 @@ clear text: that is the cost of the plaintext mode (see `docs/architecture/catal
 locks the shared session, takes `session.archive()` (`VaultLocked` first, then
 `NoArchiveOpen`), opens the catalog of the open archive, runs one statement and drops
 everything. No lock is held across an `.await`, and no request is sent while the session is
-locked by the call.
+locked by the call. `save` first calls `ArchiveAccess::ensure_writable`, like every other
+catalog write: once another device has taken the archive lock, it fails with
+`ArchiveLockLost` and writes nothing. `load` has no such check.
 
 ## Refresh policy
 
@@ -265,7 +267,8 @@ for an in-flight refresh and is not overwritten by it.
 
 While the vault is locked, `load` and `save` fail with `VaultLocked`, and no request is sent.
 When the vault locks during a refresh, the save fails with `VaultLocked` and the new token is
-not returned.
+not returned. When the archive lock is lost before the save, the save fails with
+`ArchiveLockLost` and the new token is not returned either.
 
 ## Errors
 

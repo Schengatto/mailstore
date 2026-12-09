@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mailstore_core::{
-    CatalogSink, IdleTimeout, Protection, SharedSession, SinkArchive, SystemClock,
-    TempAttachments, UnlockedVault, VaultSession,
+    CatalogSink, IdleTimeout, Protection, SharedSession, SinkArchive, SystemClock, TempAttachments,
+    UnlockedVault, VaultSession,
 };
 use mailstore_imap::{
     ArchiveSink, ConnectionSettings, Credentials, ServerEndpoint, SyncCancel, SyncEngine,
@@ -62,7 +62,11 @@ pub fn encrypted_archive_with_account(
     let mut session = archive::installed_session(root, scratch, protection);
     let account = {
         let access = session.archive().unwrap();
-        access.catalog().unwrap().add_account(&oauth_account()).unwrap()
+        access
+            .catalog()
+            .unwrap()
+            .add_account(&oauth_account())
+            .unwrap()
     };
     (Arc::new(Mutex::new(session)), account)
 }

@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod support;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mailstore_core::{
     AccessTokens, CoreError, REFRESH_MARGIN, SessionTokenVault, SharedSession, TokenVault,
@@ -14,9 +14,9 @@ use mailstore_providers::{
     ClientRegistry, LoopbackRedirect, OAuthClient, ProviderCatalog, TokenClient, TokenSet,
     authorize,
 };
-use mailstore_store::{AccountId, OAuthTokenRecord, WallClock};
+use mailstore_store::{AccountId, OAuthTokenRecord, StoreError, WallClock};
 use secrecy::{ExposeSecret, SecretString};
-use support::archive::FakeClock;
+use support::archive::{FakeClock, LOCK_LOST_DEADLINE, POLL_STEP, now_ms, write_foreign_lock};
 use support::{ManualWallClock, encrypted_archive_with_account};
 use tempfile::TempDir;
 
@@ -36,7 +36,7 @@ struct Fixture {
     vault: SessionTokenVault<FakeClock>,
     session: SharedSession<FakeClock>,
     account: AccountId,
-    _root: TempDir,
+    root: TempDir,
     _scratch: TempDir,
 }
 
@@ -64,7 +64,7 @@ impl Fixture {
             vault: SessionTokenVault::new(SharedSession::clone(&session)),
             session,
             account,
-            _root: root,
+            root,
             _scratch: scratch,
         }
     }
@@ -94,6 +94,20 @@ impl Fixture {
         self.tokens
             .access_token(&self.vault, self.account, &self.client)
             .await
+    }
+
+    fn lose_archive_lock(&self) {
+        write_foreign_lock(self.root.path(), now_ms());
+        let deadline = Instant::now() + LOCK_LOST_DEADLINE;
+        while self.is_writable() {
+            assert!(Instant::now() < deadline, "the archive lock was never lost");
+            std::thread::sleep(POLL_STEP);
+        }
+    }
+
+    fn is_writable(&self) -> bool {
+        let mut session = self.session.lock().unwrap();
+        session.archive().unwrap().ensure_writable().is_ok()
     }
 }
 
@@ -134,7 +148,9 @@ fn unix_seconds(clock: &ManualWallClock) -> i64 {
 
 #[cfg(test)]
 async fn issue_tokens_from_another_server() -> TokenSet {
-    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let server = FakeAuthorizationServer::start(TokenScript::default())
+        .await
+        .unwrap();
     let token_client = TokenClient::with_root_certificates(vec![server.ca_certificate()]).unwrap();
     let refresh_token = SecretString::from(server.issue_refresh_token());
     token_client
@@ -179,7 +195,10 @@ async fn full_flow_stores_and_refreshes_rotated_tokens() {
     assert_ne!(expose(&refreshed), expose(&first));
     let requests = fixture.server.requests();
     assert_eq!(requests.len(), 2);
-    assert_eq!(requests[1].field("refresh_token"), Some(original_refresh_token.as_str()));
+    assert_eq!(
+        requests[1].field("refresh_token"),
+        Some(original_refresh_token.as_str())
+    );
     let rotated = fixture.stored().refresh_token.as_ref().map(expose).unwrap();
     assert_ne!(rotated, original_refresh_token);
     assert_eq!(expose(&fixture.stored().access_token), expose(&refreshed));
@@ -218,7 +237,10 @@ async fn token_within_margin_is_refreshed() {
     assert_eq!(fixture.server.requests().len(), 1);
     let stored = fixture.stored();
     assert_eq!(expose(&stored.access_token), expose(&token));
-    assert_eq!(stored.expires_at, Some(unix_seconds(&fixture.clock) + i64::try_from(ONE_HOUR).unwrap()));
+    assert_eq!(
+        stored.expires_at,
+        Some(unix_seconds(&fixture.clock) + i64::try_from(ONE_HOUR).unwrap())
+    );
     assert_eq!(stored.scope, "mail");
 }
 
@@ -327,11 +349,49 @@ async fn reauthorization_waits_for_an_inflight_refresh() {
         let save = fixture
             .tokens
             .save_authorized(&fixture.vault, fixture.account, &reauthorized);
-        tokio::time::timeout(SAVE_OBSERVATION_WINDOW, save).await.is_err()
+        tokio::time::timeout(SAVE_OBSERVATION_WINDOW, save)
+            .await
+            .is_err()
     };
     let (refresh_outcome, save_was_blocked) = tokio::join!(refreshing, saving);
 
     assert!(matches!(refresh_outcome, Err(CoreError::OAuth(_))));
     assert!(save_was_blocked);
+    assert_eq!(expose(&fixture.stored().access_token), SEEDED_ACCESS_TOKEN);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn save_fails_when_the_archive_lock_is_lost() {
+    let fixture = Fixture::start(TokenScript::default()).await;
+    fixture.lose_archive_lock();
+    let record = OAuthTokenRecord::new(
+        SecretString::from(SEEDED_ACCESS_TOKEN),
+        None,
+        None,
+        "mail".to_owned(),
+    );
+
+    let outcome = fixture.vault.save(fixture.account, &record);
+
+    assert!(matches!(
+        outcome,
+        Err(CoreError::Store(StoreError::ArchiveLockLost))
+    ));
+    assert!(fixture.vault.load(fixture.account).unwrap().is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refresh_returns_no_token_when_the_archive_lock_is_lost() {
+    let fixture = Fixture::start(TokenScript::default()).await;
+    fixture.seed_with_server_refresh_token(Duration::from_secs(10));
+    fixture.lose_archive_lock();
+
+    let outcome = fixture.access_token().await;
+
+    assert!(matches!(
+        outcome,
+        Err(CoreError::Store(StoreError::ArchiveLockLost))
+    ));
+    assert_eq!(fixture.server.requests().len(), 1);
     assert_eq!(expose(&fixture.stored().access_token), SEEDED_ACCESS_TOKEN);
 }

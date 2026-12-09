@@ -34,6 +34,9 @@ impl<C: Clock> TokenVault for SessionTokenVault<C> {
     }
 
     fn save(&self, account: AccountId, tokens: &OAuthTokenRecord) -> Result<(), CoreError> {
-        self.with_archive(|access| Ok(access.catalog()?.save_oauth_tokens(account, tokens)?))
+        self.with_archive(|access| {
+            access.ensure_writable()?;
+            Ok(access.catalog()?.save_oauth_tokens(account, tokens)?)
+        })
     }
 }
