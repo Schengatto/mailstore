@@ -28,6 +28,12 @@ must not be empty (a file with `provider = []` is rejected with `CatalogError::S
 | `imap.security` | string           | Yes if `imap` | Either `"tls"` or `"starttls"`. Plaintext is never allowed. Typical ports are 993 for TLS and 143 for STARTTLS, but any port is accepted (e.g., Proton Bridge uses `127.0.0.1:1143` with STARTTLS).   |
 | `auth_methods`  | array of strings | Yes           | One or more of `"password"`, `"app_password"`, `"oauth2"`. Must not repeat.                                                                                                                           |
 | `help_url`      | string           | No            | If present, must be an https URL with a host (e.g., `https://support.example.com/imap`).                                                                                                              |
+| `oauth`         | table            | Yes if `auth_methods` lists `oauth2`, otherwise forbidden | OAuth2 endpoints. See the `oauth.*` fields below and `docs/architecture/oauth.md`. |
+| `oauth.client`  | string           | Yes if `oauth` | Client registration used for the sign-in: `"microsoft"` or `"google"`. Any other value is a schema error. The ids come from the build environment, never from the catalog. |
+| `oauth.authorization_url` | string | Yes if `oauth` | Authorization endpoint. https, with a host, no credentials, query or fragment. |
+| `oauth.token_url` | string         | Yes if `oauth` | Token endpoint. Same rules as `authorization_url`. |
+| `oauth.scopes`  | array of strings | Yes if `oauth` | At least one scope. Each is a token of RFC 6749 section 3.3 and none repeats. Joined with a space in the authorization request. |
+| `oauth.authorization_parameters` | table of strings | No | Extra query parameters for the authorization request, for example `access_type` and `prompt` for Google. A key reserved by the flow is rejected. |
 
 Example entry (from `providers/catalog.toml`):
 
@@ -43,6 +49,20 @@ help_url = "https://support.google.com/mail/answer/7126229"
 host = "imap.gmail.com"
 port = 993
 security = "tls"
+```
+
+Example OAuth table (from `providers/catalog.toml`; the entry also lists `oauth2` in `auth_methods`):
+
+```toml
+[provider.oauth]
+client = "google"
+authorization_url = "https://accounts.google.com/o/oauth2/v2/auth"
+token_url = "https://oauth2.googleapis.com/token"
+scopes = ["https://mail.google.com/"]
+
+[provider.oauth.authorization_parameters]
+access_type = "offline"
+prompt = "consent"
 ```
 
 ## Validation
@@ -61,6 +81,13 @@ Violations raise `CatalogError::InvalidEntry { id, problem }` or `CatalogError::
 | Auth methods missing   | Empty `auth_methods`          | `NoAuthMethods`                         |
 | Auth method duplicate  | Same method listed twice      | `RepeatedAuthMethod(method)`            |
 | Help URL not https     | Present but not https         | `InsecureHelpUrl(url)`                  |
+| OAuth endpoints missing | `oauth2` listed, no `[provider.oauth]` | `MissingOAuthEndpoints` |
+| OAuth without method   | `[provider.oauth]` present, `oauth2` not listed | `OAuthWithoutMethod` |
+| OAuth URL not https    | `authorization_url` or `token_url` parses but is not https | `InsecureOAuthUrl(url)` |
+| OAuth URL not plain    | Unparsable, no host, or with credentials, query or fragment | `InvalidOAuthUrl(url)` |
+| OAuth scopes missing   | Empty `scopes`                | `NoOAuthScopes`                         |
+| OAuth scope invalid    | A scope that is empty, repeated, or has a character outside RFC 6749 section 3.3 (printable ASCII except space, double quote and backslash) | `InvalidOAuthScope(scope)` |
+| Reserved parameter     | An `authorization_parameters` key that is one of `response_type`, `client_id`, `redirect_uri`, `scope`, `state`, `code_challenge`, `code_challenge_method` | `ReservedAuthorizationParameter(key)` |
 | Duplicate ID           | ID appears in two entries     | `CatalogError::DuplicateId(id)`         |
 | Duplicate domain       | Domain appears in two entries | `CatalogError::DuplicateDomain(domain)` |
 
