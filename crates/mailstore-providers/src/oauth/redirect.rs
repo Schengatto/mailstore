@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use super::authorization::CallbackParameters;
+use super::callback::CallbackParameters;
 use super::error::OAuthError;
 
 pub trait AuthorizationRedirect {

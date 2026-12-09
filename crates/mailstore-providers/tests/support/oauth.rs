@@ -18,6 +18,25 @@ pub fn catalog_at(
     token_url: &str,
     kind: OAuthClientKind,
 ) -> ProviderCatalog {
+    catalog_with_parameters(authorization_url, token_url, kind, "")
+}
+
+pub fn client_with_parameters(
+    server: &FakeAuthorizationServer,
+    kind: OAuthClientKind,
+    parameters: &str,
+) -> OAuthClient {
+    let catalog =
+        catalog_with_parameters(&server.authorization_url(), &server.token_url(), kind, parameters);
+    client_from(&catalog)
+}
+
+fn catalog_with_parameters(
+    authorization_url: &str,
+    token_url: &str,
+    kind: OAuthClientKind,
+    parameters: &str,
+) -> ProviderCatalog {
     let client = match kind {
         OAuthClientKind::Microsoft => "microsoft",
         OAuthClientKind::Google => "google",
@@ -38,8 +57,8 @@ security = "tls"
 client = "{client}"
 authorization_url = "{authorization_url}"
 token_url = "{token_url}"
-scopes = ["mail"]
-"#
+scopes = ["mail", "extra"]
+{parameters}"#
     );
     ProviderCatalog::from_toml(&entry).unwrap()
 }

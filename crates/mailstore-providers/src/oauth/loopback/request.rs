@@ -7,7 +7,7 @@ use tokio::time::timeout;
 use url::Url;
 
 use super::CALLBACK_PATH;
-use crate::oauth::authorization::CallbackParameters;
+use crate::oauth::callback::CallbackParameters;
 use crate::oauth::error::OAuthError;
 
 const HEAD_DEADLINE: Duration = Duration::from_secs(2);

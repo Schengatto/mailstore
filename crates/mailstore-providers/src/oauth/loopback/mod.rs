@@ -7,7 +7,7 @@ use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 
-use super::authorization::CallbackParameters;
+use super::callback::CallbackParameters;
 use super::error::OAuthError;
 use super::redirect::AuthorizationRedirect;
 use request::Reply;
