@@ -4,8 +4,8 @@ mod support;
 use std::path::Path;
 
 use mailstore_core::{
-    CoreError, InputField, OpenCredential, OpenRequest, PreparedArchive, Protection, VaultSession,
-    change_password,
+    CoreError, InputField, OpenCredential, OpenRequest, PreparedArchive, Protection, RootSource,
+    VaultSession, change_password,
 };
 use mailstore_vault::{RecoveryCode, VaultError};
 use secrecy::SecretString;
@@ -26,7 +26,7 @@ fn new_password() -> SecretString {
 #[cfg(test)]
 fn open_with(root: &Path, credential: OpenCredential<'_>) -> Result<PreparedArchive, CoreError> {
     PreparedArchive::open(OpenRequest {
-        root,
+        root: RootSource::Picked(root),
         owner: test_owner(),
         credential,
         takeover: None,

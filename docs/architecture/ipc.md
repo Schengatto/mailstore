@@ -221,7 +221,15 @@ this contract for catalog lists. MAIL-41 ships only the shared pieces.
   (`\\host\share`, `\\?\`, `\\.\`), control characters and path segments that end with
   `.` or a space are `InvalidInput { field: "Root" }`. The root is then canonicalized
   and the verbatim prefix is dropped (`\\?\C:\x` becomes `C:\x`, `\\?\UNC\host\share\x`
-  becomes `\\host\share\x`), so a user-picked mapped drive still works.
+  becomes `\\host\share\x`). The session remembers this resolved form.
+- `vault_unlock` reopens the remembered root as `RootSource::Resolved`: it skips the
+  raw-input rules and is only canonicalized and normalized again. A user-picked mapped
+  drive therefore opens, and unlocks again after every lock or idle timeout, even though
+  its resolved form is a UNC path that the raw-input rules reject.
+- `archive_open` resolves the root before it locks the session, and the pending takeover
+  is noted and matched on the resolved root. Two spellings of the same folder (for
+  example one with a `..` segment) therefore bind to the same takeover. An
+  invalid root fails before the open archive is locked.
 - `with_archive` locks the session mutex, asks the session for `archive()` (which fails with
   `VaultLocked` while locked) and runs the closure with that access. The mutex is held for
   the whole call, VACUUM included.

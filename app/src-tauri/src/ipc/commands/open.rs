@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use mailstore_core::{CoreError, InputField, LockHolder, LockOwner, OpenRequest, PreparedArchive};
+use mailstore_core::{
+    CoreError, InputField, LockHolder, LockOwner, OpenRequest, PreparedArchive, RootSource,
+};
 use mailstore_store::StoreError;
 
 use super::runtime::{Session, lock_session};
@@ -8,7 +10,7 @@ use crate::ipc::IpcError;
 use crate::ipc::dto::{ParsedCredential, VaultStatus};
 
 pub struct OpenAttempt<'a> {
-    pub root: &'a Path,
+    pub root: RootSource<'a>,
     pub owner: LockOwner,
     pub credential: &'a ParsedCredential,
     pub confirm_takeover: bool,
@@ -18,16 +20,17 @@ pub fn open_and_install(
     session: &Session,
     attempt: &OpenAttempt<'_>,
 ) -> Result<VaultStatus, IpcError> {
-    let takeover = begin_open(session, attempt)?;
+    let root = attempt.root.resolve()?;
+    let takeover = begin_open(session, &root, attempt.confirm_takeover)?;
     let request = OpenRequest {
-        root: attempt.root,
+        root: RootSource::Resolved(&root),
         owner: attempt.owner,
         credential: attempt.credential.as_open(),
         takeover: takeover.as_ref(),
     };
     match PreparedArchive::open(request) {
         Ok(prepared) => install(session, prepared),
-        Err(error) => Err(remember_holder_and_convert(session, attempt.root, error)),
+        Err(error) => Err(remember_holder_and_convert(session, &root, error)),
     }
 }
 
@@ -41,12 +44,13 @@ pub fn remembered_root(session: &Session) -> Result<std::path::PathBuf, IpcError
 
 fn begin_open(
     session: &Session,
-    attempt: &OpenAttempt<'_>,
+    root: &Path,
+    confirm_takeover: bool,
 ) -> Result<Option<LockHolder>, IpcError> {
     let mut guard = lock_session(session)?;
-    let takeover = if attempt.confirm_takeover {
+    let takeover = if confirm_takeover {
         let holder = guard
-            .takeover_holder(attempt.root)
+            .takeover_holder(root)
             .ok_or(CoreError::InvalidInput(InputField::Takeover))?;
         Some(holder)
     } else {

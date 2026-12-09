@@ -19,8 +19,8 @@ pub use clock::{Clock, SystemClock};
 pub use error::CoreError;
 pub use idle_timeout::IdleTimeout;
 pub use input::{
-    InputField, MAX_ROOT_PATH_BYTES, require_archive_root_path, require_secret, require_text,
-    resolve_archive_root,
+    InputField, MAX_ROOT_PATH_BYTES, RootSource, require_archive_root_path, require_secret,
+    require_text, resolve_archive_root,
 };
 pub use lock_heartbeat::{SharedArchiveLock, spawn_lock_heartbeat};
 pub use mailstore_store::{AccountId, DeviceId, LockHolder, LockOwner};

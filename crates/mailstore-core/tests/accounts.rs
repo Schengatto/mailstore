@@ -213,7 +213,6 @@ fn update_without_a_server_keeps_the_stored_endpoint() {
     );
 }
 
-#[cfg(test)]
 fn update_server<'a>(
     password: Option<&'a SecretString>,
     server: ServerInput<'a>,

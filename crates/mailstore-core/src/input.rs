@@ -64,8 +64,35 @@ pub fn require_archive_root_path(path: &Path) -> Result<(), CoreError> {
 }
 
 pub fn resolve_archive_root(path: &Path) -> Result<PathBuf, CoreError> {
-    require_archive_root_path(path)?;
-    Ok(without_verbatim_prefix(canonical_archive_root(path)?))
+    RootSource::Picked(path).resolve()
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum RootSource<'a> {
+    Picked(&'a Path),
+    Resolved(&'a Path),
+}
+
+impl<'a> RootSource<'a> {
+    pub fn resolve(self) -> Result<PathBuf, CoreError> {
+        self.require_input_rules()?;
+        Ok(without_verbatim_prefix(canonical_archive_root(
+            self.path(),
+        )?))
+    }
+
+    fn require_input_rules(self) -> Result<(), CoreError> {
+        match self {
+            Self::Picked(path) => require_archive_root_path(path),
+            Self::Resolved(_) => Ok(()),
+        }
+    }
+
+    fn path(self) -> &'a Path {
+        match self {
+            Self::Picked(path) | Self::Resolved(path) => path,
+        }
+    }
 }
 
 fn is_local_component(component: Component<'_>) -> bool {
@@ -118,6 +145,21 @@ mod tests {
         let resolved = without_verbatim_prefix(PathBuf::from(r"\\?\UNC\server\share\Mail"));
 
         assert_eq!(resolved, PathBuf::from(r"\\server\share\Mail"));
+    }
+
+    #[test]
+    fn a_unc_root_skips_the_input_rules_only_once_resolved() {
+        let unc_root = Path::new(r"\\srv\sh\mail");
+
+        assert!(RootSource::Resolved(unc_root).require_input_rules().is_ok());
+        assert!(matches!(
+            RootSource::Picked(unc_root).require_input_rules(),
+            Err(CoreError::InvalidInput(InputField::Root))
+        ));
+        assert!(matches!(
+            RootSource::Picked(unc_root).resolve(),
+            Err(CoreError::InvalidInput(InputField::Root))
+        ));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use secrecy::SecretString;
 
 use super::PreparedArchive;
 use crate::error::CoreError;
-use crate::input::{InputField, resolve_archive_root};
+use crate::input::{InputField, RootSource};
 use crate::unlocked_vault::UnlockedVault;
 
 pub enum OpenCredential<'a> {
@@ -17,7 +17,7 @@ pub enum OpenCredential<'a> {
 }
 
 pub struct OpenRequest<'a> {
-    pub root: &'a Path,
+    pub root: RootSource<'a>,
     pub owner: LockOwner,
     pub credential: OpenCredential<'a>,
     pub takeover: Option<&'a LockHolder>,
@@ -25,7 +25,7 @@ pub struct OpenRequest<'a> {
 
 impl PreparedArchive {
     pub fn open(request: OpenRequest<'_>) -> Result<Self, CoreError> {
-        let root = resolve_archive_root(request.root)?;
+        let root = request.root.resolve()?;
         let lock = acquire_lock(&root, &request)?;
         let header = read_vault_header(&root)?;
         let vault = unlock_vault(&header, request.credential)?;

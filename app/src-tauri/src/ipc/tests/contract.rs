@@ -258,6 +258,27 @@ fn archive_in_use_notes_the_holder_and_binds_the_takeover_to_that_root() {
 }
 
 #[test]
+fn takeover_matches_another_spelling_of_the_noted_root() {
+    let harness = Harness::new();
+    let other_owner = LockOwner::new(DeviceId::generate().unwrap(), 4242);
+    let _held = ArchiveLock::acquire(harness.root.path(), other_owner, SystemWallClock).unwrap();
+    let nested = harness.root.path().join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    let respelled = nested.join("..").to_str().unwrap().to_owned();
+
+    let in_use = harness
+        .call("archive_open", open_arguments(harness.root_path(), false))
+        .unwrap_err();
+    assert_eq!(in_use["code"], "ArchiveInUse");
+
+    let confirmed = harness
+        .call("archive_open", open_arguments(respelled, true))
+        .unwrap_err();
+    assert_eq!(confirmed["code"], "ArchiveInUse");
+    assert_eq!(confirmed["stale"], false);
+}
+
+#[test]
 fn rendered_bindings_contain_every_command_and_no_bigint() {
     let rendered = render_bindings().unwrap();
 

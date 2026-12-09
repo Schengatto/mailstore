@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use mailstore_core::{
-    CoreError, InputField, LockOwner, SharedSession, SystemClock, change_password,
+    CoreError, InputField, LockOwner, RootSource, SharedSession, SystemClock, change_password,
 };
 use mailstore_vault::{VaultError, VaultMode};
 use tauri::State;
@@ -37,7 +37,7 @@ pub async fn vault_unlock(
         let credential = credential.into_parsed()?;
         let root = remembered_root(&session)?;
         let attempt = OpenAttempt {
-            root: &root,
+            root: RootSource::Resolved(&root),
             owner,
             credential: &credential,
             confirm_takeover: false,

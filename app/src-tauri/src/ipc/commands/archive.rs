@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mailstore_core::maintenance;
-use mailstore_core::{LockOwner, PreparedArchive, SharedSession, SystemClock};
+use mailstore_core::{LockOwner, PreparedArchive, RootSource, SharedSession, SystemClock};
 use secrecy::ExposeSecret;
 use tauri::State;
 
@@ -50,7 +50,7 @@ pub async fn archive_open(
         let credential = input.credential.into_parsed()?;
         let root = PathBuf::from(input.root);
         let attempt = OpenAttempt {
-            root: &root,
+            root: RootSource::Picked(&root),
             owner,
             credential: &credential,
             confirm_takeover: input.confirm_takeover,

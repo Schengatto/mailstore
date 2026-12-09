@@ -5,7 +5,8 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mailstore_core::{
-    CoreError, LockHolder, OpenCredential, OpenRequest, PreparedArchive, Protection, maintenance,
+    CoreError, LockHolder, OpenCredential, OpenRequest, PreparedArchive, Protection, RootSource,
+    maintenance,
 };
 use mailstore_store::StoreError;
 use support::archive::{create_archive, fake_clock_session, test_owner};
@@ -39,7 +40,7 @@ fn open_with_takeover(
     takeover: Option<&LockHolder>,
 ) -> Result<PreparedArchive, CoreError> {
     PreparedArchive::open(OpenRequest {
-        root,
+        root: RootSource::Picked(root),
         owner: test_owner(),
         credential: OpenCredential::None,
         takeover,

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use mailstore_core::{
     CoreError, IdleTimeout, InputField, OpenCredential, OpenRequest, PreparedArchive, Protection,
-    resolve_archive_root,
+    RootSource, resolve_archive_root,
 };
 use mailstore_store::{CATALOG_FILE, StoreError, VAULT_FILE};
 use mailstore_vault::{RecoveryCode, VaultError, VaultMode};
@@ -24,6 +24,14 @@ fn password() -> SecretString {
 
 #[cfg(test)]
 fn open_with(root: &Path, credential: OpenCredential<'_>) -> Result<PreparedArchive, CoreError> {
+    open_from(RootSource::Picked(root), credential)
+}
+
+#[cfg(test)]
+fn open_from(
+    root: RootSource<'_>,
+    credential: OpenCredential<'_>,
+) -> Result<PreparedArchive, CoreError> {
     PreparedArchive::open(OpenRequest {
         root,
         owner: test_owner(),
@@ -207,7 +215,11 @@ fn reopen_through_the_remembered_archive() {
     let remembered_root = session.remembered().unwrap().root().to_path_buf();
 
     session.begin_open().unwrap();
-    let reopened = open_with(&remembered_root, OpenCredential::Password(&password())).unwrap();
+    let reopened = open_from(
+        RootSource::Resolved(&remembered_root),
+        OpenCredential::Password(&password()),
+    )
+    .unwrap();
     session.install(reopened);
 
     let access = session.archive().unwrap();
