@@ -75,4 +75,6 @@ pub enum IpcError {
     StorageFailed,
     TempStorageFailed,
     SessionUnavailable,
+    ReauthorizationRequired,
+    OAuthFailed,
 }

@@ -4,10 +4,12 @@ use std::fs;
 use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mailstore_core::{
-    CatalogSink, IdleTimeout, SinkArchive, SystemClock, TempAttachments, UnlockedVault,
-    VaultSession,
+    CatalogSink, IdleTimeout, Protection, SharedSession, SinkArchive, SystemClock,
+    TempAttachments, UnlockedVault, VaultSession,
 };
 use mailstore_imap::{
     ArchiveSink, ConnectionSettings, Credentials, ServerEndpoint, SyncCancel, SyncEngine,
@@ -16,7 +18,7 @@ use mailstore_imap::{
 use mailstore_imap_fake::{FakeAccount, FakeFolder, FakeImapServer, FakeScript, ListenMode};
 use mailstore_store::{
     AccountId, BlobSealing, BlobStore, Catalog, MemoryTombstones, MessageAnalyzer, MessageDigest,
-    MessageMetadata, MessageRef, MessageText, NewAccount, SystemWallClock,
+    MessageMetadata, MessageRef, MessageText, NewAccount, SystemWallClock, WallClock,
 };
 use mailstore_vault::{Argon2idParams, Credential, create_encrypted_vault, create_plaintext_vault};
 use rusqlite::{Connection, OpenFlags};
@@ -49,6 +51,56 @@ pub fn encrypted_session(scratch: &Path) -> VaultSession<SystemClock> {
         .unlock_encrypted(&created.header, Credential::Password(&password))
         .unwrap();
     session
+}
+
+pub fn encrypted_archive_with_account(
+    root: &Path,
+    scratch: &Path,
+) -> (SharedSession<archive::FakeClock>, AccountId) {
+    let password = SecretString::from("correct horse");
+    let protection = Protection::Password(&password, TEST_PARAMS);
+    let mut session = archive::installed_session(root, scratch, protection);
+    let account = {
+        let access = session.archive().unwrap();
+        access.catalog().unwrap().add_account(&oauth_account()).unwrap()
+    };
+    (Arc::new(Mutex::new(session)), account)
+}
+
+fn oauth_account() -> NewAccount<'static> {
+    NewAccount {
+        provider_id: "fake",
+        display_name: "Archiver",
+        kind: "imap",
+        host: "127.0.0.1",
+        port: 993,
+        use_tls: true,
+        username: USERNAME,
+    }
+}
+
+#[derive(Clone)]
+pub struct ManualWallClock {
+    now: Arc<Mutex<SystemTime>>,
+}
+
+impl ManualWallClock {
+    pub fn starting() -> Self {
+        let start = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        Self {
+            now: Arc::new(Mutex::new(start)),
+        }
+    }
+
+    pub fn advance(&self, by: Duration) {
+        *self.now.lock().unwrap() += by;
+    }
+}
+
+impl WallClock for ManualWallClock {
+    fn now(&self) -> SystemTime {
+        *self.now.lock().unwrap()
+    }
 }
 
 fn new_session(scratch: &Path) -> VaultSession<SystemClock> {

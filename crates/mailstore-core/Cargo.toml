@@ -16,9 +16,11 @@ mailstore-store = { path = "../mailstore-store" }
 mailstore-vault = { path = "../mailstore-vault" }
 secrecy = "0.10.3"
 thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["sync"] }
 
 [dev-dependencies]
 mailstore-imap-fake = { path = "../mailstore-imap-fake" }
+mailstore-oauth-fake = { path = "../mailstore-oauth-fake" }
 rusqlite = "0.43.0"
 tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["macros", "rt"] }
+tokio = { version = "1.54.1", features = ["macros", "rt", "rt-multi-thread"] }
