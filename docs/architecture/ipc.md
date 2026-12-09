@@ -216,11 +216,12 @@ this contract for catalog lists. MAIL-41 ships only the shared pieces.
 - `vault_change_password` checks the session first (`VaultLocked`, `NoArchiveOpen`,
   `NotEncrypted`) under a short guard, then parses the secrets and calibrates Argon2id
   outside the mutex, then takes the guard again for the change itself.
-- `archive_create` and `archive_open` resolve the root before any other file work. They
-  reject UNC and device paths (`\\host\share`, `\\?\`, `\\.\`), control characters and
-  path segments that end with `.` or a space, then canonicalize the root and check it
-  again, so a link to a network share is rejected too. Errors are
-  `InvalidInput { field: "Root" }`.
+- `archive_create` and `archive_open` resolve the root before any other file work. The
+  raw input must be a drive-letter (or Unix) absolute path: UNC and device paths
+  (`\\host\share`, `\\?\`, `\\.\`), control characters and path segments that end with
+  `.` or a space are `InvalidInput { field: "Root" }`. The root is then canonicalized
+  and the verbatim prefix is dropped (`\\?\C:\x` becomes `C:\x`, `\\?\UNC\host\share\x`
+  becomes `\\host\share\x`), so a user-picked mapped drive still works.
 - `with_archive` locks the session mutex, asks the session for `archive()` (which fails with
   `VaultLocked` while locked) and runs the closure with that access. The mutex is held for
   the whole call, VACUUM included.

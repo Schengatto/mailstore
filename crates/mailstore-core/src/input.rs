@@ -1,3 +1,4 @@
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf, Prefix};
 
 use mailstore_store::canonical_archive_root;
@@ -64,9 +65,7 @@ pub fn require_archive_root_path(path: &Path) -> Result<(), CoreError> {
 
 pub fn resolve_archive_root(path: &Path) -> Result<PathBuf, CoreError> {
     require_archive_root_path(path)?;
-    let resolved = without_verbatim_disk_prefix(canonical_archive_root(path)?);
-    require_archive_root_path(&resolved)?;
-    Ok(resolved)
+    Ok(without_verbatim_prefix(canonical_archive_root(path)?))
 }
 
 fn is_local_component(component: Component<'_>) -> bool {
@@ -80,15 +79,54 @@ fn is_local_component(component: Component<'_>) -> bool {
     }
 }
 
-fn without_verbatim_disk_prefix(path: PathBuf) -> PathBuf {
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
     let mut components = path.components();
     let Some(Component::Prefix(prefix)) = components.next() else {
         return path;
     };
-    let Prefix::VerbatimDisk(drive) = prefix.kind() else {
-        return path;
+    let plain_prefix = match prefix.kind() {
+        Prefix::VerbatimDisk(drive) => OsString::from(format!("{}:", char::from(drive))),
+        Prefix::VerbatimUNC(server, share) => unc_prefix(server, share),
+        _ => return path,
     };
-    let mut plain = PathBuf::from(format!("{}:", char::from(drive)));
+    let mut plain = PathBuf::from(plain_prefix);
     plain.extend(components);
     plain
+}
+
+fn unc_prefix(server: &OsStr, share: &OsStr) -> OsString {
+    let mut prefix = OsString::from(r"\\");
+    prefix.push(server);
+    prefix.push(r"\");
+    prefix.push(share);
+    prefix
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verbatim_disk_path_becomes_a_plain_drive_path() {
+        let resolved = without_verbatim_prefix(PathBuf::from(r"\\?\C:\Mail\Archive"));
+
+        assert_eq!(resolved, PathBuf::from(r"C:\Mail\Archive"));
+    }
+
+    #[test]
+    fn verbatim_unc_path_becomes_a_plain_unc_path() {
+        let resolved = without_verbatim_prefix(PathBuf::from(r"\\?\UNC\server\share\Mail"));
+
+        assert_eq!(resolved, PathBuf::from(r"\\server\share\Mail"));
+    }
+
+    #[test]
+    fn plain_paths_are_left_unchanged() {
+        for plain in [r"C:\Mail", r"\\server\share\Mail"] {
+            assert_eq!(
+                without_verbatim_prefix(PathBuf::from(plain)),
+                PathBuf::from(plain)
+            );
+        }
+    }
 }
