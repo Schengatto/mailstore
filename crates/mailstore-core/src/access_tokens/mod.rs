@@ -51,7 +51,9 @@ impl<W: WallClock> AccessTokens<W> {
         if self.is_usable(&current) {
             return Ok(copy_secret(&current.access_token));
         }
-        self.refresh(vault, account, client, &current).await
+        let renewed = self.refresh(client, &current).await?;
+        vault.save(account, &renewed)?;
+        Ok(copy_secret(&renewed.access_token))
     }
 
     fn stored_record(
@@ -70,11 +72,9 @@ impl<W: WallClock> AccessTokens<W> {
 
     async fn refresh(
         &self,
-        vault: &impl TokenVault,
-        account: AccountId,
         client: &OAuthClient,
         current: &OAuthTokenRecord,
-    ) -> Result<SecretString, CoreError> {
+    ) -> Result<OAuthTokenRecord, CoreError> {
         let refresh_token = current
             .refresh_token
             .as_ref()
@@ -84,9 +84,7 @@ impl<W: WallClock> AccessTokens<W> {
             .refresh(client, refresh_token)
             .await
             .map_err(refresh_failure)?;
-        let renewed = record_from(&tokens, self.clock.now(), Some(current));
-        vault.save(account, &renewed)?;
-        Ok(copy_secret(&renewed.access_token))
+        Ok(record_from(&tokens, self.clock.now(), Some(current)))
     }
 }
 

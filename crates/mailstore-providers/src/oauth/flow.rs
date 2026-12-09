@@ -6,7 +6,7 @@ use super::client_ids::OAuthClient;
 use super::error::OAuthError;
 use super::pkce::{AuthorizationState, PkceVerifier};
 use super::redirect::AuthorizationRedirect;
-use super::token_client::{TokenClient, TokenSet};
+use super::token_client::{CodeGrant, TokenClient, TokenSet};
 
 pub async fn authorize<R: AuthorizationRedirect>(
     client: &OAuthClient,
@@ -21,7 +21,10 @@ pub async fn authorize<R: AuthorizationRedirect>(
     open_browser(&url).map_err(OAuthError::BrowserLaunchFailed)?;
     let parameters = redirect.wait_for_callback().await?;
     let code = validate_callback(parameters, &state)?;
-    token_client
-        .exchange_code(client, code, &redirect_uri, &verifier)
-        .await
+    let grant = CodeGrant {
+        code,
+        redirect_uri: &redirect_uri,
+        verifier: &verifier,
+    };
+    token_client.exchange_code(client, grant).await
 }

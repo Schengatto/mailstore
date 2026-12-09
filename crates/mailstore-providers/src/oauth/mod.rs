@@ -16,4 +16,4 @@ pub use flow::authorize;
 pub use loopback::{CALLBACK_TIMEOUT, LoopbackRedirect};
 pub use pkce::{AuthorizationState, PkceVerifier};
 pub use redirect::AuthorizationRedirect;
-pub use token_client::{TokenClient, TokenSet};
+pub use token_client::{CodeGrant, TokenClient, TokenSet};

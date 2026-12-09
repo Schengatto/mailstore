@@ -17,6 +17,12 @@ use super::pkce::PkceVerifier;
 
 const TOKEN_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
+pub struct CodeGrant<'a> {
+    pub code: AuthorizationCode,
+    pub redirect_uri: &'a str,
+    pub verifier: &'a PkceVerifier,
+}
+
 #[derive(Clone)]
 pub struct TokenClient {
     tls: Arc<ClientConfig>,
@@ -41,11 +47,9 @@ impl TokenClient {
     pub async fn exchange_code(
         &self,
         client: &OAuthClient,
-        code: AuthorizationCode,
-        redirect_uri: &str,
-        verifier: &PkceVerifier,
+        grant: CodeGrant<'_>,
     ) -> Result<TokenSet, OAuthError> {
-        let body = form::exchange(client, &code, redirect_uri, verifier);
+        let body = form::exchange(client, &grant.code, grant.redirect_uri, grant.verifier);
         self.post(client, body).await
     }
 
