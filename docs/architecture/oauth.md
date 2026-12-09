@@ -35,9 +35,10 @@ core: access_token() later returns a fresh access token and refreshes when neede
 1. Generate the PKCE verifier and the state.
 2. Build the authorization URL with the redirect URI of the redirect object.
 3. Call the `open_browser` closure with the URL. A failure is `BrowserLaunchFailed`.
-4. Wait for the callback.
+4. Wait for the callback, passing the expected state to the redirect object.
 5. Validate the callback.
-6. Exchange the code for tokens with the same redirect URI and the same verifier.
+6. Exchange the code for tokens (`CodeGrant`: code, redirect URI, verifier) with the same
+   redirect URI and the same verifier.
 
 The opener is a closure, so the providers crate does not depend on the shell. The shell is
 expected to pass `|url| platform.open_authorization_url(url.as_str())`; no shell code calls
@@ -137,18 +138,23 @@ no second callback is accepted.
 
 Replies and what happens next:
 
-| Request                                           | Reply | Listener                                      |
-| ------------------------------------------------- | ----- | --------------------------------------------- |
-| `GET /callback` with valid query                  | `200` | Returns the parameters and closes             |
-| `GET /callback` with a repeated `code`, `state` or `error` | `400` | Returns `MalformedCallback` and closes |
-| Any other path                                    | `404` | Keeps waiting (browsers ask for `/favicon.ico`) |
-| Any other method                                  | `405` | Keeps waiting                                 |
-| Head over 8 KiB                                   | `431` | Keeps waiting                                 |
-| Malformed request line, bad version, read failure, closed early, head deadline | `400` | Keeps waiting |
+| Request                                                                        | Reply | Listener                                        |
+| ------------------------------------------------------------------------------ | ----- | ----------------------------------------------- |
+| `GET /callback` whose single `state` equals the expected one                   | `200` | Returns the parameters and closes               |
+| `GET /callback` with a missing, empty, wrong or repeated `state`               | `400` | Keeps waiting                                   |
+| `GET /callback` with a repeated `code` or `error`                              | `400` | Keeps waiting                                   |
+| Any other path                                                                 | `404` | Keeps waiting (browsers ask for `/favicon.ico`) |
+| Any other method                                                               | `405` | Keeps waiting                                   |
+| Head over 8 KiB                                                                | `431` | Keeps waiting                                   |
+| Malformed request line, bad version, read failure, closed early, head deadline | `400` | Keeps waiting                                   |
 
-The first valid `GET /callback` ends the wait, even when its `state` is wrong: a local process
-that knows the port can end a sign-in with a forged callback and get `StateMismatch`. That is a
-denial of service only. PKCE stops it from redeeming a code.
+The listener is given the expected state by `wait_for_callback(expected_state)`. Only a
+callback that carries exactly that state, compared in constant time, ends the wait and gets the
+`200` page. Any other callback gets `400` and is dropped, so a local process or a web page that
+scans loopback ports cannot end a sign-in or make it fail: the wait lasts until the matching
+callback or `CALLBACK_TIMEOUT`. Each sign-in binds a fresh port, so a genuine redirect never
+carries another state. The flow still runs `validate_callback` on the returned parameters, so
+the state check also holds for redirect implementations that do not filter.
 
 The page is static and the same for every outcome. It echoes nothing from the request. Headers:
 `Content-Type: text/html; charset=utf-8`, `Cache-Control: no-store`,
@@ -274,7 +280,6 @@ URL or text sent by the server.
 | `RedirectUnavailable`                 | The loopback listener could not bind, or accept failed for good      |
 | `BrowserLaunchFailed`                 | The `open_browser` closure returned an error                         |
 | `CallbackTimeout`                     | No callback within `CALLBACK_TIMEOUT`                                |
-| `MalformedCallback`                   | The callback repeats `code`, `state` or `error`                      |
 | `StateMissing`                        | The callback has no `state`                                          |
 | `StateMismatch`                       | The callback `state` is not the expected one                         |
 | `AccessDenied`                        | The callback `error` is `access_denied`                              |
@@ -320,7 +325,9 @@ the detail.
 | PKCE and state                                           | `tests/oauth_pkce.rs`, and the unit tests in `src/oauth/pkce.rs`                                                                              |
 | Client registry and build environment                    | `tests/oauth_client_ids.rs` (`build_without_environment_reports_not_configured`, `google_without_secret_is_not_configured`)                  |
 | Full sign-in against the fake server                     | `tests/oauth_flow.rs` (`authorize_exchanges_code_for_tokens`, `microsoft_exchange_carries_no_client_secret`)                                   |
-| State mismatch, missing state                            | `oauth_flow.rs` (`state_mismatch_is_rejected`, `missing_state_is_rejected`)                                                                    |
+| Foreign or missing state never reaches the token endpoint | `oauth_flow.rs` (`callback_with_foreign_state_never_reaches_the_token_endpoint`, `callback_without_state_never_reaches_the_token_endpoint`) |
+| State check in the flow, for redirects that do not filter | unit tests in `src/oauth/callback.rs`                                                                                                         |
+| Forged callbacks get `400` and the wait continues        | `oauth_loopback.rs` (`forged_callback_with_foreign_state_gets_bad_request_and_keeps_waiting`, `forged_callback_without_state_gets_bad_request_and_keeps_waiting`, `callback_with_empty_or_truncated_state_is_rejected`, `duplicated_parameters_get_bad_request_and_keep_waiting`, `only_forged_callbacks_end_in_timeout`) |
 | PKCE verifier mismatch at the server                     | `oauth_flow.rs` (`pkce_verifier_mismatch_is_rejected`)                                                                                         |
 | Denied sign-in, other authorization errors               | `oauth_flow.rs` (`access_denied_is_rejected`, `other_authorization_error_is_typed`)                                                            |
 | Callback timeout, browser failure                        | `oauth_flow.rs` (`callback_timeout_is_rejected`, `browser_launch_failure_is_reported`)                                                         |

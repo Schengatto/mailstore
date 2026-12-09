@@ -14,8 +14,8 @@ use mailstore_providers::{
 };
 use secrecy::{ExposeSecret, SecretString};
 use support::oauth::{
-    GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MICROSOFT_CLIENT_ID, client_for, send_raw,
-    token_client,
+    GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MICROSOFT_CLIENT_ID, client_for, known_state,
+    send_raw, token_client,
 };
 use url::Url;
 
@@ -171,13 +171,14 @@ async fn flow_error_count(label: String, fault: Option<TokenFault>, behaviour: B
 }
 
 #[cfg(test)]
-async fn loopback_parameters() -> CallbackParameters {
+async fn loopback_parameters() -> (CallbackParameters, String) {
+    let (state, state_value) = known_state();
     let redirect = LoopbackRedirect::bind().await.unwrap();
     let address = redirect.local_address();
-    let waiting = tokio::spawn(redirect.wait_for_callback());
-    let query = format!("code={CODE_CANARY}&state={STATE_CANARY}&error={ERROR_CANARY}");
+    let waiting = tokio::spawn(redirect.wait_for_callback(state));
+    let query = format!("code={CODE_CANARY}&state={state_value}&error={ERROR_CANARY}");
     send_raw(address, &format!("GET /callback?{query} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")).await;
-    waiting.await.unwrap().unwrap()
+    (waiting.await.unwrap().unwrap(), state_value)
 }
 
 #[cfg(test)]
@@ -213,9 +214,11 @@ async fn debug_output_hides_every_secret() {
     );
     let (mut rendered, authorization_secrets) = authorization_debug_renderings(&client);
     forbidden.extend(authorization_secrets);
+    let (callback, callback_state) = loopback_parameters().await;
+    forbidden.push(callback_state);
     rendered.extend([
         format!("{tokens:?}"),
-        format!("{:?}", loopback_parameters().await),
+        format!("{callback:?}"),
         format!("{client:?}"),
         format!("{registry:?}"),
     ]);

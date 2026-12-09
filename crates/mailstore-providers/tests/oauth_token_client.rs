@@ -8,6 +8,7 @@ use secrecy::{ExposeSecret, SecretString};
 use support::oauth::{client_at, client_for, token_client};
 use tokio::net::TcpListener;
 
+#[cfg(test)]
 async fn refresh_against(script: TokenScript) -> (Result<TokenSet, OAuthError>, FakeAuthorizationServer) {
     let server = FakeAuthorizationServer::start(script).await.unwrap();
     let client = client_for(&server, OAuthClientKind::Microsoft);

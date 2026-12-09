@@ -1,9 +1,14 @@
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use mailstore_oauth_fake::FakeAuthorizationServer;
-use mailstore_providers::{ClientRegistry, OAuthClient, OAuthClientKind, ProviderCatalog, TokenClient};
+use mailstore_providers::{
+    AuthorizationState, AuthorizationUrl, ClientRegistry, OAuthClient, OAuthClientKind,
+    PkceVerifier, ProviderCatalog, TokenClient,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
+use url::Url;
 
 pub const MICROSOFT_CLIENT_ID: &str = "test-microsoft-id";
 pub const GOOGLE_CLIENT_ID: &str = "test-google-id";
@@ -87,6 +92,25 @@ fn client_from(catalog: &ProviderCatalog) -> OAuthClient {
     )
     .client_for(catalog.by_id("fake").unwrap())
     .unwrap()
+}
+
+pub fn known_state() -> (Arc<AuthorizationState>, String) {
+    let state = AuthorizationState::generate().unwrap();
+    let verifier = PkceVerifier::generate().unwrap();
+    let client = client_at(
+        "https://auth.example/authorize",
+        "https://auth.example/token",
+        OAuthClientKind::Microsoft,
+    );
+    let redirect_uri = "http://127.0.0.1:1/callback";
+    let url = AuthorizationUrl::build(&client, redirect_uri, &state, &verifier).unwrap();
+    let value = Url::parse(url.as_str())
+        .unwrap()
+        .query_pairs()
+        .find(|(key, _)| key == "state")
+        .map(|(_, value)| value.into_owned())
+        .unwrap();
+    (Arc::new(state), value)
 }
 
 pub async fn send_raw(address: SocketAddr, request: &str) -> String {

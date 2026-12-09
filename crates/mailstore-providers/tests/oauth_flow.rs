@@ -28,6 +28,7 @@ struct Outcome {
     opened_url: Option<Url>,
 }
 
+#[cfg(test)]
 async fn run_flow(
     behaviour: BrowserBehaviour,
     kind: OAuthClientKind,
@@ -68,6 +69,7 @@ fn challenge_of(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
+#[cfg(test)]
 fn unwrap_error(outcome: Outcome) -> (OAuthError, FakeAuthorizationServer) {
     (outcome.result.unwrap_err(), outcome.server)
 }
@@ -104,18 +106,32 @@ async fn microsoft_exchange_carries_no_client_secret() {
 }
 
 #[tokio::test]
-async fn state_mismatch_is_rejected() {
-    let (error, server) = unwrap_error(run_rejected_flow(BrowserBehaviour::WrongState).await);
+async fn callback_with_foreign_state_never_reaches_the_token_endpoint() {
+    let outcome = run_flow(
+        BrowserBehaviour::WrongState,
+        OAuthClientKind::Microsoft,
+        Duration::from_millis(300),
+    )
+    .await;
 
-    assert!(matches!(error, OAuthError::StateMismatch));
+    let (error, server) = unwrap_error(outcome);
+
+    assert!(matches!(error, OAuthError::CallbackTimeout));
     assert!(server.requests().is_empty());
 }
 
 #[tokio::test]
-async fn missing_state_is_rejected() {
-    let (error, server) = unwrap_error(run_rejected_flow(BrowserBehaviour::OmitState).await);
+async fn callback_without_state_never_reaches_the_token_endpoint() {
+    let outcome = run_flow(
+        BrowserBehaviour::OmitState,
+        OAuthClientKind::Microsoft,
+        Duration::from_millis(300),
+    )
+    .await;
 
-    assert!(matches!(error, OAuthError::StateMissing));
+    let (error, server) = unwrap_error(outcome);
+
+    assert!(matches!(error, OAuthError::CallbackTimeout));
     assert!(server.requests().is_empty());
 }
 

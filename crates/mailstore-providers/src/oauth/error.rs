@@ -17,8 +17,6 @@ pub enum OAuthError {
     BrowserLaunchFailed(#[source] io::Error),
     #[error("the sign-in was not completed in time")]
     CallbackTimeout,
-    #[error("the sign-in callback was malformed")]
-    MalformedCallback,
     #[error("the sign-in callback has no state")]
     StateMissing,
     #[error("the sign-in callback state does not match")]

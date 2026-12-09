@@ -2,13 +2,16 @@ mod request;
 
 use std::io::{self, ErrorKind};
 use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
+use secrecy::ExposeSecret;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 
 use super::callback::CallbackParameters;
 use super::error::OAuthError;
+use super::pkce::AuthorizationState;
 use super::redirect::AuthorizationRedirect;
 use request::Reply;
 
@@ -49,21 +52,24 @@ impl LoopbackRedirect {
         self.address
     }
 
-    async fn serve(&self) -> Result<CallbackParameters, OAuthError> {
+    async fn serve(
+        &self,
+        expected_state: Arc<AuthorizationState>,
+    ) -> Result<CallbackParameters, OAuthError> {
         let mut connections = JoinSet::new();
         loop {
             let accepting = connections.len() < MAX_CONNECTIONS;
             tokio::select! {
                 accepted = self.listener.accept(), if accepting => match accepted {
                     Ok((stream, _)) => {
-                        connections.spawn(answer(stream));
+                        connections.spawn(answer(stream, Arc::clone(&expected_state)));
                     }
                     Err(error) if is_transient(&error) => {}
                     Err(error) => return Err(OAuthError::RedirectUnavailable(error)),
                 },
                 Some(finished) = connections.join_next() => {
-                    if let Ok(Some(outcome)) = finished {
-                        return outcome;
+                    if let Ok(Some(parameters)) = finished {
+                        return Ok(parameters);
                     }
                 }
             }
@@ -76,8 +82,11 @@ impl AuthorizationRedirect for LoopbackRedirect {
         &self.redirect_uri
     }
 
-    async fn wait_for_callback(self) -> Result<CallbackParameters, OAuthError> {
-        tokio::time::timeout(self.callback_timeout, self.serve())
+    async fn wait_for_callback(
+        self,
+        expected_state: Arc<AuthorizationState>,
+    ) -> Result<CallbackParameters, OAuthError> {
+        tokio::time::timeout(self.callback_timeout, self.serve(expected_state))
             .await
             .map_err(|_| OAuthError::CallbackTimeout)?
     }
@@ -90,17 +99,28 @@ fn is_transient(error: &io::Error) -> bool {
     )
 }
 
-async fn answer(mut stream: TcpStream) -> Option<Result<CallbackParameters, OAuthError>> {
+async fn answer(
+    mut stream: TcpStream,
+    expected_state: Arc<AuthorizationState>,
+) -> Option<CallbackParameters> {
     match request::read_callback_target(&mut stream).await {
         Ok(target) => {
-            let outcome = request::callback_parameters(&target);
-            let reply = if outcome.is_ok() { Reply::Page } else { Reply::BadRequest };
+            let accepted = request::callback_parameters(&target)
+                .filter(|parameters| carries_state(parameters, &expected_state));
+            let reply = if accepted.is_some() { Reply::Page } else { Reply::BadRequest };
             request::respond(&mut stream, reply).await;
-            Some(outcome)
+            accepted
         }
         Err(reply) => {
             request::respond(&mut stream, reply).await;
             None
         }
     }
+}
+
+fn carries_state(parameters: &CallbackParameters, expected_state: &AuthorizationState) -> bool {
+    parameters
+        .state
+        .as_ref()
+        .is_some_and(|received| expected_state.matches(received.expose_secret()))
 }

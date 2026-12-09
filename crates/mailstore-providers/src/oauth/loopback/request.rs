@@ -8,7 +8,6 @@ use url::Url;
 
 use super::CALLBACK_PATH;
 use crate::oauth::callback::CallbackParameters;
-use crate::oauth::error::OAuthError;
 
 const HEAD_DEADLINE: Duration = Duration::from_secs(2);
 const DRAIN_DEADLINE: Duration = Duration::from_millis(200);
@@ -66,7 +65,7 @@ pub(super) async fn read_callback_target(stream: &mut TcpStream) -> Result<Url, 
     parse_request_line(request_line.trim_end_matches('\r'))
 }
 
-pub(super) fn callback_parameters(target: &Url) -> Result<CallbackParameters, OAuthError> {
+pub(super) fn callback_parameters(target: &Url) -> Option<CallbackParameters> {
     let mut parameters = CallbackParameters::default();
     for (key, value) in target.query_pairs() {
         match key.as_ref() {
@@ -76,7 +75,7 @@ pub(super) fn callback_parameters(target: &Url) -> Result<CallbackParameters, OA
             _ => {}
         }
     }
-    Ok(parameters)
+    Some(parameters)
 }
 
 pub(super) async fn respond(stream: &mut TcpStream, reply: Reply) {
@@ -85,12 +84,12 @@ pub(super) async fn respond(stream: &mut TcpStream, reply: Reply) {
     let _ = timeout(DRAIN_DEADLINE, drain(stream)).await;
 }
 
-fn store<T>(slot: &mut Option<T>, value: T) -> Result<(), OAuthError> {
+fn store<T>(slot: &mut Option<T>, value: T) -> Option<()> {
     if slot.is_some() {
-        return Err(OAuthError::MalformedCallback);
+        return None;
     }
     *slot = Some(value);
-    Ok(())
+    Some(())
 }
 
 async fn read_head(stream: &mut TcpStream) -> Result<Vec<u8>, Reply> {
