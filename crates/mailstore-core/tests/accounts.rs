@@ -213,6 +213,95 @@ fn update_without_a_server_keeps_the_stored_endpoint() {
     );
 }
 
+#[cfg(test)]
+fn update_server<'a>(
+    password: Option<&'a SecretString>,
+    server: ServerInput<'a>,
+) -> AccountUpdate<'a> {
+    AccountUpdate {
+        display_name: "Work",
+        username: "user@example.test",
+        password,
+        server: Some(server),
+    }
+}
+
+#[test]
+fn endpoint_change_without_a_new_password_is_rejected() {
+    let mut fixture = fixture();
+    let created = create_generic(&mut fixture, Security::Tls);
+    let access = fixture.session.archive().unwrap();
+    let changed_endpoints = [
+        ServerInput {
+            host: "attacker.example.test",
+            ..server(Security::Tls)
+        },
+        ServerInput {
+            port: 994,
+            ..server(Security::Tls)
+        },
+        server(Security::StartTls),
+    ];
+
+    for endpoint in changed_endpoints {
+        let update = update_server(None, endpoint);
+        let outcome = accounts::update(&access, &fixture.providers, created.id, &update);
+
+        assert!(matches!(
+            outcome,
+            Err(CoreError::InvalidInput(InputField::Password))
+        ));
+    }
+    assert_eq!(accounts::get(&access, created.id).unwrap(), created);
+}
+
+#[test]
+fn endpoint_change_with_a_new_password_is_applied() {
+    let mut fixture = fixture();
+    let created = create_generic(&mut fixture, Security::Tls);
+    let access = fixture.session.archive().unwrap();
+    let new_password = SecretString::from("for the new host");
+    let new_server = ServerInput {
+        host: "imap.example.test",
+        ..server(Security::Tls)
+    };
+
+    let changed = accounts::update(
+        &access,
+        &fixture.providers,
+        created.id,
+        &update_server(Some(&new_password), new_server),
+    )
+    .unwrap();
+
+    assert_eq!(changed.host, "imap.example.test");
+    assert_eq!(
+        stored_password(fixture.root.path(), created.id),
+        "for the new host"
+    );
+}
+
+#[test]
+fn unchanged_endpoint_without_a_password_keeps_the_stored_password() {
+    let mut fixture = fixture();
+    let created = create_generic(&mut fixture, Security::Tls);
+    let access = fixture.session.archive().unwrap();
+
+    let changed = accounts::update(
+        &access,
+        &fixture.providers,
+        created.id,
+        &update_server(None, server(Security::Tls)),
+    )
+    .unwrap();
+
+    assert_eq!(changed.host, MAIL_HOST);
+    assert_eq!(
+        stored_password(fixture.root.path(), created.id),
+        "app password"
+    );
+}
+
 #[test]
 fn server_edits_are_rejected_for_catalog_providers() {
     let mut fixture = fixture();

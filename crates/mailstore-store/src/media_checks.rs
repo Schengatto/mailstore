@@ -1,6 +1,6 @@
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::error::StoreError;
 
@@ -22,6 +22,11 @@ pub(crate) fn require_archive_root(archive_root: &Path) -> Result<(), StoreError
         Err(error) if is_missing_media(&error) => Err(StoreError::ArchiveUnavailable),
         Err(error) => Err(error.into()),
     }
+}
+
+pub fn canonical_archive_root(archive_root: &Path) -> Result<PathBuf, StoreError> {
+    require_archive_root(archive_root)?;
+    Ok(fs::canonicalize(archive_root)?)
 }
 
 fn is_missing_media(error: &io::Error) -> bool {

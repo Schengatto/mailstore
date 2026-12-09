@@ -33,6 +33,7 @@ pub use catalog::{
 };
 pub use digest::MessageDigest;
 pub use error::StoreError;
+pub use media_checks::canonical_archive_root;
 pub use message_ref::MessageRef;
 pub use sealing::BlobSealing;
 pub use stored::Stored;

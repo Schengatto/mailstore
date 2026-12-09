@@ -7,7 +7,7 @@ use secrecy::SecretString;
 
 use super::PreparedArchive;
 use crate::error::CoreError;
-use crate::input::{InputField, require_archive_root_path};
+use crate::input::{InputField, resolve_archive_root};
 use crate::unlocked_vault::UnlockedVault;
 
 pub enum OpenCredential<'a> {
@@ -25,21 +25,22 @@ pub struct OpenRequest<'a> {
 
 impl PreparedArchive {
     pub fn open(request: OpenRequest<'_>) -> Result<Self, CoreError> {
-        require_archive_root_path(request.root)?;
-        let lock = acquire_lock(&request)?;
-        let header = read_vault_header(request.root)?;
+        let root = resolve_archive_root(request.root)?;
+        let lock = acquire_lock(&root, &request)?;
+        let header = read_vault_header(&root)?;
         let vault = unlock_vault(&header, request.credential)?;
-        Catalog::open(request.root, vault.catalog_key())?;
-        Self::assemble(request.root, header, vault, lock)
+        Catalog::open(&root, vault.catalog_key())?;
+        Self::assemble(&root, header, vault, lock)
     }
 }
 
-fn acquire_lock(request: &OpenRequest<'_>) -> Result<ArchiveLock<SystemWallClock>, StoreError> {
+fn acquire_lock(
+    root: &Path,
+    request: &OpenRequest<'_>,
+) -> Result<ArchiveLock<SystemWallClock>, StoreError> {
     match request.takeover {
-        Some(holder) => {
-            ArchiveLock::take_over(request.root, request.owner, SystemWallClock, holder)
-        }
-        None => ArchiveLock::acquire(request.root, request.owner, SystemWallClock),
+        Some(holder) => ArchiveLock::take_over(root, request.owner, SystemWallClock, holder),
+        None => ArchiveLock::acquire(root, request.owner, SystemWallClock),
     }
 }
 

@@ -3,7 +3,7 @@ use crate::catalog::writes::tests::{
 };
 use crate::catalog::{AccountChanges, AccountId, AccountRecord, FolderMark};
 
-const SECRET: &str = "s3cret-pw";
+const SECRET: &str = "fixture-pw";
 
 pub(super) fn changes_for(username: &str) -> AccountChanges<'_> {
     AccountChanges {

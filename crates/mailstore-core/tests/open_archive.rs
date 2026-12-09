@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use mailstore_core::{
     CoreError, IdleTimeout, InputField, OpenCredential, OpenRequest, PreparedArchive, Protection,
+    resolve_archive_root,
 };
 use mailstore_store::{CATALOG_FILE, StoreError, VAULT_FILE};
 use mailstore_vault::{RecoveryCode, VaultError, VaultMode};
@@ -187,7 +188,10 @@ fn lock_removes_the_lock_file_and_keeps_the_remembered_archive() {
 
     assert!(!lock_file_exists(root.path()));
     let remembered = session.remembered().unwrap();
-    assert_eq!(remembered.root(), root.path());
+    assert_eq!(
+        remembered.root(),
+        resolve_archive_root(root.path()).unwrap()
+    );
     assert_eq!(remembered.mode(), VaultMode::Encrypted);
     assert!(matches!(session.archive(), Err(CoreError::VaultLocked)));
 }
@@ -207,7 +211,7 @@ fn reopen_through_the_remembered_archive() {
     session.install(reopened);
 
     let access = session.archive().unwrap();
-    assert_eq!(access.root(), root.path());
+    assert_eq!(access.root(), resolve_archive_root(root.path()).unwrap());
     assert_eq!(access.header().mode(), VaultMode::Encrypted);
     access.ensure_writable().unwrap();
     access.catalog().unwrap();
@@ -243,14 +247,14 @@ fn idle_timeout_releases_the_lock() {
 }
 
 #[test]
-fn failed_catalog_creation_removes_the_vault_file_and_allows_a_retry() {
+fn catalog_side_entry_blocks_creation_and_allows_a_retry_once_removed() {
     let root = TempDir::new().unwrap();
     let blocker = root.path().join(format!("{CATALOG_FILE}-journal"));
     std::fs::create_dir(&blocker).unwrap();
 
     let failed = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
 
-    assert!(failed.is_err());
+    assert!(matches!(failed, Err(CoreError::ArchiveNotEmpty)));
     assert!(!root.path().join(VAULT_FILE).exists());
     assert!(!lock_file_exists(root.path()));
     std::fs::remove_dir(&blocker).unwrap();
@@ -258,17 +262,18 @@ fn failed_catalog_creation_removes_the_vault_file_and_allows_a_retry() {
 }
 
 #[test]
-fn failed_catalog_creation_removes_the_catalog_side_files_it_can() {
-    let root = TempDir::new().unwrap();
-    let wal = root.path().join(format!("{CATALOG_FILE}-wal"));
-    std::fs::write(&wal, b"stale").unwrap();
-    std::fs::create_dir(root.path().join(format!("{CATALOG_FILE}-shm"))).unwrap();
+fn pre_existing_catalog_side_files_are_left_in_place() {
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let root = TempDir::new().unwrap();
+        let side_file = root.path().join(format!("{CATALOG_FILE}{suffix}"));
+        std::fs::write(&side_file, b"foreign").unwrap();
 
-    let failed = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
+        let failed = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
 
-    assert!(failed.is_err());
-    assert!(!wal.exists());
-    assert!(!root.path().join(CATALOG_FILE).exists());
+        assert!(matches!(failed, Err(CoreError::ArchiveNotEmpty)));
+        assert_eq!(std::fs::read(&side_file).unwrap(), b"foreign");
+        assert!(!root.path().join(VAULT_FILE).exists());
+    }
 }
 
 #[test]

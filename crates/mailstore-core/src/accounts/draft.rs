@@ -5,6 +5,7 @@ use super::input::ServerInput;
 use crate::error::CoreError;
 use crate::input::InputField;
 
+#[derive(PartialEq, Eq)]
 pub(super) struct Endpoint {
     host: String,
     port: u16,

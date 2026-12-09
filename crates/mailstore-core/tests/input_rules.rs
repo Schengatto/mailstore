@@ -2,8 +2,9 @@ use std::path::Path;
 
 use mailstore_core::{
     CoreError, InputField, MAX_ROOT_PATH_BYTES, require_archive_root_path, require_secret,
-    require_text,
+    require_text, resolve_archive_root,
 };
+use mailstore_store::StoreError;
 use secrecy::SecretString;
 
 const MAX_BYTES: usize = 8;
@@ -122,6 +123,65 @@ fn root_path_must_be_absolute() {
     assert_invalid(require_archive_root_path(&relative), InputField::Root);
     assert_invalid(require_archive_root_path(Path::new("")), InputField::Root);
     assert!(require_archive_root_path(&std::env::temp_dir()).is_ok());
+}
+
+#[test]
+fn root_path_rejects_network_and_device_prefixes() {
+    for shape in [
+        r"\\host\share",
+        r"\\host@SSL\dav",
+        r"\\?\UNC\host\share",
+        r"\\?\C:\archive",
+        r"\\.\C:\archive",
+        r"\\.\pipe\archive",
+    ] {
+        assert_invalid(
+            require_archive_root_path(Path::new(shape)),
+            InputField::Root,
+        );
+    }
+}
+
+#[test]
+fn root_path_rejects_control_characters() {
+    for name in ["line\nbreak", "nul\0byte", "tab\tname"] {
+        let path = std::env::temp_dir().join(name);
+        assert_invalid(require_archive_root_path(&path), InputField::Root);
+    }
+}
+
+#[test]
+fn root_path_rejects_segments_ending_with_a_dot_or_space() {
+    for name in ["archive.", "archive "] {
+        let path = std::env::temp_dir().join(name).join("inner");
+        assert_invalid(require_archive_root_path(&path), InputField::Root);
+    }
+}
+
+#[test]
+fn root_resolves_to_a_canonical_local_path() {
+    let root = tempfile::TempDir::new().unwrap();
+
+    let resolved = resolve_archive_root(root.path()).unwrap();
+
+    assert!(resolved.is_absolute());
+    assert!(require_archive_root_path(&resolved).is_ok());
+    assert!(!resolved.to_string_lossy().starts_with(r"\\"));
+    assert_eq!(
+        std::fs::canonicalize(&resolved).unwrap(),
+        std::fs::canonicalize(root.path()).unwrap()
+    );
+}
+
+#[test]
+fn missing_root_is_unavailable() {
+    let root = tempfile::TempDir::new().unwrap();
+    let missing = root.path().join("absent");
+
+    assert!(matches!(
+        resolve_archive_root(&missing),
+        Err(CoreError::Store(StoreError::ArchiveUnavailable))
+    ));
 }
 
 #[test]

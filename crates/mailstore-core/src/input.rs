@@ -1,5 +1,6 @@
-use std::path::Path;
+use std::path::{Component, Path, PathBuf, Prefix};
 
+use mailstore_store::canonical_archive_root;
 use secrecy::{ExposeSecret, SecretString};
 
 use crate::error::CoreError;
@@ -50,9 +51,44 @@ pub fn require_secret(
 }
 
 pub fn require_archive_root_path(path: &Path) -> Result<(), CoreError> {
-    if path.is_absolute() && path.as_os_str().len() <= MAX_ROOT_PATH_BYTES {
+    let acceptable = path.is_absolute()
+        && path.as_os_str().len() <= MAX_ROOT_PATH_BYTES
+        && !path.to_string_lossy().chars().any(char::is_control)
+        && path.components().all(is_local_component);
+    if acceptable {
         Ok(())
     } else {
         Err(CoreError::InvalidInput(InputField::Root))
     }
+}
+
+pub fn resolve_archive_root(path: &Path) -> Result<PathBuf, CoreError> {
+    require_archive_root_path(path)?;
+    let resolved = without_verbatim_disk_prefix(canonical_archive_root(path)?);
+    require_archive_root_path(&resolved)?;
+    Ok(resolved)
+}
+
+fn is_local_component(component: Component<'_>) -> bool {
+    match component {
+        Component::Prefix(prefix) => matches!(prefix.kind(), Prefix::Disk(_)),
+        Component::Normal(segment) => {
+            let segment = segment.to_string_lossy();
+            !segment.ends_with('.') && !segment.ends_with(' ')
+        }
+        Component::RootDir | Component::CurDir | Component::ParentDir => true,
+    }
+}
+
+fn without_verbatim_disk_prefix(path: PathBuf) -> PathBuf {
+    let mut components = path.components();
+    let Some(Component::Prefix(prefix)) = components.next() else {
+        return path;
+    };
+    let Prefix::VerbatimDisk(drive) = prefix.kind() else {
+        return path;
+    };
+    let mut plain = PathBuf::from(format!("{}:", char::from(drive)));
+    plain.extend(components);
+    plain
 }

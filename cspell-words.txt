@@ -19,7 +19,6 @@ chacha
 clippy
 codepress
 contentless
-cret
 cyae
 decryptor
 dedup

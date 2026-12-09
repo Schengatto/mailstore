@@ -122,6 +122,9 @@ impl AccountUpdate<'_> {
             Some(server) if server_is_editable => Endpoint::of_server(server)?,
             Some(_) => return Err(CoreError::InvalidInput(InputField::Server)),
         };
+        if self.password.is_none() && endpoint != Endpoint::of_record(current) {
+            return Err(CoreError::InvalidInput(InputField::Password));
+        }
         Ok(AccountChangesDraft {
             display_name: display_name.to_owned(),
             username: username.to_owned(),
