@@ -27,9 +27,9 @@ pub use blob_store::BlobStore;
 pub use catalog::{
     AccountChanges, AccountId, AccountRecord, Catalog, CatalogBatch, CatalogCounts, CatalogKey,
     CatalogSearch, CatalogTombstones, FolderId, FolderMark, FolderRecord, IntegrityOutcome,
-    MessageAnalyzer, MessageMetadata, MessageRowId, MessageText, NewAccount, NewMessage,
-    NewPlacement, PlacementOutcome, RebuildFailure, RebuildReport, RecordedMessage, SearchPage,
-    SearchResults, TextExtractor,
+    MAX_PAGE_LIMIT, MessageAnalyzer, MessageMetadata, MessageRowId, MessageText, NewAccount,
+    NewMessage, NewPlacement, PlacementOutcome, RebuildFailure, RebuildReport, RecordedMessage,
+    SearchPage, SearchResults, TextExtractor,
 };
 pub use digest::MessageDigest;
 pub use error::StoreError;

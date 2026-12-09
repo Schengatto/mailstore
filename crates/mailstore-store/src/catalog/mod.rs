@@ -20,8 +20,8 @@ pub use accounts::{AccountChanges, AccountRecord};
 pub use key::CatalogKey;
 pub use maintenance::{CatalogCounts, IntegrityOutcome};
 pub use search::{
-    CatalogSearch, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport, SearchPage,
-    SearchResults, TextExtractor,
+    CatalogSearch, MAX_PAGE_LIMIT, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport,
+    SearchPage, SearchResults, TextExtractor,
 };
 pub use tombstones::CatalogTombstones;
 pub use writes::{

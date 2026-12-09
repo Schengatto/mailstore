@@ -2,7 +2,9 @@ mod catalog_sink;
 mod clock;
 mod error;
 mod idle_timeout;
+mod input;
 mod lock_heartbeat;
+mod paging;
 mod session;
 mod temp_attachments;
 mod unlocked_vault;
@@ -12,7 +14,12 @@ pub use catalog_sink::{CatalogSink, SinkArchive};
 pub use clock::{Clock, SystemClock};
 pub use error::CoreError;
 pub use idle_timeout::IdleTimeout;
+pub use input::{
+    InputField, MAX_ROOT_PATH_BYTES, require_archive_root_path, require_secret, require_text,
+};
 pub use lock_heartbeat::{SharedArchiveLock, spawn_lock_heartbeat};
+pub use mailstore_store::{AccountId, DeviceId, LockHolder, LockOwner};
+pub use paging::{DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page, PageRequest, page_limit};
 pub use session::VaultSession;
 pub use temp_attachments::TempAttachments;
 pub use unlocked_vault::UnlockedVault;
