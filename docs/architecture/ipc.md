@@ -10,14 +10,16 @@ and the code disagree, the code is the source of truth; report the difference.
 | File | Role |
 |---|---|
 | `ipc/mod.rs` | `contract_builder()` lists every command and event. `bindings_builder()` instantiates it for `Wry`. Errors use `ErrorHandlingMode::Result`. |
-| `ipc/commands.rs` | The command functions. |
-| `ipc/error.rs` | `IpcError`, the only error type a command returns. |
+| `ipc/commands/` | The command functions, one file per area (`archive`, `vault`, `providers`, `accounts`, `settings`), plus `open` (two-phase open) and `runtime` (`blocking`, `with_archive`, `lock_session`). |
+| `ipc/dto/` | Argument and result types shared with the UI. `Nullable<T>` is an alias of `Option<T>` that the generated TypeScript renders as `T \| null`. |
+| `ipc/error/` | `IpcError`, the only error type a command returns, and the core, store and vault mappings. |
+| `ipc/paging.rs` | Generic `PageRequest<K>` and `Page<T, K>` for the paging contract. |
 | `ipc/bindings.rs` | Renders and writes `bindings.ts` (`BINDINGS_RELATIVE_PATH`). |
-| `ipc/tests.rs` | Contract tests, including the staleness test. |
+| `ipc/tests/` | Contract tests, including the staleness test, and error serialization tests. |
 
 ## Add a command
 
-1. Write the function in `ipc/commands.rs` with `#[tauri::command]` and `#[specta::specta]`.
+1. Write the function in the matching file under `ipc/commands/` with `#[tauri::command]` and `#[specta::specta]`.
    It returns `Result<T, IpcError>`.
 2. Add it to the `collect_commands!` list in `contract_builder()`.
 3. Run `cargo bindings` (alias of the `export_bindings` example). It rewrites `bindings.ts`.
@@ -32,9 +34,11 @@ Add an event type that derives `tauri_specta::Event` to the `collect_events!` li
 
 ## Errors
 
-- `IpcError` variants are unit variants with no payload.
+- Most `IpcError` variants are unit variants. `InvalidInput` and `ArchiveInUse` carry typed
+  data, never text from an error source (see "Error codes").
 - The enum uses `#[serde(tag = "code")]`, so the UI receives `{ code: "VaultLocked" }`.
-- `From<CoreError>` maps core errors to a code. Messages and details never cross the boundary.
+- `From<CoreError>`, `From<StoreError>` and `From<VaultError>` map errors to a code. Messages
+  and details never cross the boundary.
 - The UI maps each code to a translated message.
 
 A command resolves to `{ status: "ok"; data }` or `{ status: "error"; error }`. In Result mode
@@ -53,3 +57,168 @@ changed and `cargo bindings` was not run. CI runs it through `cargo test --works
 
 `app/ui/src/ipc/vaultStatus.test.ts` uses `mockIPC` from `@tauri-apps/api/mocks` to check the
 round trip through the generated bindings without a Tauri runtime.
+
+## Commands
+
+| Command | Arguments | Result | Kind |
+|---|---|---|---|
+| `archive_create` | `root: string`, `protection: ProtectionInput` | `CreatedArchive` (`recoveryCode`) | async |
+| `archive_open` | `root: string`, `credential: CredentialInput`, `confirmTakeover: boolean` | `VaultStatus` | async |
+| `archive_stats` | none | `ArchiveStats` | async |
+| `archive_integrity` | none | `IntegrityReport` | async |
+| `archive_vacuum` | none | `null` | async |
+| `vault_status` | none | `VaultStatus` | sync |
+| `vault_unlock` | `credential: CredentialInput` | `VaultStatus` | async |
+| `vault_lock` | none | `VaultStatus` | async |
+| `vault_change_password` | `current: CredentialInput`, `newPassword: string` | `null` | async |
+| `providers_list` | none | `Provider[]` | sync |
+| `providers_get` | `id: string` | `Provider \| null` | sync |
+| `providers_resolve` | `email: string` | `Provider \| null` | sync |
+| `accounts_list` | none | `Account[]` | async |
+| `accounts_get` | `id: AccountKey` | `Account` | async |
+| `accounts_create` | `input: AccountCreateInput` | `Account` | async |
+| `accounts_update` | `id: AccountKey`, `input: AccountUpdateInput` | `Account` | async |
+| `accounts_delete` | `id: AccountKey` | `null` | async |
+| `settings_get` | none | `SettingsView` | async |
+| `settings_set` | `update: SettingUpdateInput` | `SettingsView` | async |
+
+- `CredentialInput` is `{ kind: "none" } | { kind: "password", password } | { kind: "recoveryCode", code }`.
+- `ProtectionInput` is `{ kind: "password", password } | { kind: "plaintext" }`.
+- Secrets arrive as strings, are moved into secret types in the first lines of the blocking
+  closure, and are never logged or echoed.
+- `AccountKey` is a newtype over `i64`. It serializes transparently and is typed `number` in
+  TypeScript, because `specta-typescript` forbids a bare `i64`. Every other `i64` field uses
+  `#[specta(type = specta_typescript::Number)]`.
+- `SettingUpdateInput` is `{ key: "theme", value }`.
+- `vault_lock` is not a data command. It works while locked and is idempotent.
+
+## Legacy parity
+
+One item per legacy IPC channel or event of the Electron app. The owner is the command that
+replaces it or the task that will. Owning tasks tick their items; nobody ticks an item on
+behalf of another task.
+
+- [ ] 1. `providers:list` -> `providers_list` (MAIL-41)
+- [ ] 2. `providers:get` -> `providers_get` (MAIL-41)
+- [ ] 3. `accounts:list` -> `accounts_list` (MAIL-41)
+- [ ] 4. `accounts:get` -> `accounts_get` (MAIL-41)
+- [ ] 5. `accounts:create` -> `accounts_create` (MAIL-41)
+- [ ] 6. `accounts:update` -> `accounts_update` (MAIL-41)
+- [ ] 7. `accounts:delete` -> `accounts_delete` (MAIL-41)
+- [ ] 8. `folders:list` -> MAIL-65
+- [ ] 9. `folders:count-messages` -> MAIL-65
+- [ ] 10. `folders:rename` -> MAIL-65 (catalog-only or dropped: IMAP is read-only)
+- [ ] 11. `folders:delete` -> MAIL-65
+- [ ] 12. `messages:list-by-folder` -> MAIL-65 (paginated, see "Pagination contract")
+- [ ] 13. `messages:get` -> MAIL-65
+- [ ] 14. `messages:get-content` -> MAIL-66
+- [ ] 15. `messages:get-attachment` -> MAIL-66
+- [ ] 16. `messages:delete` -> MAIL-65
+- [ ] 17. `messages:delete-folder` -> MAIL-65
+- [ ] 18. `search:query` -> MAIL-65 (paginated, offset cursor)
+- [ ] 19. `sync:start` -> MAIL-66
+- [ ] 20. `sync:cancel` -> MAIL-66
+- [ ] 21. `credentials:is-encrypted` -> `vault_status` (`archive.encrypted`) (MAIL-41)
+- [ ] 22. `credentials:unlock` -> `vault_unlock` and `archive_open` (MAIL-41)
+- [ ] 23. `credentials:set-master` -> MAIL-25 (enable encryption)
+- [ ] 24. `credentials:change-master` -> `vault_change_password` (MAIL-41)
+- [ ] 25. `credentials:remove-master` -> MAIL-25 (disable encryption)
+- [ ] 26. `archive:stats` -> `archive_stats` (MAIL-41)
+- [ ] 27. `archive:integrity-check` -> `archive_integrity` (MAIL-41)
+- [ ] 28. `archive:vacuum` -> `archive_vacuum` (MAIL-41)
+- [ ] 29. `archive:rebuild-fts` -> MAIL-66 (the `Catalog` rebuild exists in the store)
+- [ ] 30. `settings:get` -> `settings_get` (MAIL-41)
+- [ ] 31. `settings:set` -> `settings_set` (MAIL-41)
+- [ ] 32. `app:quit` -> MAIL-42 (window close; `RunEvent::Exit` locks)
+- [ ] 33. `app:open-external` -> MAIL-45
+- [ ] 34. `app:read-guide` -> MAIL-44
+- [ ] 35. `app:open-attachment` -> MAIL-45
+- [ ] 36. `app:save-attachment` -> MAIL-45
+- [ ] 37. `preview:open-window` -> MAIL-45
+- [ ] 38. `preview:close-all-windows` -> MAIL-45
+- [ ] 39. event `error:show` -> superseded by typed `IpcError` results (MAIL-42 renders them)
+- [ ] 40. event `sync:progress` -> MAIL-66
+- [ ] 41. event `sync:status` -> MAIL-66
+
+New commands without a legacy channel: `archive_create`, `archive_open`, `vault_lock`,
+`providers_resolve`.
+
+## Error codes
+
+`IpcError` serializes as `{ code: "<Variant>" }`, plus the typed fields listed here.
+
+| Code | Produced from |
+|---|---|
+| `VaultLocked` | `CoreError::VaultLocked` |
+| `CredentialRequired` | `CoreError::CredentialRequired` |
+| `InvalidAttachmentName` | `CoreError::InvalidAttachmentName` |
+| `NoArchiveOpen` | `CoreError::NoArchiveOpen` |
+| `InvalidInput { field }` | `CoreError::InvalidInput(field)`; `VaultError::EmptyPassword` gives `Password`; `VaultError::MalformedRecoveryCode` gives `RecoveryCode` |
+| `InvalidCredentials` | `VaultError::InvalidCredentials` |
+| `NotEncrypted` | `VaultError::NotEncrypted` |
+| `UnknownProvider` | `CoreError::UnknownProvider` |
+| `AccountNotFound` | `CoreError::AccountNotFound` |
+| `ArchiveUnavailable` | `StoreError::ArchiveUnavailable` |
+| `ArchiveNotEmpty` | `StoreError::VaultExists`, `StoreError::CatalogExists`, `CoreError::ArchiveNotEmpty` |
+| `ArchiveNotFound` | `StoreError::VaultMissing`, `StoreError::CatalogMissing` |
+| `ArchiveInUse { holder, stale }` | `StoreError::ArchiveInUse` |
+| `ArchiveLockLost` | `StoreError::ArchiveLockLost` |
+| `ArchiveTooNew` | `StoreError::CatalogTooNew`, `VaultError::UnsupportedVersion` |
+| `ArchiveCorrupt` | `StoreError::DigestMismatch`, `UnexpectedEntry`, `CatalogKeyRejected`, `CatalogUnencrypted`, `Tombstones`; `VaultError::MalformedHeader`, `KdfParamsOutOfBounds`, `BlobCorrupted`, `BlobTruncated`, `UnsupportedBlobVersion`, `BlobTooLarge` |
+| `VaultUnavailable` | `VaultError::RandomUnavailable`, `VaultError::KeyDerivation` |
+| `StorageFailed` | every other `StoreError`, including future variants |
+| `TempStorageFailed` | `CoreError::TempStorage` |
+| `SessionUnavailable` | a poisoned session mutex, a failed `spawn_blocking` join |
+
+- `StoreError::Vault` and `CoreError::Vault` map through the `VaultError` rows.
+- `InvalidInput.field` serializes as the PascalCase variant name, for example
+  `{ code: "InvalidInput", field: "Email" }`. The closed set is `Root`, `Credential`,
+  `Password`, `RecoveryCode`, `Email`, `ProviderId`, `DisplayName`, `Username`, `Server`,
+  `Host`, `Port`, `AuthMethod`, `SettingValue`, `Takeover`, `PageLimit`, `Cursor`. Later
+  tasks append variants.
+- `ArchiveInUse.holder` is `{ deviceId: string | null, pid: number | null, heartbeatAtMs:
+  number, readable: boolean }`. `deviceId` is hex. `stale` tells the UI whether a takeover
+  can be offered (`archive_open` with `confirmTakeover`).
+- No variant carries text from an error source. A test serializes every variant and asserts
+  that the JSON holds only the documented keys.
+- Argument deserialization failures (unknown enum tag, wrong type) are rejected by Tauri
+  before the command runs and arrive as an untyped string (see "Errors").
+
+## Pagination contract
+
+MAIL-41 lists are unpaginated: providers are static and accounts are few. MAIL-65 implements
+this contract for catalog lists. MAIL-41 ships only the shared pieces.
+
+- **Core** (`mailstore_core`): `DEFAULT_PAGE_LIMIT = 50`, `MAX_PAGE_LIMIT = 200` (equal to
+  the store search maximum), `PageRequest<K> { after: K | null, limit: number | null }`,
+  `Page<T, K> { items: T[], next: K | null }` and `page_limit(requested)`. `page_limit`
+  returns 50 for `None` and fails with `InvalidInput { field: "PageLimit" }` for 0 or above 200.
+- **IPC** (`ipc/paging.rs`): the same two generic types, camelCase, with a `From` conversion
+  to and from the core types. `next` is `null` on the last page.
+- **Cursor shape**: a typed object per list, never an opaque string.
+  - Keyset lists use the sort key of the last returned row. Messages by folder use
+    `{ sentAt: number | null, id: number }`, ordered by `sent_at DESC NULLS LAST, id DESC`,
+    which matches the index `messages_by_sent_at(sent_at, id)`.
+  - Ranked search uses `{ offset: number }`. An offset above 10 000 fails with
+    `InvalidInput { field: "Cursor" }`. The store search is offset-based.
+- **`next`**: fetch `limit + 1` rows. `next` is the key of the last returned item only when
+  the extra row exists.
+- **Trust**: cursors are not signed. They carry only sort keys of data the renderer has
+  already seen, and core validates their range and type. This is not a security boundary.
+
+## Async commands and the session mutex
+
+- Every data command is `async` and runs its work through `blocking`
+  (`tauri::async_runtime::spawn_blocking`) with clones of the `Arc`s taken from Tauri
+  `State`. No blocking work runs on the main thread. `vault_status` and the provider
+  commands are synchronous because they do no I/O.
+- `with_archive` locks the session mutex, asks the session for `archive()` (which fails with
+  `VaultLocked` while locked) and runs the closure with that access. The mutex is held for
+  the whole call, VACUUM included.
+- `vault_lock` takes the same mutex, so it always waits for an in-flight data call. Keys
+  never outlive the session state.
+- A poisoned mutex or a failed join maps to `SessionUnavailable`.
+- `archive_create` and `archive_open` do the slow file work outside the mutex (a prepare
+  phase) and take it only to begin the open and to install the prepared archive.
+- MAIL-66 sync must not hold the mutex for a whole sync. It needs its own scheme, for
+  example a snapshot plus cancellation on lock.
