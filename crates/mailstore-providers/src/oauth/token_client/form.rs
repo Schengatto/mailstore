@@ -69,7 +69,12 @@ mod tests {
     fn exchange_fields(provider_id: &str, verifier: &PkceVerifier) -> Vec<(String, String)> {
         let code = AuthorizationCode(SecretString::from("code-value"));
         let redirect = "http://127.0.0.1:4000/callback";
-        fields(&exchange(&client_of(provider_id), &code, redirect, verifier))
+        fields(&exchange(
+            &client_of(provider_id),
+            &code,
+            redirect,
+            verifier,
+        ))
     }
 
     #[test]

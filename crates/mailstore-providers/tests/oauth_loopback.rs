@@ -25,7 +25,11 @@ async fn start_waiting() -> Listening {
     let redirect = LoopbackRedirect::bind().await.unwrap();
     let address = redirect.local_address();
     let waiting = tokio::spawn(redirect.wait_for_callback(expected));
-    Listening { address, state, waiting }
+    Listening {
+        address,
+        state,
+        waiting,
+    }
 }
 
 fn get(target: &str) -> String {
@@ -55,9 +59,17 @@ async fn binds_ipv4_loopback_with_ephemeral_port() {
 
 #[tokio::test]
 async fn returns_callback_parameters() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
-    let response = send_raw(address, &get(&format!("/callback?code=the-code&state={state}"))).await;
+    let response = send_raw(
+        address,
+        &get(&format!("/callback?code=the-code&state={state}")),
+    )
+    .await;
     let parameters = waiting.await.unwrap().unwrap();
 
     assert!(status_line(&response).contains("200"));
@@ -68,9 +80,17 @@ async fn returns_callback_parameters() {
 
 #[tokio::test]
 async fn returns_error_parameter_without_code() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
-    send_raw(address, &get(&format!("/callback?error=access_denied&state={state}"))).await;
+    send_raw(
+        address,
+        &get(&format!("/callback?error=access_denied&state={state}")),
+    )
+    .await;
     let parameters = waiting.await.unwrap().unwrap();
 
     assert_eq!(parameters.error.as_deref(), Some("access_denied"));
@@ -79,7 +99,11 @@ async fn returns_error_parameter_without_code() {
 
 #[tokio::test]
 async fn refuses_connections_after_the_callback() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     send_raw(address, &matching_callback(&state)).await;
     waiting.await.unwrap().unwrap();
@@ -89,7 +113,11 @@ async fn refuses_connections_after_the_callback() {
 
 #[tokio::test]
 async fn answers_not_found_for_other_paths_and_keeps_waiting() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let rejected = send_raw(address, &get("/favicon.ico")).await;
     assert!(status_line(&rejected).contains("404"));
@@ -101,7 +129,11 @@ async fn answers_not_found_for_other_paths_and_keeps_waiting() {
 
 #[tokio::test]
 async fn answers_method_not_allowed_for_post_and_keeps_waiting() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let post = format!("POST /callback?code=c&state={state} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
     let rejected = send_raw(address, &post).await;
@@ -114,7 +146,11 @@ async fn answers_method_not_allowed_for_post_and_keeps_waiting() {
 
 #[tokio::test]
 async fn answers_header_too_large_for_oversized_head_and_keeps_waiting() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let oversized = format!(
         "GET /callback HTTP/1.1\r\nX-Padding: {}\r\n\r\n",
@@ -130,7 +166,11 @@ async fn answers_header_too_large_for_oversized_head_and_keeps_waiting() {
 
 #[tokio::test]
 async fn answers_bad_request_for_malformed_request_line_and_keeps_waiting() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let rejected = send_raw(address, "NONSENSE\r\n\r\n").await;
     assert!(status_line(&rejected).contains("400"));
@@ -142,7 +182,11 @@ async fn answers_bad_request_for_malformed_request_line_and_keeps_waiting() {
 
 #[tokio::test]
 async fn forged_callback_with_foreign_state_gets_bad_request_and_keeps_waiting() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let rejected = send_raw(address, &get("/callback?code=forged&state=foreign")).await;
     assert!(status_line(&rejected).contains("400"));
@@ -157,7 +201,11 @@ async fn forged_callback_with_foreign_state_gets_bad_request_and_keeps_waiting()
 
 #[tokio::test]
 async fn forged_callback_without_state_gets_bad_request_and_keeps_waiting() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let rejected = send_raw(address, &get("/callback?code=forged")).await;
     assert!(status_line(&rejected).contains("400"));
@@ -173,7 +221,11 @@ async fn forged_callback_without_state_gets_bad_request_and_keeps_waiting() {
 
 #[tokio::test]
 async fn callback_with_empty_or_truncated_state_is_rejected() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let empty = send_raw(address, &get("/callback?code=c&state=")).await;
     let truncated = send_raw(address, &matching_callback(&state[..state.len() - 1])).await;
@@ -187,7 +239,11 @@ async fn callback_with_empty_or_truncated_state_is_rejected() {
 
 #[tokio::test]
 async fn duplicated_parameters_get_bad_request_and_keep_waiting() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let duplicated_state = get(&format!("/callback?code=c&state={state}&state={state}"));
     let duplicated_code = get(&format!("/callback?code=c&code=d&state={state}"));
@@ -233,7 +289,11 @@ async fn times_out_without_callback() {
 
 #[tokio::test]
 async fn page_echoes_nothing_and_is_not_cached() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
     let response = send_raw(
         address,
@@ -250,9 +310,17 @@ async fn page_echoes_nothing_and_is_not_cached() {
 
 #[tokio::test]
 async fn callback_parameters_debug_hides_values() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
 
-    send_raw(address, &get(&format!("/callback?code=CODE-CANARY&state={state}"))).await;
+    send_raw(
+        address,
+        &get(&format!("/callback?code=CODE-CANARY&state={state}")),
+    )
+    .await;
     let rendered = format!("{:?}", waiting.await.unwrap().unwrap());
 
     assert!(!rendered.contains("CODE-CANARY"));
@@ -261,7 +329,11 @@ async fn callback_parameters_debug_hides_values() {
 
 #[tokio::test]
 async fn idle_connection_does_not_delay_the_callback() {
-    let Listening { address, state, waiting } = start_waiting().await;
+    let Listening {
+        address,
+        state,
+        waiting,
+    } = start_waiting().await;
     let _idle = TcpStream::connect(address).await.unwrap();
 
     send_raw(address, &matching_callback(&state)).await;

@@ -1,9 +1,7 @@
 #[cfg(test)]
 mod support;
 
-use mailstore_providers::{
-    CatalogError, EntryProblem, OAuthClientKind, ProviderCatalog,
-};
+use mailstore_providers::{CatalogError, EntryProblem, OAuthClientKind, ProviderCatalog};
 use support::{VALID_OAUTH_ENTRY, oauth_catalog_with};
 
 const AUTHORIZE_URL: &str = "https://login.example.com/common/oauth2/v2.0/authorize";
@@ -23,7 +21,8 @@ fn with_scopes(scopes: &str) -> Result<ProviderCatalog, CatalogError> {
 }
 
 fn with_parameter(key: &str) -> Result<ProviderCatalog, CatalogError> {
-    let entry = format!("{VALID_OAUTH_ENTRY}\n[provider.oauth.authorization_parameters]\n{key} = \"x\"\n");
+    let entry =
+        format!("{VALID_OAUTH_ENTRY}\n[provider.oauth.authorization_parameters]\n{key} = \"x\"\n");
     ProviderCatalog::from_toml(&entry)
 }
 
@@ -51,9 +50,19 @@ fn parses_authorization_parameters() {
 
     let catalog = ProviderCatalog::from_toml(&entry).unwrap();
 
-    let parameters = &catalog.providers()[0].oauth.as_ref().unwrap().authorization_parameters;
-    assert_eq!(parameters.get("access_type").map(String::as_str), Some("offline"));
-    assert_eq!(parameters.get("prompt").map(String::as_str), Some("consent"));
+    let parameters = &catalog.providers()[0]
+        .oauth
+        .as_ref()
+        .unwrap()
+        .authorization_parameters;
+    assert_eq!(
+        parameters.get("access_type").map(String::as_str),
+        Some("offline")
+    );
+    assert_eq!(
+        parameters.get("prompt").map(String::as_str),
+        Some("consent")
+    );
 }
 
 #[test]
@@ -65,14 +74,20 @@ fn rejects_unknown_client_kind() {
 
 #[test]
 fn rejects_unknown_oauth_field() {
-    let result = oauth_catalog_with(SCOPES_LINE, &format!("{SCOPES_LINE}\nclient_secret = \"x\""));
+    let result = oauth_catalog_with(
+        SCOPES_LINE,
+        &format!("{SCOPES_LINE}\nclient_secret = \"x\""),
+    );
 
     assert!(matches!(result, Err(CatalogError::Schema(_))));
 }
 
 #[test]
 fn rejects_oauth2_method_without_endpoints() {
-    let without_table = VALID_OAUTH_ENTRY.split("\n[provider.oauth]").next().unwrap();
+    let without_table = VALID_OAUTH_ENTRY
+        .split("\n[provider.oauth]")
+        .next()
+        .unwrap();
 
     let result = ProviderCatalog::from_toml(without_table);
 
@@ -92,7 +107,10 @@ fn rejects_http_authorization_url() {
 
     let result = oauth_catalog_with(AUTHORIZE_URL, insecure);
 
-    assert_eq!(problem_of(result), EntryProblem::InsecureOAuthUrl(insecure.to_owned()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InsecureOAuthUrl(insecure.to_owned())
+    );
 }
 
 #[test]
@@ -101,7 +119,10 @@ fn rejects_http_token_url() {
 
     let result = oauth_catalog_with(TOKEN_URL, insecure);
 
-    assert_eq!(problem_of(result), EntryProblem::InsecureOAuthUrl(insecure.to_owned()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InsecureOAuthUrl(insecure.to_owned())
+    );
 }
 
 #[test]
@@ -110,7 +131,10 @@ fn rejects_url_with_query() {
 
     let result = oauth_catalog_with(TOKEN_URL, invalid);
 
-    assert_eq!(problem_of(result), EntryProblem::InvalidOAuthUrl(invalid.to_owned()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InvalidOAuthUrl(invalid.to_owned())
+    );
 }
 
 #[test]
@@ -119,7 +143,10 @@ fn rejects_url_with_fragment() {
 
     let result = oauth_catalog_with(TOKEN_URL, invalid);
 
-    assert_eq!(problem_of(result), EntryProblem::InvalidOAuthUrl(invalid.to_owned()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InvalidOAuthUrl(invalid.to_owned())
+    );
 }
 
 #[test]
@@ -128,7 +155,10 @@ fn rejects_url_with_credentials() {
 
     let result = oauth_catalog_with(TOKEN_URL, invalid);
 
-    assert_eq!(problem_of(result), EntryProblem::InvalidOAuthUrl(invalid.to_owned()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InvalidOAuthUrl(invalid.to_owned())
+    );
 }
 
 #[test]
@@ -137,7 +167,10 @@ fn rejects_unparsable_url() {
 
     let result = oauth_catalog_with(AUTHORIZE_URL, invalid);
 
-    assert_eq!(problem_of(result), EntryProblem::InvalidOAuthUrl(invalid.to_owned()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InvalidOAuthUrl(invalid.to_owned())
+    );
 }
 
 #[test]
@@ -149,21 +182,30 @@ fn rejects_empty_scopes() {
 fn rejects_blank_scope() {
     let result = with_scopes("[\"\"]");
 
-    assert_eq!(problem_of(result), EntryProblem::InvalidOAuthScope(String::new()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InvalidOAuthScope(String::new())
+    );
 }
 
 #[test]
 fn rejects_scope_with_space() {
     let result = with_scopes("[\"mail read\"]");
 
-    assert_eq!(problem_of(result), EntryProblem::InvalidOAuthScope("mail read".to_owned()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InvalidOAuthScope("mail read".to_owned())
+    );
 }
 
 #[test]
 fn rejects_repeated_scope() {
     let result = with_scopes("[\"offline_access\", \"offline_access\"]");
 
-    assert_eq!(problem_of(result), EntryProblem::InvalidOAuthScope("offline_access".to_owned()));
+    assert_eq!(
+        problem_of(result),
+        EntryProblem::InvalidOAuthScope("offline_access".to_owned())
+    );
 }
 
 #[test]

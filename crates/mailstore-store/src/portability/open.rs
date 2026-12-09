@@ -96,9 +96,27 @@ fn verify_oauth_tokens(root: &Path, catalog: &Catalog<'_>) {
         .oauth_tokens(AccountId(account_id))
         .unwrap_or_else(|error| step_failure(root, "read oauth tokens", error))
         .unwrap_or_else(|| step_failure(root, "read oauth tokens", "no row"));
-    let refresh_token = tokens.refresh_token.as_ref().map(ExposeSecret::expose_secret);
-    assert_eq!(tokens.access_token.expose_secret(), ACCESS_TOKEN, "{}: access token", root.display());
-    assert_eq!(refresh_token, Some(REFRESH_TOKEN), "{}: refresh token", root.display());
-    assert_eq!(tokens.expires_at, Some(TOKEN_EXPIRES_AT), "{}: token expiry", root.display());
+    let refresh_token = tokens
+        .refresh_token
+        .as_ref()
+        .map(ExposeSecret::expose_secret);
+    assert_eq!(
+        tokens.access_token.expose_secret(),
+        ACCESS_TOKEN,
+        "{}: access token",
+        root.display()
+    );
+    assert_eq!(
+        refresh_token,
+        Some(REFRESH_TOKEN),
+        "{}: refresh token",
+        root.display()
+    );
+    assert_eq!(
+        tokens.expires_at,
+        Some(TOKEN_EXPIRES_AT),
+        "{}: token expiry",
+        root.display()
+    );
     assert_eq!(tokens.scope, TOKEN_SCOPE, "{}: token scope", root.display());
 }

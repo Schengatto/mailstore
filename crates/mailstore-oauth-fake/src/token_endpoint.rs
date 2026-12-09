@@ -85,7 +85,10 @@ fn success_reply(state: &ServerState, tokens: &IssuedTokens) -> HttpReply {
         "scope": SCOPE,
     });
     if let (Some(refresh_token), Some(object)) = (&tokens.refresh_token, body.as_object_mut()) {
-        object.insert("refresh_token".to_owned(), Value::from(refresh_token.as_str()));
+        object.insert(
+            "refresh_token".to_owned(),
+            Value::from(refresh_token.as_str()),
+        );
     }
     HttpReply {
         status: 200,

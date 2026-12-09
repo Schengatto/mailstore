@@ -31,8 +31,8 @@ impl AuthorizationUrl {
         verifier: &PkceVerifier,
     ) -> Result<Self, OAuthError> {
         let endpoints = client.endpoints();
-        let mut url = Url::parse(&endpoints.authorization_url)
-            .map_err(|_| OAuthError::InvalidEndpoint)?;
+        let mut url =
+            Url::parse(&endpoints.authorization_url).map_err(|_| OAuthError::InvalidEndpoint)?;
         url.query_pairs_mut()
             .append_pair("response_type", "code")
             .append_pair("client_id", client.client_id())

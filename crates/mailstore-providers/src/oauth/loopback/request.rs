@@ -70,7 +70,10 @@ pub(super) fn callback_parameters(target: &Url) -> Option<CallbackParameters> {
     for (key, value) in target.query_pairs() {
         match key.as_ref() {
             "code" => store(&mut parameters.code, SecretString::from(value.into_owned()))?,
-            "state" => store(&mut parameters.state, SecretString::from(value.into_owned()))?,
+            "state" => store(
+                &mut parameters.state,
+                SecretString::from(value.into_owned()),
+            )?,
             "error" => store(&mut parameters.error, value.into_owned())?,
             _ => {}
         }
@@ -104,7 +107,10 @@ async fn read_head(stream: &mut TcpStream) -> Result<Vec<u8>, Reply> {
             return Err(Reply::BadRequest);
         }
         head.extend_from_slice(&chunk[..count]);
-        match head.windows(HEAD_END.len()).position(|window| window == HEAD_END) {
+        match head
+            .windows(HEAD_END.len())
+            .position(|window| window == HEAD_END)
+        {
             Some(end) if end <= HEAD_LIMIT => {
                 head.truncate(end);
                 return Ok(head);

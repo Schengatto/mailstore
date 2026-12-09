@@ -118,7 +118,11 @@ mod tests {
     #[test]
     fn state_rejects_one_changed_character() {
         let state = AuthorizationState::generate().unwrap();
-        let replacement = if state.expose().starts_with('A') { 'B' } else { 'A' };
+        let replacement = if state.expose().starts_with('A') {
+            'B'
+        } else {
+            'A'
+        };
         let changed = format!("{replacement}{}", &state.expose()[1..]);
 
         assert!(!state.matches(&changed));

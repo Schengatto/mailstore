@@ -57,7 +57,11 @@ mod tests {
     #[test]
     fn refuses_non_https_url() {
         let platform = WindowsPlatform::new(PathBuf::from(r"C:\Users\someone"));
-        for url in ["http://example.test/", "file:///C:/Windows/notepad.exe", "ms-settings:"] {
+        for url in [
+            "http://example.test/",
+            "file:///C:/Windows/notepad.exe",
+            "ms-settings:",
+        ] {
             let error = platform.open_authorization_url(url).unwrap_err();
             assert_eq!(error.kind(), ErrorKind::InvalidInput, "{url}");
         }

@@ -39,7 +39,10 @@ fn record(access: &str, refresh: Option<&str>, expires_at: Option<i64>) -> OAuth
 }
 
 fn refresh_of(tokens: &OAuthTokenRecord) -> Option<&str> {
-    tokens.refresh_token.as_ref().map(|token| token.expose_secret())
+    tokens
+        .refresh_token
+        .as_ref()
+        .map(|token| token.expose_secret())
 }
 
 #[test]
@@ -48,7 +51,10 @@ fn saves_and_loads_tokens() {
     let account = seed_account(&catalog);
 
     catalog
-        .save_oauth_tokens(account, &record("access-1", Some("refresh-1"), Some(1_800_000_000)))
+        .save_oauth_tokens(
+            account,
+            &record("access-1", Some("refresh-1"), Some(1_800_000_000)),
+        )
         .unwrap();
     let loaded = catalog.oauth_tokens(account).unwrap().unwrap();
 

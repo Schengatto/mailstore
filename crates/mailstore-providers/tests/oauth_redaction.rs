@@ -9,13 +9,13 @@ use mailstore_oauth_fake::{
 };
 use mailstore_providers::{
     AuthorizationRedirect, AuthorizationState, AuthorizationUrl, CallbackParameters,
-    ClientRegistry, LoopbackRedirect, OAuthClient, OAuthClientKind, OAuthError, PkceVerifier, TokenSet,
-    authorize,
+    ClientRegistry, LoopbackRedirect, OAuthClient, OAuthClientKind, OAuthError, PkceVerifier,
+    TokenSet, authorize,
 };
 use secrecy::{ExposeSecret, SecretString};
 use support::oauth::{
-    GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MICROSOFT_CLIENT_ID, client_for, known_state,
-    send_raw, token_client,
+    GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MICROSOFT_CLIENT_ID, client_for, known_state, send_raw,
+    token_client,
 };
 use url::Url;
 
@@ -27,7 +27,8 @@ const CALLBACK_WAIT: Duration = Duration::from_secs(2);
 const TOKEN_WAIT: Duration = Duration::from_secs(1);
 const SECRET_PREFIX_LENGTH: usize = 12;
 const EXPECTED_ERROR_COUNT: usize = 23;
-const REQUEST_SECRET_FIELDS: [&str; 4] = ["code", "code_verifier", "refresh_token", "client_secret"];
+const REQUEST_SECRET_FIELDS: [&str; 4] =
+    ["code", "code_verifier", "refresh_token", "client_secret"];
 const TOKEN_FAULTS: [TokenFault; 9] = [
     TokenFault::InvalidGrant,
     TokenFault::InvalidGrantOnRefresh,
@@ -67,10 +68,14 @@ fn scripted(fault: Option<TokenFault>) -> TokenScript {
 
 #[cfg(test)]
 async fn run_flow(fault: Option<TokenFault>, behaviour: BrowserBehaviour) -> Flow {
-    let server = FakeAuthorizationServer::start(scripted(fault)).await.unwrap();
+    let server = FakeAuthorizationServer::start(scripted(fault))
+        .await
+        .unwrap();
     let client = client_for(&server, OAuthClientKind::Google);
     let browser = FakeBrowser::new(&server, behaviour);
-    let redirect = LoopbackRedirect::bind_with_timeout(CALLBACK_WAIT).await.unwrap();
+    let redirect = LoopbackRedirect::bind_with_timeout(CALLBACK_WAIT)
+        .await
+        .unwrap();
     let opened = Arc::new(Mutex::new(None::<String>));
     let recorder = Arc::clone(&opened);
     let open_browser = move |url: &AuthorizationUrl| {
@@ -82,7 +87,11 @@ async fn run_flow(fault: Option<TokenFault>, behaviour: BrowserBehaviour) -> Flo
     let result = authorize(&client, &tokens, redirect, open_browser).await;
 
     let opened_url = opened.lock().unwrap().take();
-    Flow { result, server, opened_url }
+    Flow {
+        result,
+        server,
+        opened_url,
+    }
 }
 
 #[cfg(test)]
@@ -145,14 +154,19 @@ fn assert_error_is_clean(
     let Err(error) = result else { return 0 };
     let rendered = format!("{error} | {error:?}");
     for secret in secrets {
-        assert!(!rendered.contains(secret.as_str()), "{label} leaks {secret:?}: {rendered}");
+        assert!(
+            !rendered.contains(secret.as_str()),
+            "{label} leaks {secret:?}: {rendered}"
+        );
     }
     1
 }
 
 #[cfg(test)]
 async fn refresh_error_count(fault: TokenFault) -> usize {
-    let server = FakeAuthorizationServer::start(scripted(Some(fault))).await.unwrap();
+    let server = FakeAuthorizationServer::start(scripted(Some(fault)))
+        .await
+        .unwrap();
     let client = client_for(&server, OAuthClientKind::Microsoft);
     let refresh_token = server.issue_refresh_token();
     let result = token_client(&server)
@@ -165,7 +179,11 @@ async fn refresh_error_count(fault: TokenFault) -> usize {
 }
 
 #[cfg(test)]
-async fn flow_error_count(label: String, fault: Option<TokenFault>, behaviour: BrowserBehaviour) -> usize {
+async fn flow_error_count(
+    label: String,
+    fault: Option<TokenFault>,
+    behaviour: BrowserBehaviour,
+) -> usize {
     let flow = run_flow(fault, behaviour).await;
     assert_error_is_clean(&label, &flow.result, &flow_secrets(&flow))
 }
@@ -177,7 +195,11 @@ async fn loopback_parameters() -> (CallbackParameters, String) {
     let address = redirect.local_address();
     let waiting = tokio::spawn(redirect.wait_for_callback(state));
     let query = format!("code={CODE_CANARY}&state={state_value}&error={ERROR_CANARY}");
-    send_raw(address, &format!("GET /callback?{query} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")).await;
+    send_raw(
+        address,
+        &format!("GET /callback?{query} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n"),
+    )
+    .await;
     (waiting.await.unwrap().unwrap(), state_value)
 }
 
@@ -185,14 +207,19 @@ async fn loopback_parameters() -> (CallbackParameters, String) {
 fn authorization_debug_renderings(client: &OAuthClient) -> (Vec<String>, Vec<String>) {
     let verifier = PkceVerifier::generate().unwrap();
     let state = AuthorizationState::generate().unwrap();
-    let url = AuthorizationUrl::build(client, "http://127.0.0.1:1/callback", &state, &verifier).unwrap();
+    let url =
+        AuthorizationUrl::build(client, "http://127.0.0.1:1/callback", &state, &verifier).unwrap();
     let forbidden = vec![
         url.as_str().to_owned(),
         query_value(url.as_str(), "state").unwrap(),
         query_value(url.as_str(), "code_challenge").unwrap(),
         verifier.challenge(),
     ];
-    let rendered = vec![format!("{verifier:?}"), format!("{state:?}"), format!("{url:?}")];
+    let rendered = vec![
+        format!("{verifier:?}"),
+        format!("{state:?}"),
+        format!("{url:?}"),
+    ];
     (rendered, forbidden)
 }
 
@@ -205,7 +232,12 @@ async fn debug_output_hides_every_secret() {
     forbidden.extend(request_secrets(&requests[0]));
     forbidden.extend([CODE_CANARY, STATE_CANARY, ERROR_CANARY].map(str::to_owned));
     forbidden.push(tokens.access_token.expose_secret().to_owned());
-    forbidden.extend(tokens.refresh_token.iter().map(|token| token.expose_secret().to_owned()));
+    forbidden.extend(
+        tokens
+            .refresh_token
+            .iter()
+            .map(|token| token.expose_secret().to_owned()),
+    );
     let client = client_for(&flow.server, OAuthClientKind::Google);
     let registry = ClientRegistry::new(
         Some(MICROSOFT_CLIENT_ID),
@@ -225,7 +257,10 @@ async fn debug_output_hides_every_secret() {
 
     for output in &rendered {
         for secret in &forbidden {
-            assert!(!output.contains(secret.as_str()), "{output} leaks {secret:?}");
+            assert!(
+                !output.contains(secret.as_str()),
+                "{output} leaks {secret:?}"
+            );
         }
     }
 }

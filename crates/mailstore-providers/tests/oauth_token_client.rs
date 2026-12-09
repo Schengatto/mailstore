@@ -9,7 +9,9 @@ use support::oauth::{client_at, client_for, token_client};
 use tokio::net::TcpListener;
 
 #[cfg(test)]
-async fn refresh_against(script: TokenScript) -> (Result<TokenSet, OAuthError>, FakeAuthorizationServer) {
+async fn refresh_against(
+    script: TokenScript,
+) -> (Result<TokenSet, OAuthError>, FakeAuthorizationServer) {
     let server = FakeAuthorizationServer::start(script).await.unwrap();
     let client = client_for(&server, OAuthClientKind::Microsoft);
     let refresh_token = SecretString::from(server.issue_refresh_token());
@@ -23,17 +25,27 @@ fn scripted(fault: TokenFault) -> TokenScript {
 
 #[tokio::test]
 async fn refresh_returns_bearer_token_set() {
-    let script = TokenScript::default().with_token_prefix("canary").with_expires_in(1800);
+    let script = TokenScript::default()
+        .with_token_prefix("canary")
+        .with_expires_in(1800);
 
     let (result, server) = refresh_against(script).await;
 
     let tokens = result.unwrap();
-    assert!(tokens.access_token.expose_secret().starts_with("canary-access-"));
+    assert!(
+        tokens
+            .access_token
+            .expose_secret()
+            .starts_with("canary-access-")
+    );
     assert_eq!(tokens.expires_in, Some(Duration::from_secs(1800)));
     assert_eq!(tokens.scope.as_deref(), Some("mail"));
     let requests = server.requests();
     assert_eq!(requests[0].field("grant_type"), Some("refresh_token"));
-    assert_eq!(requests[0].field("client_id"), Some(support::oauth::MICROSOFT_CLIENT_ID));
+    assert_eq!(
+        requests[0].field("client_id"),
+        Some(support::oauth::MICROSOFT_CLIENT_ID)
+    );
     assert_eq!(requests[0].field("client_secret"), None);
 }
 
@@ -57,19 +69,29 @@ async fn refresh_without_rotation_returns_no_refresh_token() {
 
 #[tokio::test]
 async fn google_refresh_sends_client_secret() {
-    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let server = FakeAuthorizationServer::start(TokenScript::default())
+        .await
+        .unwrap();
     let client = client_for(&server, OAuthClientKind::Google);
     let refresh_token = SecretString::from(server.issue_refresh_token());
 
-    token_client(&server).refresh(&client, &refresh_token).await.unwrap();
+    token_client(&server)
+        .refresh(&client, &refresh_token)
+        .await
+        .unwrap();
 
     let requests = server.requests();
-    assert_eq!(requests[0].field("client_secret"), Some(support::oauth::GOOGLE_CLIENT_SECRET));
+    assert_eq!(
+        requests[0].field("client_secret"),
+        Some(support::oauth::GOOGLE_CLIENT_SECRET)
+    );
 }
 
 #[tokio::test]
 async fn unknown_refresh_token_maps_to_invalid_grant() {
-    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let server = FakeAuthorizationServer::start(TokenScript::default())
+        .await
+        .unwrap();
     let client = client_for(&server, OAuthClientKind::Microsoft);
 
     let result = token_client(&server)
@@ -93,7 +115,9 @@ async fn other_error_code_maps_to_token_endpoint_rejected() {
 
     assert!(matches!(
         known,
-        Err(OAuthError::TokenEndpointRejected(TokenErrorCode::InvalidClient))
+        Err(OAuthError::TokenEndpointRejected(
+            TokenErrorCode::InvalidClient
+        ))
     ));
     assert!(matches!(
         unknown,
@@ -131,7 +155,9 @@ async fn non_bearer_token_type_is_rejected() {
 
 #[tokio::test]
 async fn stalled_endpoint_times_out() {
-    let server = FakeAuthorizationServer::start(scripted(TokenFault::Stall)).await.unwrap();
+    let server = FakeAuthorizationServer::start(scripted(TokenFault::Stall))
+        .await
+        .unwrap();
     let client = client_for(&server, OAuthClientKind::Microsoft);
     let stalled = token_client(&server).with_timeout(Duration::from_millis(200));
 
@@ -142,7 +168,9 @@ async fn stalled_endpoint_times_out() {
 
 #[tokio::test]
 async fn untrusted_certificate_fails_tls() {
-    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let server = FakeAuthorizationServer::start(TokenScript::default())
+        .await
+        .unwrap();
     let client = client_for(&server, OAuthClientKind::Microsoft);
     let web_pki = TokenClient::web_pki().unwrap();
 
@@ -153,14 +181,24 @@ async fn untrusted_certificate_fails_tls() {
 
 #[tokio::test]
 async fn unreachable_endpoint_is_reported() {
-    let closed_port = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let closed_port = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
     let url = format!("https://127.0.0.1:{closed_port}/token");
     let client = client_at(&url, &url, OAuthClientKind::Microsoft);
-    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let server = FakeAuthorizationServer::start(TokenScript::default())
+        .await
+        .unwrap();
 
     let result = token_client(&server)
         .refresh(&client, &SecretString::from("any"))
         .await;
 
-    assert!(matches!(result, Err(OAuthError::TokenEndpointUnreachable(_))));
+    assert!(matches!(
+        result,
+        Err(OAuthError::TokenEndpointUnreachable(_))
+    ));
 }

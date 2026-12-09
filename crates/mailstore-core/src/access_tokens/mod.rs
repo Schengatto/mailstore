@@ -7,8 +7,8 @@ use secrecy::SecretString;
 use tokio::sync::Mutex;
 
 use crate::error::CoreError;
-use freshness::{copy_secret, is_fresh, record_from};
 pub use freshness::REFRESH_MARGIN;
+use freshness::{copy_secret, is_fresh, record_from};
 pub use vault::{SessionTokenVault, TokenVault};
 
 pub struct AccessTokens<W: WallClock> {

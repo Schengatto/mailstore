@@ -31,8 +31,12 @@ pub fn client_with_parameters(
     kind: OAuthClientKind,
     parameters: &str,
 ) -> OAuthClient {
-    let catalog =
-        catalog_with_parameters(&server.authorization_url(), &server.token_url(), kind, parameters);
+    let catalog = catalog_with_parameters(
+        &server.authorization_url(),
+        &server.token_url(),
+        kind,
+        parameters,
+    );
     client_from(&catalog)
 }
 
@@ -72,11 +76,7 @@ pub fn client_for(server: &FakeAuthorizationServer, kind: OAuthClientKind) -> OA
     client_from(&fake_catalog(server, kind))
 }
 
-pub fn client_at(
-    authorization_url: &str,
-    token_url: &str,
-    kind: OAuthClientKind,
-) -> OAuthClient {
+pub fn client_at(authorization_url: &str, token_url: &str, kind: OAuthClientKind) -> OAuthClient {
     client_from(&catalog_at(authorization_url, token_url, kind))
 }
 

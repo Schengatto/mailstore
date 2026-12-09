@@ -1,6 +1,4 @@
-use mailstore_providers::{
-    ClientRegistry, OAuthClientKind, OAuthError, Provider, ProviderCatalog,
-};
+use mailstore_providers::{ClientRegistry, OAuthClientKind, OAuthError, Provider, ProviderCatalog};
 
 const MICROSOFT_ID: &str = "sample-microsoft-id";
 const GOOGLE_ID: &str = "sample-google-id";
@@ -82,7 +80,10 @@ fn configured_provider_yields_client() {
     let google = registry.client_for(&embedded_provider("gmail")).unwrap();
 
     assert_eq!(microsoft.kind(), OAuthClientKind::Microsoft);
-    assert_eq!(microsoft.endpoints(), embedded_provider("outlook").oauth.as_ref().unwrap());
+    assert_eq!(
+        microsoft.endpoints(),
+        embedded_provider("outlook").oauth.as_ref().unwrap()
+    );
     assert_eq!(google.kind(), OAuthClientKind::Google);
     assert_eq!(google.endpoints().client, OAuthClientKind::Google);
 }

@@ -38,7 +38,9 @@ pub enum EntryProblem {
     OAuthWithoutMethod,
     #[error("oauth URL {0:?} is not an https URL")]
     InsecureOAuthUrl(String),
-    #[error("oauth URL {0:?} is not a plain URL with a host, without credentials, query or fragment")]
+    #[error(
+        "oauth URL {0:?} is not a plain URL with a host, without credentials, query or fragment"
+    )]
     InvalidOAuthUrl(String),
     #[error("no oauth scope is listed")]
     NoOAuthScopes,

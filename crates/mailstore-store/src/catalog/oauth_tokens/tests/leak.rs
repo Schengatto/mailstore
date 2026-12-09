@@ -19,7 +19,10 @@ fn store_canaries_then_scan(key: CatalogKey<'_>) -> Scan {
     let catalog = Catalog::create(root.path(), key).unwrap();
     let account = seed_account(&catalog);
     catalog
-        .save_oauth_tokens(account, &record(ACCESS_CANARY, Some(REFRESH_CANARY), Some(1)))
+        .save_oauth_tokens(
+            account,
+            &record(ACCESS_CANARY, Some(REFRESH_CANARY), Some(1)),
+        )
         .unwrap();
     assert!(catalog.oauth_tokens(account).unwrap().is_some());
     drop(catalog);
@@ -44,7 +47,9 @@ fn scan_catalog_files(directory: &Path) -> Scan {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 #[test]

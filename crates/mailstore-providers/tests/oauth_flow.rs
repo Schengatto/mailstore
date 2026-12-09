@@ -34,10 +34,14 @@ async fn run_flow(
     kind: OAuthClientKind,
     callback_timeout: Duration,
 ) -> Outcome {
-    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let server = FakeAuthorizationServer::start(TokenScript::default())
+        .await
+        .unwrap();
     let client = client_with_parameters(&server, kind, GOOGLE_PARAMETERS);
     let browser = FakeBrowser::new(&server, behaviour);
-    let redirect = LoopbackRedirect::bind_with_timeout(callback_timeout).await.unwrap();
+    let redirect = LoopbackRedirect::bind_with_timeout(callback_timeout)
+        .await
+        .unwrap();
     let opened = Arc::new(Mutex::new(None));
     let recorder = Arc::clone(&opened);
     let open_browser = move |url: &AuthorizationUrl| {
@@ -47,8 +51,16 @@ async fn run_flow(
 
     let result = authorize(&client, &token_client(&server), redirect, open_browser).await;
 
-    let opened_url = opened.lock().unwrap().take().map(|url| Url::parse(&url).unwrap());
-    Outcome { result, server, opened_url }
+    let opened_url = opened
+        .lock()
+        .unwrap()
+        .take()
+        .map(|url| Url::parse(&url).unwrap());
+    Outcome {
+        result,
+        server,
+        opened_url,
+    }
 }
 
 async fn run_consenting_flow(kind: OAuthClientKind) -> Outcome {
@@ -56,7 +68,12 @@ async fn run_consenting_flow(kind: OAuthClientKind) -> Outcome {
 }
 
 async fn run_rejected_flow(behaviour: BrowserBehaviour) -> Outcome {
-    run_flow(behaviour, OAuthClientKind::Microsoft, Duration::from_secs(5)).await
+    run_flow(
+        behaviour,
+        OAuthClientKind::Microsoft,
+        Duration::from_secs(5),
+    )
+    .await
 }
 
 fn query_value(url: &Url, name: &str) -> Option<String> {
@@ -82,17 +99,32 @@ async fn authorize_exchanges_code_for_tokens() {
     assert!(!tokens.access_token.expose_secret().is_empty());
     let url = outcome.opened_url.unwrap();
     assert_eq!(query_value(&url, "response_type").as_deref(), Some("code"));
-    assert_eq!(query_value(&url, "code_challenge_method").as_deref(), Some("S256"));
-    assert_eq!(query_value(&url, "client_id").as_deref(), Some(GOOGLE_CLIENT_ID));
+    assert_eq!(
+        query_value(&url, "code_challenge_method").as_deref(),
+        Some("S256")
+    );
+    assert_eq!(
+        query_value(&url, "client_id").as_deref(),
+        Some(GOOGLE_CLIENT_ID)
+    );
     assert_eq!(query_value(&url, "scope").as_deref(), Some("mail extra"));
     assert_eq!(query_value(&url, "access_type").as_deref(), Some("offline"));
     assert_eq!(query_value(&url, "prompt").as_deref(), Some("consent"));
     let requests = outcome.server.requests();
     assert_eq!(requests.len(), 1);
     let verifier = requests[0].field("code_verifier").unwrap();
-    assert_eq!(query_value(&url, "code_challenge"), Some(challenge_of(verifier)));
-    assert_eq!(requests[0].field("client_secret"), Some(GOOGLE_CLIENT_SECRET));
-    assert_eq!(requests[0].field("redirect_uri"), query_value(&url, "redirect_uri").as_deref());
+    assert_eq!(
+        query_value(&url, "code_challenge"),
+        Some(challenge_of(verifier))
+    );
+    assert_eq!(
+        requests[0].field("client_secret"),
+        Some(GOOGLE_CLIENT_SECRET)
+    );
+    assert_eq!(
+        requests[0].field("redirect_uri"),
+        query_value(&url, "redirect_uri").as_deref()
+    );
 }
 
 #[tokio::test]
@@ -180,7 +212,9 @@ async fn callback_timeout_is_rejected() {
 
 #[tokio::test]
 async fn browser_launch_failure_is_reported() {
-    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let server = FakeAuthorizationServer::start(TokenScript::default())
+        .await
+        .unwrap();
     let client = client_for(&server, OAuthClientKind::Microsoft);
     let redirect = LoopbackRedirect::bind().await.unwrap();
     let failing_opener = |_: &AuthorizationUrl| Err(io::Error::other("no browser"));
@@ -193,13 +227,15 @@ async fn browser_launch_failure_is_reported() {
 
 #[tokio::test]
 async fn authorization_url_debug_hides_query() {
-    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let server = FakeAuthorizationServer::start(TokenScript::default())
+        .await
+        .unwrap();
     let client: OAuthClient = client_for(&server, OAuthClientKind::Microsoft);
     let verifier = PkceVerifier::generate().unwrap();
     let state = AuthorizationState::generate().unwrap();
 
-    let url = AuthorizationUrl::build(&client, "http://127.0.0.1:1/callback", &state, &verifier)
-        .unwrap();
+    let url =
+        AuthorizationUrl::build(&client, "http://127.0.0.1:1/callback", &state, &verifier).unwrap();
     let rendered = format!("{url:?}");
 
     assert!(rendered.contains("127.0.0.1"));

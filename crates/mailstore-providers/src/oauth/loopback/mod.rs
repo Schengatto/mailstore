@@ -107,7 +107,11 @@ async fn answer(
         Ok(target) => {
             let accepted = request::callback_parameters(&target)
                 .filter(|parameters| carries_state(parameters, &expected_state));
-            let reply = if accepted.is_some() { Reply::Page } else { Reply::BadRequest };
+            let reply = if accepted.is_some() {
+                Reply::Page
+            } else {
+                Reply::BadRequest
+            };
             request::respond(&mut stream, reply).await;
             accepted
         }

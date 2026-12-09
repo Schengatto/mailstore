@@ -129,7 +129,11 @@ fn oauth_sources_never_relax_certificate_checks() {
     let files = text_files_under(&provider_sources("src/oauth"));
 
     for pattern in RELAXED_VERIFICATION_PATTERNS {
-        assert_eq!(files_containing(&files, pattern), Vec::<String>::new(), "{pattern}");
+        assert_eq!(
+            files_containing(&files, pattern),
+            Vec::<String>::new(),
+            "{pattern}"
+        );
     }
 }
 
@@ -138,7 +142,11 @@ fn loopback_binds_only_ipv4_loopback() {
     let files = text_files_under(&provider_sources("src/oauth/loopback"));
 
     for pattern in LOOPBACK_FORBIDDEN_PATTERNS {
-        assert_eq!(files_containing(&files, pattern), Vec::<String>::new(), "{pattern}");
+        assert_eq!(
+            files_containing(&files, pattern),
+            Vec::<String>::new(),
+            "{pattern}"
+        );
     }
 }
 

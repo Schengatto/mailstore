@@ -80,7 +80,10 @@ mod tests {
     fn forged_error_with_wrong_state_is_a_state_mismatch() {
         let state = expected_state();
 
-        let result = validate_callback(parameters(None, Some("forged"), Some("access_denied")), &state);
+        let result = validate_callback(
+            parameters(None, Some("forged"), Some("access_denied")),
+            &state,
+        );
 
         assert!(matches!(result, Err(OAuthError::StateMismatch)));
     }
@@ -117,7 +120,10 @@ mod tests {
     fn absent_state_is_reported_before_anything_else() {
         let state = expected_state();
 
-        let result = validate_callback(parameters(Some("code"), None, Some("access_denied")), &state);
+        let result = validate_callback(
+            parameters(Some("code"), None, Some("access_denied")),
+            &state,
+        );
 
         assert!(matches!(result, Err(OAuthError::StateMissing)));
     }

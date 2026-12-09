@@ -8,6 +8,6 @@ pub use catalog::{
 pub use oauth::{
     AuthorizationCode, AuthorizationErrorCode, AuthorizationRedirect, AuthorizationState,
     AuthorizationUrl, CALLBACK_TIMEOUT, CallbackParameters, ClientRegistry, CodeGrant,
-    LoopbackRedirect, OAuthClient, OAuthError, PkceVerifier, TokenClient, TokenErrorCode,
-    TokenSet, authorize,
+    LoopbackRedirect, OAuthClient, OAuthError, PkceVerifier, TokenClient, TokenErrorCode, TokenSet,
+    authorize,
 };
