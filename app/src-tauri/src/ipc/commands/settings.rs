@@ -11,7 +11,7 @@ use crate::ipc::dto::{SettingUpdateInput, SettingsView};
 pub async fn settings_get(
     session: State<'_, SharedSession<SystemClock>>,
 ) -> Result<SettingsView, IpcError> {
-    with_archive(&session, |access| settings::get(access))
+    with_archive(&session, settings::get)
         .await
         .map(SettingsView::from)
 }
@@ -22,9 +22,7 @@ pub async fn settings_set(
     session: State<'_, SharedSession<SystemClock>>,
     update: SettingUpdateInput,
 ) -> Result<SettingsView, IpcError> {
-    with_archive(&session, move |access| {
-        settings::set(access, update.into())
-    })
-    .await
-    .map(SettingsView::from)
+    with_archive(&session, move |access| settings::set(access, update.into()))
+        .await
+        .map(SettingsView::from)
 }

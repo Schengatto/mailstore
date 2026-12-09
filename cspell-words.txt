@@ -9,14 +9,17 @@ autoconfig
 autoincrement
 base16ct
 base64ct
+bcher
 behaviour
 blake
 bodyword
+bücher
 cdylib
 chacha
 clippy
 codepress
 contentless
+cret
 cyae
 decryptor
 dedup
@@ -67,6 +70,7 @@ newattachment
 newbody
 newsender
 newsubject
+newtype
 nocapture
 noclobber
 nofollow

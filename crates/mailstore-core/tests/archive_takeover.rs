@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod support;
 
 use std::path::Path;
@@ -16,6 +17,7 @@ const LONG_AGO_MS: u64 = 1_000;
 const LOCK_LOST_DEADLINE: Duration = Duration::from_secs(90);
 const POLL_STEP: Duration = Duration::from_millis(250);
 
+#[cfg(test)]
 fn write_foreign_lock(root: &Path, heartbeat_at_ms: u64) {
     let record = format!(
         "{{\"format\":\"mailstore-lock\",\"version\":1,\"device_id\":\"{FOREIGN_DEVICE}\",\
@@ -25,11 +27,13 @@ fn write_foreign_lock(root: &Path, heartbeat_at_ms: u64) {
     std::fs::write(root.join(".lock"), record).unwrap();
 }
 
+#[cfg(test)]
 fn now_ms() -> u64 {
     let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     u64::try_from(elapsed.as_millis()).unwrap()
 }
 
+#[cfg(test)]
 fn open_with_takeover(
     root: &Path,
     takeover: Option<&LockHolder>,
@@ -42,6 +46,7 @@ fn open_with_takeover(
     })
 }
 
+#[cfg(test)]
 fn observed_holder(root: &Path) -> (LockHolder, bool) {
     match open_with_takeover(root, None) {
         Err(CoreError::Store(StoreError::ArchiveInUse { holder, stale })) => (*holder, stale),
@@ -49,6 +54,7 @@ fn observed_holder(root: &Path) -> (LockHolder, bool) {
     }
 }
 
+#[cfg(test)]
 fn archive_with_foreign_lock(heartbeat_at_ms: u64) -> TempDir {
     let root = TempDir::new().unwrap();
     drop(create_archive(root.path(), Protection::Plaintext));
@@ -56,6 +62,7 @@ fn archive_with_foreign_lock(heartbeat_at_ms: u64) -> TempDir {
     root
 }
 
+#[cfg(test)]
 fn lock_text(root: &Path) -> String {
     std::fs::read_to_string(root.join(".lock")).unwrap()
 }
@@ -88,7 +95,10 @@ fn fresh_foreign_lock_is_refused_even_with_a_noted_holder() {
 
     assert!(matches!(
         outcome.map(|_| ()),
-        Err(CoreError::Store(StoreError::ArchiveInUse { stale: false, .. }))
+        Err(CoreError::Store(StoreError::ArchiveInUse {
+            stale: false,
+            ..
+        }))
     ));
     assert_eq!(lock_text(root.path()), before);
 }

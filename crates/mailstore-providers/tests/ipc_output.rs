@@ -15,13 +15,20 @@ const PROVIDER_KEYS: [&str; 6] = [
 ];
 const IMAP_KEYS: [&str; 3] = ["host", "port", "security"];
 
+#[cfg(test)]
 fn gmail_json() -> Value {
     let catalog = ProviderCatalog::embedded().unwrap();
     serde_json::to_value(catalog.by_id("gmail").unwrap()).unwrap()
 }
 
+#[cfg(test)]
 fn key_set(value: &Value) -> BTreeSet<&str> {
-    value.as_object().unwrap().keys().map(String::as_str).collect()
+    value
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect()
 }
 
 #[test]
@@ -45,6 +52,9 @@ fn imap_server_serializes_port_as_number() {
 fn auth_methods_serialize_as_catalog_names() {
     let json = gmail_json();
 
-    assert_eq!(json["authMethods"], serde_json::json!(["oauth2", "app_password"]));
+    assert_eq!(
+        json["authMethods"],
+        serde_json::json!(["oauth2", "app_password"])
+    );
     assert_eq!(json["displayName"], "Gmail");
 }

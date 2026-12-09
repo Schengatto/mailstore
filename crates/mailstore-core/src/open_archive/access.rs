@@ -18,10 +18,7 @@ impl<'a> ArchiveAccess<'a> {
     }
 
     pub fn catalog(&self) -> Result<Catalog<'a>, CoreError> {
-        Ok(Catalog::open(
-            &self.archive.root,
-            self.vault.catalog_key(),
-        )?)
+        Ok(Catalog::open(&self.archive.root, self.vault.catalog_key())?)
     }
 
     pub fn blobs(&self) -> BlobStore<'a> {

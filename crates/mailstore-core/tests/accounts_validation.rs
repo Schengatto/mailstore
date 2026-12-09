@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod support;
 
 use mailstore_core::accounts::{self, AccountInput, Security, ServerInput};
@@ -14,6 +15,7 @@ struct Fixture {
     providers: ProviderCatalog,
 }
 
+#[cfg(test)]
 fn fixture() -> Fixture {
     let root = TempDir::new().unwrap();
     let scratch = TempDir::new().unwrap();
@@ -26,6 +28,7 @@ fn fixture() -> Fixture {
     }
 }
 
+#[cfg(test)]
 fn valid_server() -> ServerInput<'static> {
     ServerInput {
         host: "mail.example.test",
@@ -34,6 +37,7 @@ fn valid_server() -> ServerInput<'static> {
     }
 }
 
+#[cfg(test)]
 fn rejection_of(fixture: &mut Fixture, input: &AccountInput<'_>) -> Option<InputField> {
     let access = fixture.session.archive().unwrap();
     match accounts::create(&access, &fixture.providers, input) {
@@ -43,6 +47,7 @@ fn rejection_of(fixture: &mut Fixture, input: &AccountInput<'_>) -> Option<Input
     }
 }
 
+#[cfg(test)]
 fn base<'a>(password: &'a SecretString) -> AccountInput<'a> {
     AccountInput {
         provider_id: "generic",
@@ -95,7 +100,10 @@ fn unknown_provider_is_reported_and_a_blank_one_is_invalid() {
         accounts::create(&access, &fixture.providers, &unknown),
         Err(CoreError::UnknownProvider)
     ));
-    assert_eq!(rejection_of(&mut fixture, &blank), Some(InputField::ProviderId));
+    assert_eq!(
+        rejection_of(&mut fixture, &blank),
+        Some(InputField::ProviderId)
+    );
 }
 
 #[test]
@@ -124,9 +132,18 @@ fn host_and_port_follow_the_provider_host_rules() {
         ..base(&password)
     };
 
-    assert_eq!(rejection_of(&mut fixture, &uppercase), Some(InputField::Host));
-    assert_eq!(rejection_of(&mut fixture, &trailing_dot), Some(InputField::Host));
-    assert_eq!(rejection_of(&mut fixture, &zero_port), Some(InputField::Port));
+    assert_eq!(
+        rejection_of(&mut fixture, &uppercase),
+        Some(InputField::Host)
+    );
+    assert_eq!(
+        rejection_of(&mut fixture, &trailing_dot),
+        Some(InputField::Host)
+    );
+    assert_eq!(
+        rejection_of(&mut fixture, &zero_port),
+        Some(InputField::Port)
+    );
 }
 
 #[test]
@@ -146,9 +163,18 @@ fn text_fields_obey_their_length_caps() {
     };
     let too_long_password = base(&long_password);
 
-    assert_eq!(rejection_of(&mut fixture, &too_long_name), Some(InputField::DisplayName));
-    assert_eq!(rejection_of(&mut fixture, &too_long_username), Some(InputField::Username));
-    assert_eq!(rejection_of(&mut fixture, &too_long_password), Some(InputField::Password));
+    assert_eq!(
+        rejection_of(&mut fixture, &too_long_name),
+        Some(InputField::DisplayName)
+    );
+    assert_eq!(
+        rejection_of(&mut fixture, &too_long_username),
+        Some(InputField::Username)
+    );
+    assert_eq!(
+        rejection_of(&mut fixture, &too_long_password),
+        Some(InputField::Password)
+    );
 }
 
 #[test]
@@ -180,7 +206,16 @@ fn empty_and_control_character_fields_are_rejected() {
         ..base(&password)
     };
 
-    assert_eq!(rejection_of(&mut fixture, &empty_name), Some(InputField::DisplayName));
-    assert_eq!(rejection_of(&mut fixture, &control_username), Some(InputField::Username));
-    assert_eq!(rejection_of(&mut fixture, &base(&empty_password)), Some(InputField::Password));
+    assert_eq!(
+        rejection_of(&mut fixture, &empty_name),
+        Some(InputField::DisplayName)
+    );
+    assert_eq!(
+        rejection_of(&mut fixture, &control_username),
+        Some(InputField::Username)
+    );
+    assert_eq!(
+        rejection_of(&mut fixture, &base(&empty_password)),
+        Some(InputField::Password)
+    );
 }

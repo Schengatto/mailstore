@@ -2,7 +2,12 @@ use mailstore_providers::is_valid_host_name;
 
 #[test]
 fn accepts_plain_host_names() {
-    for host in ["imap.gmail.com", "localhost", "a-b.example.org", "mx1.mail.it"] {
+    for host in [
+        "imap.gmail.com",
+        "localhost",
+        "a-b.example.org",
+        "mx1.mail.it",
+    ] {
         assert!(is_valid_host_name(host), "{host}");
     }
 }
@@ -38,7 +43,12 @@ fn rejects_hyphen_at_label_edges() {
 
 #[test]
 fn rejects_uppercase_and_unexpected_characters() {
-    for host in ["IMAP.example.com", "im ap.example.com", "imap_x.example.com", "bücher.example"] {
+    for host in [
+        "IMAP.example.com",
+        "im ap.example.com",
+        "imap_x.example.com",
+        "bücher.example",
+    ] {
         assert!(!is_valid_host_name(host), "{host}");
     }
 }

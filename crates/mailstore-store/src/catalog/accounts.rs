@@ -50,7 +50,9 @@ impl Catalog<'_> {
     pub fn accounts(&self) -> Result<Vec<AccountRecord>, StoreError> {
         let mut statement = self
             .connection()
-            .prepare(&format!("SELECT {ACCOUNT_COLUMNS} FROM accounts ORDER BY id"))
+            .prepare(&format!(
+                "SELECT {ACCOUNT_COLUMNS} FROM accounts ORDER BY id"
+            ))
             .map_err(catalog_error)?;
         let rows = statement
             .query_map([], account_from_row)

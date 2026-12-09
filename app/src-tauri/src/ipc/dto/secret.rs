@@ -1,5 +1,5 @@
-use mailstore_core::{require_secret, CoreError, InputField, OpenCredential, Protection};
-use mailstore_vault::{calibrate, measure_default_cost, Argon2idParams, RecoveryCode};
+use mailstore_core::{CoreError, InputField, OpenCredential, Protection, require_secret};
+use mailstore_vault::{Argon2idParams, RecoveryCode, calibrate, measure_default_cost};
 use secrecy::{ExposeSecret, SecretString};
 
 use super::archive::{CredentialInput, ProtectionInput};

@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod support;
 
 use mailstore_core::accounts::{self, AccountInput, Security, ServerInput};
@@ -11,6 +12,7 @@ use tempfile::TempDir;
 
 const SEEDED_BODY: &[u8] = b"body 2";
 
+#[cfg(test)]
 fn create_account(access: &ArchiveAccess<'_>) -> AccountId {
     let password = SecretString::from("secret");
     let input = AccountInput {
@@ -28,6 +30,7 @@ fn create_account(access: &ArchiveAccess<'_>) -> AccountId {
     accounts::create(access, &providers, &input).unwrap().id
 }
 
+#[cfg(test)]
 fn session_for(root: &TempDir, scratch: &TempDir, encrypted: bool) -> VaultSession<FakeClock> {
     let password = SecretString::from("correct horse");
     let protection = if encrypted {
@@ -49,9 +52,17 @@ async fn stats_count_the_seeded_sync() {
     sync_inbox(&access, account, 1..=3).await;
     let stats = maintenance::stats(&access).unwrap();
 
-    assert_eq!((empty.accounts, empty.messages, empty.blob_bytes), (0, 0, 0));
     assert_eq!(
-        (stats.accounts, stats.folders, stats.messages, stats.placements),
+        (empty.accounts, empty.messages, empty.blob_bytes),
+        (0, 0, 0)
+    );
+    assert_eq!(
+        (
+            stats.accounts,
+            stats.folders,
+            stats.messages,
+            stats.placements
+        ),
         (1, 1, 3, 3)
     );
     assert!(stats.catalog_bytes > 0);

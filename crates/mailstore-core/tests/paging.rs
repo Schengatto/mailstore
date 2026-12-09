@@ -37,8 +37,14 @@ fn bounds_are_accepted() {
 
 #[test]
 fn request_and_page_carry_typed_cursors() {
-    let request = PageRequest { after: Some(7_i64), limit: Some(10) };
-    let page = Page { items: vec!["a", "b"], next: request.after };
+    let request = PageRequest {
+        after: Some(7_i64),
+        limit: Some(10),
+    };
+    let page = Page {
+        items: vec!["a", "b"],
+        next: request.after,
+    };
     assert_eq!(page.next, Some(7));
     assert_eq!(page.items.len(), 2);
 }

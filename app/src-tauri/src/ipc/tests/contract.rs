@@ -47,7 +47,10 @@ fn plaintext_archive_serves_accounts_settings_and_stats_until_locked() {
     harness.create_plaintext_archive();
 
     let account = harness
-        .call("accounts_create", json!({ "input": generic_account_input() }))
+        .call(
+            "accounts_create",
+            json!({ "input": generic_account_input() }),
+        )
         .unwrap();
     assert_eq!(account["providerId"], "generic");
     assert_eq!(account["security"], "tls");
@@ -71,12 +74,13 @@ fn plaintext_archive_serves_accounts_settings_and_stats_until_locked() {
         locked,
         Ok(json!({ "locked": true, "archive": { "encrypted": false } }))
     );
+    assert_vault_locked(&harness, "accounts_list");
+    assert_vault_locked(&harness, "archive_stats");
+}
+
+fn assert_vault_locked(harness: &Harness, command: &str) {
     assert_eq!(
-        harness.call("accounts_list", json!({})),
-        Err(json!({ "code": "VaultLocked" }))
-    );
-    assert_eq!(
-        harness.call("archive_stats", json!({})),
+        harness.call(command, json!({})),
         Err(json!({ "code": "VaultLocked" }))
     );
 }

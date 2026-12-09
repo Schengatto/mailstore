@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod support;
 
 use std::path::Path;
@@ -15,14 +16,13 @@ use tempfile::TempDir;
 
 const LOCK_FILE: &str = ".lock";
 
+#[cfg(test)]
 fn password() -> SecretString {
     SecretString::from("correct horse")
 }
 
-fn open_with(
-    root: &Path,
-    credential: OpenCredential<'_>,
-) -> Result<PreparedArchive, CoreError> {
+#[cfg(test)]
+fn open_with(root: &Path, credential: OpenCredential<'_>) -> Result<PreparedArchive, CoreError> {
     PreparedArchive::open(OpenRequest {
         root,
         owner: test_owner(),
@@ -31,16 +31,22 @@ fn open_with(
     })
 }
 
+#[cfg(test)]
 fn lock_file_exists(root: &Path) -> bool {
     root.join(LOCK_FILE).exists()
 }
 
+#[cfg(test)]
 fn create_encrypted(root: &Path) -> (PreparedArchive, RecoveryCode) {
     let password = password();
     let (prepared, code) = create_archive(root, Protection::Password(&password, TEST_PARAMS));
-    (prepared, code.expect("encrypted creation returns a recovery code"))
+    (
+        prepared,
+        code.expect("encrypted creation returns a recovery code"),
+    )
 }
 
+#[cfg(test)]
 fn error_of(result: Result<PreparedArchive, CoreError>) -> CoreError {
     result.map(|_| ()).unwrap_err()
 }
@@ -72,7 +78,10 @@ fn create_on_an_existing_archive_is_refused() {
 
     let result = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
 
-    assert!(matches!(result.map(|_| ()), Err(CoreError::ArchiveNotEmpty)));
+    assert!(matches!(
+        result.map(|_| ()),
+        Err(CoreError::ArchiveNotEmpty)
+    ));
 }
 
 #[test]
@@ -115,7 +124,10 @@ fn wrong_password_fails_and_releases_the_lock() {
 
     let error = error_of(open_with(root.path(), OpenCredential::Password(&wrong)));
 
-    assert!(matches!(error, CoreError::Vault(VaultError::InvalidCredentials)));
+    assert!(matches!(
+        error,
+        CoreError::Vault(VaultError::InvalidCredentials)
+    ));
     assert!(!lock_file_exists(root.path()));
 }
 
@@ -135,9 +147,15 @@ fn plaintext_archive_rejects_a_credential() {
     let root = TempDir::new().unwrap();
     drop(create_archive(root.path(), Protection::Plaintext));
 
-    let error = error_of(open_with(root.path(), OpenCredential::Password(&password())));
+    let error = error_of(open_with(
+        root.path(),
+        OpenCredential::Password(&password()),
+    ));
 
-    assert!(matches!(error, CoreError::InvalidInput(InputField::Credential)));
+    assert!(matches!(
+        error,
+        CoreError::InvalidInput(InputField::Credential)
+    ));
 }
 
 #[test]
@@ -145,7 +163,10 @@ fn open_while_another_owner_holds_the_lock_reports_in_use() {
     let root = TempDir::new().unwrap();
     let (_held, _code) = create_encrypted(root.path());
 
-    let error = error_of(open_with(root.path(), OpenCredential::Password(&password())));
+    let error = error_of(open_with(
+        root.path(),
+        OpenCredential::Password(&password()),
+    ));
 
     assert!(matches!(
         error,

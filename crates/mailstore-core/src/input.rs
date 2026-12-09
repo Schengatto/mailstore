@@ -26,11 +26,7 @@ pub enum InputField {
     Cursor,
 }
 
-pub fn require_text(
-    field: InputField,
-    text: &str,
-    max_bytes: usize,
-) -> Result<&str, CoreError> {
+pub fn require_text(field: InputField, text: &str, max_bytes: usize) -> Result<&str, CoreError> {
     let trimmed = text.trim();
     let acceptable =
         !trimmed.is_empty() && trimmed.len() <= max_bytes && !trimmed.chars().any(char::is_control);

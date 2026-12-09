@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod support;
 
 use mailstore_core::Protection;
@@ -37,7 +38,11 @@ fn a_stored_garbage_value_reads_as_none() {
     let scratch = TempDir::new().unwrap();
     let mut session = installed_session(root.path(), scratch.path(), Protection::Plaintext);
     let access = session.archive().unwrap();
-    access.catalog().unwrap().put_setting("theme", "solarized").unwrap();
+    access
+        .catalog()
+        .unwrap()
+        .put_setting("theme", "solarized")
+        .unwrap();
 
     assert_eq!(settings::get(&access).unwrap().theme, None);
 }

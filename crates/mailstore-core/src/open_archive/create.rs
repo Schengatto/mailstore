@@ -2,8 +2,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use mailstore_store::{
-    ArchiveLock, BLOBS_DIR, CATALOG_FILE, CATALOG_SIDE_FILE_SUFFIXES, Catalog, LockOwner, SystemWallClock, VAULT_FILE,
-    write_new_vault_header,
+    ArchiveLock, BLOBS_DIR, CATALOG_FILE, CATALOG_SIDE_FILE_SUFFIXES, Catalog, LockOwner,
+    SystemWallClock, VAULT_FILE, write_new_vault_header,
 };
 use mailstore_vault::{
     Argon2idParams, CreatedVault, RecoveryCode, VaultHeader, create_encrypted_vault,

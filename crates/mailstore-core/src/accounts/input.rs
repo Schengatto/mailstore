@@ -72,8 +72,11 @@ impl AccountInput<'_> {
         &self,
         providers: &ProviderCatalog,
     ) -> Result<NewAccountDraft, CoreError> {
-        let provider_id =
-            require_text(InputField::ProviderId, self.provider_id, MAX_PROVIDER_ID_BYTES)?;
+        let provider_id = require_text(
+            InputField::ProviderId,
+            self.provider_id,
+            MAX_PROVIDER_ID_BYTES,
+        )?;
         let provider = providers
             .by_id(provider_id)
             .ok_or(CoreError::UnknownProvider)?;
@@ -84,8 +87,11 @@ impl AccountInput<'_> {
             _ => return Err(CoreError::InvalidInput(InputField::Server)),
         };
         require_secret(InputField::Password, self.password, MAX_PASSWORD_BYTES)?;
-        let display_name =
-            require_text(InputField::DisplayName, self.display_name, MAX_DISPLAY_NAME_BYTES)?;
+        let display_name = require_text(
+            InputField::DisplayName,
+            self.display_name,
+            MAX_DISPLAY_NAME_BYTES,
+        )?;
         let username = require_text(InputField::Username, self.username, MAX_USERNAME_BYTES)?;
         Ok(NewAccountDraft {
             provider_id: provider.id.clone(),
@@ -102,8 +108,11 @@ impl AccountUpdate<'_> {
         current: &AccountRecord,
         server_is_editable: bool,
     ) -> Result<AccountChangesDraft, CoreError> {
-        let display_name =
-            require_text(InputField::DisplayName, self.display_name, MAX_DISPLAY_NAME_BYTES)?;
+        let display_name = require_text(
+            InputField::DisplayName,
+            self.display_name,
+            MAX_DISPLAY_NAME_BYTES,
+        )?;
         let username = require_text(InputField::Username, self.username, MAX_USERNAME_BYTES)?;
         if let Some(password) = self.password {
             require_secret(InputField::Password, password, MAX_PASSWORD_BYTES)?;

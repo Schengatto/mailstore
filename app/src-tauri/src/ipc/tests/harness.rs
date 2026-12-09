@@ -53,8 +53,7 @@ impl Harness {
             headers: Default::default(),
             invoke_key: INVOKE_KEY.to_string(),
         };
-        get_ipc_response(&self.webview, request)
-            .map(|body| body.deserialize::<Value>().unwrap())
+        get_ipc_response(&self.webview, request).map(|body| body.deserialize::<Value>().unwrap())
     }
 
     pub fn create_plaintext_archive(&self) {

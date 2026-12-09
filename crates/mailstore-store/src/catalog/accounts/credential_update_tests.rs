@@ -1,6 +1,6 @@
 use super::tests::{changes_for, stored_password};
-use crate::catalog::writes::tests::{count_rows, new_catalog, sample_account};
 use crate::catalog::AccountId;
+use crate::catalog::writes::tests::{count_rows, new_catalog, sample_account};
 
 #[test]
 fn update_with_credential_writes_row_and_password_together() {

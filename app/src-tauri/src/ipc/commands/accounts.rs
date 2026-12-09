@@ -49,7 +49,7 @@ fn update_account(
 pub async fn accounts_list(
     session: State<'_, SharedSession<SystemClock>>,
 ) -> Result<Vec<Account>, IpcError> {
-    let summaries = with_archive(&session, |access| accounts::list(access)).await?;
+    let summaries = with_archive(&session, accounts::list).await?;
     Ok(summaries.into_iter().map(Account::from).collect())
 }
 
@@ -59,9 +59,11 @@ pub async fn accounts_get(
     session: State<'_, SharedSession<SystemClock>>,
     id: AccountKey,
 ) -> Result<Account, IpcError> {
-    with_archive(&session, move |access| accounts::get(access, id.account_id()))
-        .await
-        .map(Account::from)
+    with_archive(&session, move |access| {
+        accounts::get(access, id.account_id())
+    })
+    .await
+    .map(Account::from)
 }
 
 #[tauri::command]

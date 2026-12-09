@@ -62,6 +62,11 @@ mod support {
     }
 }
 
+#[cfg(test)]
+fn embedded_providers() -> ProviderCatalog {
+    ProviderCatalog::embedded().unwrap()
+}
+
 type DataCommand = fn(&mut VaultSession<FakeClock>) -> Result<(), CoreError>;
 
 const DATA_COMMANDS: &[(&str, DataCommand)] = &[
@@ -87,7 +92,7 @@ const DATA_COMMANDS: &[(&str, DataCommand)] = &[
         accounts::get(&session.archive()?, AccountId::new(1)).map(drop)
     }),
     ("accounts::create", |session| {
-        let providers = ProviderCatalog::embedded().unwrap();
+        let providers = embedded_providers();
         let password = SecretString::from("secret");
         let input = AccountInput {
             provider_id: "gmail",
@@ -99,7 +104,7 @@ const DATA_COMMANDS: &[(&str, DataCommand)] = &[
         accounts::create(&session.archive()?, &providers, &input).map(drop)
     }),
     ("accounts::update", |session| {
-        let providers = ProviderCatalog::embedded().unwrap();
+        let providers = embedded_providers();
         let update = AccountUpdate {
             display_name: "Work",
             username: "user@example.test",

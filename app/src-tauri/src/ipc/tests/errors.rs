@@ -184,7 +184,10 @@ fn store_errors_map_to_ipc_codes() {
         (StoreError::CatalogKeyRejected, IpcError::ArchiveCorrupt),
         (StoreError::CatalogUnencrypted, IpcError::ArchiveCorrupt),
         (StoreError::Tombstones("x".into()), IpcError::ArchiveCorrupt),
-        (StoreError::Io(io::Error::other("x")), IpcError::StorageFailed),
+        (
+            StoreError::Io(io::Error::other("x")),
+            IpcError::StorageFailed,
+        ),
         (StoreError::Catalog("x".into()), IpcError::StorageFailed),
         (
             StoreError::Vault(VaultError::InvalidCredentials),

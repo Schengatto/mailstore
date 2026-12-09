@@ -31,8 +31,7 @@ pub async fn archive_create(
             PreparedArchive::create(&root, owner, protection.as_core())?;
         lock_session(&session)?.install(prepared);
         Ok(CreatedArchive {
-            recovery_code: recovery_code
-                .map(|code| code.to_printable().expose_secret().to_owned()),
+            recovery_code: recovery_code.map(|code| code.to_printable().expose_secret().to_owned()),
         })
     })
     .await
@@ -40,6 +39,7 @@ pub async fn archive_create(
 
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn archive_open(
     session: State<'_, SharedSession<SystemClock>>,
     owner: State<'_, LockOwner>,
@@ -68,7 +68,7 @@ pub async fn archive_open(
 pub async fn archive_stats(
     session: State<'_, SharedSession<SystemClock>>,
 ) -> Result<ArchiveStats, IpcError> {
-    with_archive(&session, |access| maintenance::stats(access))
+    with_archive(&session, maintenance::stats)
         .await
         .map(ArchiveStats::from)
 }
@@ -78,7 +78,7 @@ pub async fn archive_stats(
 pub async fn archive_integrity(
     session: State<'_, SharedSession<SystemClock>>,
 ) -> Result<IntegrityReport, IpcError> {
-    with_archive(&session, |access| maintenance::integrity(access))
+    with_archive(&session, maintenance::integrity)
         .await
         .map(IntegrityReport::from)
 }
@@ -88,5 +88,5 @@ pub async fn archive_integrity(
 pub async fn archive_vacuum(
     session: State<'_, SharedSession<SystemClock>>,
 ) -> Result<(), IpcError> {
-    with_archive(&session, |access| maintenance::vacuum(access)).await
+    with_archive(&session, maintenance::vacuum).await
 }

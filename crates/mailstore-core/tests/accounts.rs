@@ -1,3 +1,4 @@
+#[cfg(test)]
 mod support;
 
 use std::path::Path;
@@ -21,6 +22,7 @@ struct Fixture {
     providers: ProviderCatalog,
 }
 
+#[cfg(test)]
 fn fixture() -> Fixture {
     let root = TempDir::new().unwrap();
     let scratch = TempDir::new().unwrap();
@@ -33,10 +35,12 @@ fn fixture() -> Fixture {
     }
 }
 
+#[cfg(test)]
 fn password() -> SecretString {
     SecretString::from("app password")
 }
 
+#[cfg(test)]
 fn server(security: Security) -> ServerInput<'static> {
     ServerInput {
         host: MAIL_HOST,
@@ -45,6 +49,7 @@ fn server(security: Security) -> ServerInput<'static> {
     }
 }
 
+#[cfg(test)]
 fn generic_input<'a>(
     password: &'a SecretString,
     server: Option<ServerInput<'a>>,
@@ -58,6 +63,7 @@ fn generic_input<'a>(
     }
 }
 
+#[cfg(test)]
 fn create_generic(fixture: &mut Fixture, security: Security) -> AccountSummary {
     let password = password();
     let input = generic_input(&password, Some(server(security)));
@@ -65,6 +71,7 @@ fn create_generic(fixture: &mut Fixture, security: Security) -> AccountSummary {
     accounts::create(&access, &fixture.providers, &input).unwrap()
 }
 
+#[cfg(test)]
 fn stored_row(root: &Path, id: AccountId, column: &str) -> i64 {
     Connection::open(root.join(mailstore_store::CATALOG_FILE))
         .unwrap()
@@ -76,6 +83,7 @@ fn stored_row(root: &Path, id: AccountId, column: &str) -> i64 {
         .unwrap()
 }
 
+#[cfg(test)]
 fn stored_password(root: &Path, id: AccountId) -> String {
     Connection::open(root.join(mailstore_store::CATALOG_FILE))
         .unwrap()
@@ -94,8 +102,14 @@ fn account_survives_a_create_get_update_delete_round_trip() {
     let access = fixture.session.archive().unwrap();
 
     assert_eq!(accounts::get(&access, created.id).unwrap(), created);
-    assert_eq!(accounts::list(&access).unwrap(), [created.clone()]);
-    assert_eq!(stored_password(fixture.root.path(), created.id), "app password");
+    assert_eq!(
+        accounts::list(&access).unwrap(),
+        std::slice::from_ref(&created)
+    );
+    assert_eq!(
+        stored_password(fixture.root.path(), created.id),
+        "app password"
+    );
 
     let new_password = SecretString::from("rotated");
     let changed = accounts::update(
@@ -115,14 +129,19 @@ fn account_survives_a_create_get_update_delete_round_trip() {
     )
     .unwrap();
 
+    assert_rotated_account(&changed);
+    assert_eq!(stored_password(fixture.root.path(), created.id), "rotated");
+    accounts::delete(&access, created.id).unwrap();
+    assert!(accounts::list(&access).unwrap().is_empty());
+}
+
+#[cfg(test)]
+fn assert_rotated_account(changed: &AccountSummary) {
     assert_eq!(changed.display_name, "Home");
     assert_eq!(changed.username, "other@example.test");
     assert_eq!(changed.host, "imap.example.test");
     assert_eq!(changed.port, 143);
     assert_eq!(changed.security, Security::StartTls);
-    assert_eq!(stored_password(fixture.root.path(), created.id), "rotated");
-    accounts::delete(&access, created.id).unwrap();
-    assert!(accounts::list(&access).unwrap().is_empty());
 }
 
 #[test]
@@ -152,7 +171,13 @@ fn catalog_provider_takes_its_endpoint_from_the_catalog() {
 
     let created = accounts::create(&access, &fixture.providers, &input).unwrap();
 
-    let imap = fixture.providers.by_id("gmail").unwrap().imap.clone().unwrap();
+    let imap = fixture
+        .providers
+        .by_id("gmail")
+        .unwrap()
+        .imap
+        .clone()
+        .unwrap();
     assert_eq!(created.host, imap.host);
     assert_eq!(created.port, imap.port.get());
     assert_eq!(created.provider_id, "gmail");
@@ -182,7 +207,10 @@ fn update_without_a_server_keeps_the_stored_endpoint() {
         (changed.host, changed.port, changed.security),
         (created.host, created.port, created.security)
     );
-    assert_eq!(stored_password(fixture.root.path(), created.id), "app password");
+    assert_eq!(
+        stored_password(fixture.root.path(), created.id),
+        "app password"
+    );
 }
 
 #[test]
@@ -208,7 +236,10 @@ fn server_edits_are_rejected_for_catalog_providers() {
         },
     );
 
-    assert!(matches!(outcome, Err(CoreError::InvalidInput(InputField::Server))));
+    assert!(matches!(
+        outcome,
+        Err(CoreError::InvalidInput(InputField::Server))
+    ));
     assert_eq!(accounts::get(&access, created.id).unwrap(), created);
 }
 
@@ -230,7 +261,10 @@ fn invalid_update_leaves_the_account_unchanged() {
         },
     );
 
-    assert!(matches!(outcome, Err(CoreError::InvalidInput(InputField::Username))));
+    assert!(matches!(
+        outcome,
+        Err(CoreError::InvalidInput(InputField::Username))
+    ));
     assert_eq!(accounts::get(&access, created.id).unwrap(), created);
 }
 
@@ -246,12 +280,18 @@ fn missing_account_is_reported_by_get_update_and_delete() {
         server: None,
     };
 
-    assert!(matches!(accounts::get(&access, missing), Err(CoreError::AccountNotFound)));
+    assert!(matches!(
+        accounts::get(&access, missing),
+        Err(CoreError::AccountNotFound)
+    ));
     assert!(matches!(
         accounts::update(&access, &fixture.providers, missing, &update),
         Err(CoreError::AccountNotFound)
     ));
-    assert!(matches!(accounts::delete(&access, missing), Err(CoreError::AccountNotFound)));
+    assert!(matches!(
+        accounts::delete(&access, missing),
+        Err(CoreError::AccountNotFound)
+    ));
 }
 
 #[test]
@@ -268,7 +308,10 @@ fn oauth2_only_provider_is_rejected_with_auth_method() {
 
     let outlook = fixture.providers.by_id("outlook").unwrap();
     assert_eq!(outlook.auth_methods, [AuthMethod::OAuth2]);
-    assert!(matches!(outcome, Err(CoreError::InvalidInput(InputField::AuthMethod))));
+    assert!(matches!(
+        outcome,
+        Err(CoreError::InvalidInput(InputField::AuthMethod))
+    ));
 }
 
 #[tokio::test]
@@ -283,6 +326,9 @@ async fn deleting_an_account_keeps_its_archived_messages() {
 
     let after = maintenance::stats(&access).unwrap();
     assert_eq!((before.messages, before.placements), (3, 3));
-    assert_eq!((after.accounts, after.messages, after.placements), (0, 3, 0));
+    assert_eq!(
+        (after.accounts, after.messages, after.placements),
+        (0, 3, 0)
+    );
     assert_eq!(after.blob_bytes, before.blob_bytes);
 }

@@ -54,7 +54,10 @@ fn writing_over_an_existing_vault_leaves_the_original() {
     let original = std::fs::read(root.path().join(VAULT_FILE)).unwrap();
     let outcome = write_new_vault_header(root.path(), &encrypted_header());
     assert!(matches!(outcome, Err(StoreError::VaultExists)));
-    assert_eq!(std::fs::read(root.path().join(VAULT_FILE)).unwrap(), original);
+    assert_eq!(
+        std::fs::read(root.path().join(VAULT_FILE)).unwrap(),
+        original
+    );
 }
 
 #[test]
@@ -77,7 +80,11 @@ fn replace_swaps_the_content() {
 #[test]
 fn oversized_file_is_rejected() {
     let root = tempfile::tempdir().unwrap();
-    std::fs::write(root.path().join(VAULT_FILE), vec![b' '; MAX_VAULT_BYTES + 1]).unwrap();
+    std::fs::write(
+        root.path().join(VAULT_FILE),
+        vec![b' '; MAX_VAULT_BYTES + 1],
+    )
+    .unwrap();
     let outcome = read_vault_header(root.path());
     assert!(matches!(outcome, Err(StoreError::UnexpectedEntry)));
 }

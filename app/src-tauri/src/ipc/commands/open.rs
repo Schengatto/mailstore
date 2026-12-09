@@ -1,8 +1,6 @@
 use std::path::Path;
 
-use mailstore_core::{
-    CoreError, InputField, LockHolder, LockOwner, OpenRequest, PreparedArchive,
-};
+use mailstore_core::{CoreError, InputField, LockHolder, LockOwner, OpenRequest, PreparedArchive};
 use mailstore_store::StoreError;
 
 use super::runtime::{Session, lock_session};
