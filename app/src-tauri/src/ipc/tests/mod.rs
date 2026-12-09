@@ -1,8 +1,7 @@
-use std::io;
 use std::sync::Arc;
 
-use mailstore_core::{CoreError, SharedSession, SystemClock};
-use mailstore_vault::{VaultError, create_plaintext_vault};
+use mailstore_core::{SharedSession, SystemClock};
+use mailstore_vault::create_plaintext_vault;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{
@@ -11,17 +10,10 @@ use tauri::test::{
 use tauri::webview::InvokeRequest;
 use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
-use super::{BINDINGS_RELATIVE_PATH, IpcError, bindings_path, contract_builder, render_bindings};
+use super::{BINDINGS_RELATIVE_PATH, bindings_path, contract_builder, render_bindings};
 use crate::new_shared_session;
 
-const ALL_ERRORS: [(IpcError, &str); 6] = [
-    (IpcError::VaultLocked, "VaultLocked"),
-    (IpcError::CredentialRequired, "CredentialRequired"),
-    (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
-    (IpcError::VaultUnavailable, "VaultUnavailable"),
-    (IpcError::TempStorageFailed, "TempStorageFailed"),
-    (IpcError::SessionUnavailable, "SessionUnavailable"),
-];
+mod errors;
 
 fn app_with(session: &SharedSession<SystemClock>) -> App<MockRuntime> {
     mock_builder()
@@ -47,40 +39,6 @@ fn call_vault_status(session: &SharedSession<SystemClock>) -> Result<Value, Valu
         invoke_key: INVOKE_KEY.to_string(),
     };
     get_ipc_response(&webview, request).map(|body| body.deserialize::<Value>().unwrap())
-}
-
-#[test]
-fn core_errors_map_to_stable_codes() {
-    let cases = [
-        (CoreError::VaultLocked, IpcError::VaultLocked),
-        (CoreError::CredentialRequired, IpcError::CredentialRequired),
-        (
-            CoreError::InvalidAttachmentName,
-            IpcError::InvalidAttachmentName,
-        ),
-        (
-            CoreError::Vault(VaultError::InvalidCredentials),
-            IpcError::VaultUnavailable,
-        ),
-        (
-            CoreError::TempStorage(io::Error::other("x")),
-            IpcError::TempStorageFailed,
-        ),
-    ];
-
-    for (core_error, expected) in cases {
-        assert_eq!(IpcError::from(core_error), expected);
-    }
-}
-
-#[test]
-fn ipc_errors_serialize_as_code_only() {
-    for (error, code) in ALL_ERRORS {
-        assert_eq!(
-            serde_json::to_value(error).unwrap(),
-            json!({ "code": code })
-        );
-    }
 }
 
 #[test]

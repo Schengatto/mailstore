@@ -50,10 +50,8 @@ pub fn update(
         .is_some_and(|provider| provider.imap.is_none());
     let draft = update.validate(&current, server_is_editable)?;
     access.ensure_writable()?;
-    catalog.update_account(id, &draft.as_changes())?;
-    if let Some(password) = update.password {
-        catalog.set_credential(id, password.expose_secret())?;
-    }
+    let password = update.password.map(|password| password.expose_secret());
+    catalog.update_account_with_credential(id, &draft.as_changes(), password)?;
     find_record(&catalog, id).map(AccountSummary::from)
 }
 

@@ -2270,6 +2270,7 @@ name = "mailstore-app"
 version = "0.2.1"
 dependencies = [
  "mailstore-core",
+ "mailstore-store",
  "mailstore-vault",
  "serde",
  "serde_json",

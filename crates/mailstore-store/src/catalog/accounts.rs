@@ -9,6 +9,8 @@ use crate::error::StoreError;
 mod record;
 
 #[cfg(test)]
+mod credential_update_tests;
+#[cfg(test)]
 mod tests;
 
 pub use record::{AccountChanges, AccountRecord};
@@ -78,6 +80,24 @@ impl Catalog<'_> {
             )
             .map_err(catalog_error)?;
         Ok(updated > 0)
+    }
+
+    pub fn update_account_with_credential(
+        &self,
+        id: AccountId,
+        changes: &AccountChanges<'_>,
+        password: Option<&str>,
+    ) -> Result<bool, StoreError> {
+        let transaction = self
+            .connection()
+            .unchecked_transaction()
+            .map_err(catalog_error)?;
+        let updated = self.update_account(id, changes)?;
+        if let (true, Some(password)) = (updated, password) {
+            self.set_credential(id, password)?;
+        }
+        transaction.commit().map_err(catalog_error)?;
+        Ok(updated)
     }
 
     pub fn set_credential(&self, id: AccountId, password: &str) -> Result<(), StoreError> {

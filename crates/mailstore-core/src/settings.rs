@@ -51,5 +51,5 @@ pub fn set(access: &ArchiveAccess<'_>, update: SettingUpdate) -> Result<Settings
     access
         .catalog()?
         .put_setting(THEME_KEY, theme.stored_value())?;
-    get(access)
+    Ok(Settings { theme: Some(theme) })
 }

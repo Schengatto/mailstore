@@ -9,7 +9,16 @@ export const commands = {
 };
 
 /* Types */
-export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "VaultUnavailable" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" };
+export type InputField = "Root" | "Credential" | "Password" | "RecoveryCode" | "Email" | "ProviderId" | "DisplayName" | "Username" | "Server" | "Host" | "Port" | "AuthMethod" | "SettingValue" | "Takeover" | "PageLimit" | "Cursor";
+
+export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" };
+
+export type LockHolderView = {
+	deviceId: string | null,
+	pid: number | null,
+	heartbeatAtMs: number,
+	readable: boolean,
+};
 
 export type VaultStatus = {
 	locked: boolean,

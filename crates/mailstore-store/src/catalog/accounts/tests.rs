@@ -5,7 +5,7 @@ use crate::catalog::{AccountChanges, AccountId, AccountRecord, FolderMark};
 
 const SECRET: &str = "s3cret-pw";
 
-fn changes_for(username: &str) -> AccountChanges<'_> {
+pub(super) fn changes_for(username: &str) -> AccountChanges<'_> {
     AccountChanges {
         display_name: "Renamed",
         host: "mail.example.test",
@@ -15,7 +15,7 @@ fn changes_for(username: &str) -> AccountChanges<'_> {
     }
 }
 
-fn stored_password(catalog: &crate::catalog::Catalog<'_>) -> String {
+pub(super) fn stored_password(catalog: &crate::catalog::Catalog<'_>) -> String {
     catalog
         .connection()
         .query_row("SELECT password FROM credentials", [], |row| row.get(0))
@@ -80,7 +80,7 @@ fn accounts_are_listed_by_id() {
 fn update_of_a_missing_account_reports_false() {
     let (_root, catalog) = new_catalog();
     let updated = catalog
-        .update_account(AccountId::new(7), &changes_for("x@example.test"))
+        .update_account(AccountId(7), &changes_for("x@example.test"))
         .unwrap();
     assert!(!updated);
 }

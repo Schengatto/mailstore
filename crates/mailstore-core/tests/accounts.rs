@@ -66,7 +66,7 @@ fn create_generic(fixture: &mut Fixture, security: Security) -> AccountSummary {
 }
 
 fn stored_row(root: &Path, id: AccountId, column: &str) -> i64 {
-    Connection::open(root.join("catalog.db"))
+    Connection::open(root.join(mailstore_store::CATALOG_FILE))
         .unwrap()
         .query_row(
             &format!("SELECT {column} FROM accounts WHERE id = ?1"),
@@ -77,7 +77,7 @@ fn stored_row(root: &Path, id: AccountId, column: &str) -> i64 {
 }
 
 fn stored_password(root: &Path, id: AccountId) -> String {
-    Connection::open(root.join("catalog.db"))
+    Connection::open(root.join(mailstore_store::CATALOG_FILE))
         .unwrap()
         .query_row(
             "SELECT password FROM credentials WHERE account_id = ?1",
