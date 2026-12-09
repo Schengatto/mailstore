@@ -2,6 +2,11 @@ pub(super) const ARCHIVE_PASSWORD: &str = "velvet lantern drifts over quiet harb
 pub(super) const ACCOUNT_USERNAME: &str = "archive.reader@example.org";
 pub(super) const ACCOUNT_PASSWORD: &str = "copper kettle whistles beside frozen meadow";
 
+pub(super) const ACCESS_TOKEN: &str = "ya29.amber-falcon-glides-over-silent-canyons";
+pub(super) const REFRESH_TOKEN: &str = "1//0g-granite-lighthouse-guards-the-northern-cove";
+pub(super) const TOKEN_EXPIRES_AT: i64 = 1_795_690_800;
+pub(super) const TOKEN_SCOPE: &str = "https://mail.google.com/";
+
 const MESSAGE_DATE: &str = "Thu, 26 Nov 2026 10:00:00 +0000";
 
 pub(super) struct CorpusMessage {
@@ -68,7 +73,13 @@ pub(super) fn needles() -> Vec<&'static str> {
         ]
     });
     message_texts
-        .chain([ACCOUNT_USERNAME, ACCOUNT_PASSWORD, ARCHIVE_PASSWORD])
+        .chain([
+            ACCOUNT_USERNAME,
+            ACCOUNT_PASSWORD,
+            ARCHIVE_PASSWORD,
+            ACCESS_TOKEN,
+            REFRESH_TOKEN,
+        ])
         .collect()
 }
 

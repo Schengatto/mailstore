@@ -28,8 +28,9 @@ pub use catalog::{
     AccountChanges, AccountId, AccountRecord, CATALOG_FILE, CATALOG_SIDE_FILE_SUFFIXES, Catalog,
     CatalogBatch, CatalogCounts, CatalogKey, CatalogSearch, CatalogTombstones, FolderId,
     FolderMark, FolderRecord, IntegrityOutcome, MAX_PAGE_LIMIT, MessageAnalyzer, MessageMetadata,
-    MessageRowId, MessageText, NewAccount, NewMessage, NewPlacement, PlacementOutcome,
-    RebuildFailure, RebuildReport, RecordedMessage, SearchPage, SearchResults, TextExtractor,
+    MessageRowId, MessageText, NewAccount, NewMessage, NewPlacement, OAuthTokenRecord,
+    PlacementOutcome, RebuildFailure, RebuildReport, RecordedMessage, SearchPage, SearchResults,
+    TextExtractor,
 };
 pub use digest::MessageDigest;
 pub use error::StoreError;

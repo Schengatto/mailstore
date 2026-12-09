@@ -11,6 +11,7 @@ mod key;
 mod keyed_connection;
 mod maintenance;
 mod migrations;
+mod oauth_tokens;
 mod search;
 mod settings;
 mod tombstones;
@@ -20,6 +21,7 @@ pub use accounts::{AccountChanges, AccountRecord};
 pub use key::CatalogKey;
 pub use keyed_connection::CATALOG_SIDE_FILE_SUFFIXES;
 pub use maintenance::{CatalogCounts, IntegrityOutcome};
+pub use oauth_tokens::OAuthTokenRecord;
 pub use search::{
     CatalogSearch, MAX_PAGE_LIMIT, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport,
     SearchPage, SearchResults, TextExtractor,

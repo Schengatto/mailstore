@@ -9,12 +9,12 @@ use rusqlite::params;
 use secrecy::SecretString;
 
 use super::corpus::{
-    ACCOUNT_PASSWORD, ACCOUNT_USERNAME, ARCHIVE_PASSWORD, CorpusMessage, MESSAGES, message_id,
-    raw_message,
+    ACCESS_TOKEN, ACCOUNT_PASSWORD, ACCOUNT_USERNAME, ARCHIVE_PASSWORD, CorpusMessage, MESSAGES,
+    REFRESH_TOKEN, TOKEN_EXPIRES_AT, TOKEN_SCOPE, message_id, raw_message,
 };
 use crate::{
     AccountId, BlobSealing, BlobStore, Catalog, CatalogBatch, CatalogKey, MessageMetadata,
-    MessageRef, MessageText, NewAccount, NewMessage,
+    MessageRef, MessageText, NewAccount, NewMessage, OAuthTokenRecord,
 };
 
 const SEEDED_TIMESTAMP: i64 = 1_795_687_200;
@@ -86,6 +86,13 @@ fn seed_account(catalog: &Catalog<'_>) -> AccountId {
             params![account.get(), ACCOUNT_PASSWORD],
         )
         .unwrap();
+    let tokens = OAuthTokenRecord::new(
+        SecretString::from(ACCESS_TOKEN),
+        Some(SecretString::from(REFRESH_TOKEN)),
+        Some(TOKEN_EXPIRES_AT),
+        TOKEN_SCOPE.to_owned(),
+    );
+    catalog.save_oauth_tokens(account, &tokens).unwrap();
     account
 }
 
