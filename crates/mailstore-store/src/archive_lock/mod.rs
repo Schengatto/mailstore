@@ -42,7 +42,7 @@ impl<W: WallClock> ArchiveLock<W> {
     }
 
     pub fn refresh(&mut self) -> Result<(), StoreError> {
-        if self.lost {
+        if self.lost || self.released {
             return Err(StoreError::ArchiveLockLost);
         }
         if !self.holds_lock_file()? {
@@ -66,6 +66,10 @@ impl<W: WallClock> ArchiveLock<W> {
     }
 
     pub fn release(mut self) -> Result<(), StoreError> {
+        self.release_once()
+    }
+
+    pub fn release_in_place(&mut self) -> Result<(), StoreError> {
         self.release_once()
     }
 

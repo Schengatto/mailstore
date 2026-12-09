@@ -12,6 +12,8 @@ use crate::unlocked_vault::UnlockedVault;
 
 mod archive;
 
+use archive::PendingTakeover;
+
 enum SessionState {
     Locked,
     Unlocked {
@@ -27,6 +29,7 @@ pub struct VaultSession<C: Clock> {
     temp_attachments: TempAttachments,
     state: SessionState,
     remembered: Option<RememberedArchive>,
+    pending_takeover: Option<PendingTakeover>,
 }
 
 fn release_archive(state: SessionState) -> Result<(), CoreError> {
@@ -45,6 +48,7 @@ impl<C: Clock> VaultSession<C> {
             temp_attachments,
             state: SessionState::Locked,
             remembered: None,
+            pending_takeover: None,
         }
     }
 
@@ -77,8 +81,7 @@ impl<C: Clock> VaultSession<C> {
     }
 
     fn install_state(&mut self, vault: UnlockedVault, archive: Option<OpenArchive>) {
-        self.state = SessionState::Locked;
-        let _ = self.temp_attachments.clear();
+        let _ = self.lock();
         self.state = SessionState::Unlocked {
             vault,
             archive,
@@ -103,7 +106,7 @@ impl<C: Clock> VaultSession<C> {
         if !self.idle_timeout.has_expired(idle_for) {
             return Ok(false);
         }
-        self.lock()?;
+        let _ = self.lock();
         Ok(true)
     }
 

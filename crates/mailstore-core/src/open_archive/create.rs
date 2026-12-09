@@ -2,7 +2,8 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use mailstore_store::{
-    ArchiveLock, Catalog, LockOwner, SystemWallClock, VAULT_FILE, write_new_vault_header,
+    ArchiveLock, BLOBS_DIR, CATALOG_FILE, Catalog, LockOwner, SystemWallClock, VAULT_FILE,
+    write_new_vault_header,
 };
 use mailstore_vault::{
     Argon2idParams, CreatedVault, RecoveryCode, VaultHeader, create_encrypted_vault,
@@ -14,9 +15,6 @@ use super::PreparedArchive;
 use crate::error::CoreError;
 use crate::input::require_archive_root_path;
 use crate::unlocked_vault::UnlockedVault;
-
-const CATALOG_ENTRY: &str = "catalog.db";
-const BLOBS_ENTRY: &str = "blobs";
 
 pub enum Protection<'a> {
     Password(&'a SecretString, Argon2idParams),
@@ -36,13 +34,22 @@ impl PreparedArchive {
         let lock = ArchiveLock::acquire(root, owner, SystemWallClock)?;
         let (header, vault, recovery_code) = build_vault(protection)?;
         write_new_vault_header(root, &header)?;
-        Catalog::create(root, vault.catalog_key())?;
+        if let Err(error) = Catalog::create(root, vault.catalog_key()) {
+            discard_partial_archive(root);
+            return Err(error.into());
+        }
         Ok((Self::assemble(root, header, vault, lock)?, recovery_code))
     }
 }
 
+fn discard_partial_archive(root: &Path) {
+    for entry in [VAULT_FILE, CATALOG_FILE] {
+        let _ = std::fs::remove_file(root.join(entry));
+    }
+}
+
 fn require_no_archive_entries(root: &Path) -> Result<(), CoreError> {
-    for entry in [VAULT_FILE, CATALOG_ENTRY, BLOBS_ENTRY] {
+    for entry in [VAULT_FILE, CATALOG_FILE, BLOBS_DIR] {
         match root.join(entry).symlink_metadata() {
             Ok(_) => return Err(CoreError::ArchiveNotEmpty),
             Err(error) if error.kind() == ErrorKind::NotFound => {}

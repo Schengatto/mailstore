@@ -5,7 +5,6 @@ use mailstore_vault::VaultHeader;
 
 use super::OpenArchive;
 use crate::error::CoreError;
-use crate::lock_heartbeat::lock_recovering_poison;
 use crate::unlocked_vault::UnlockedVault;
 
 pub struct ArchiveAccess<'a> {
@@ -30,7 +29,7 @@ impl<'a> ArchiveAccess<'a> {
     }
 
     pub fn ensure_writable(&self) -> Result<(), CoreError> {
-        Ok(lock_recovering_poison(&self.archive.lock).ensure_held()?)
+        self.archive.ensure_held()
     }
 
     pub fn header(&self) -> &'a VaultHeader {

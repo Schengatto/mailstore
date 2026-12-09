@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use mailstore_core::{CoreError, IdleTimeout, VaultSession};
+use mailstore_core::{CoreError, IdleTimeout, OpenCredential, VaultSession, change_password};
+use mailstore_vault::Argon2idParams;
+use secrecy::SecretString;
 use support::{FakeClock, new_session, unlock};
 
 #[cfg(test)]
@@ -63,6 +65,15 @@ const DATA_COMMANDS: &[(&str, DataCommand)] = &[
     ("archive", |session| session.archive().map(|_| ())),
     ("temp_attachment_path", |session| {
         session.temp_attachment_path("report.pdf").map(|_| ())
+    }),
+    ("change_password", |session| {
+        let new_password = SecretString::from("new password");
+        let params = Argon2idParams {
+            memory_kib: 19_456,
+            iterations: 1,
+            parallelism: 1,
+        };
+        change_password(session, OpenCredential::None, &new_password, params)
     }),
 ];
 

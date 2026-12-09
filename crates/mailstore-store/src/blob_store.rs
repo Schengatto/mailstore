@@ -19,7 +19,7 @@ use crate::temp_files;
 use crate::tombstones::Tombstones;
 use crate::verified_reader::VerifiedBlobReader;
 
-const BLOBS_DIR: &str = "blobs";
+pub const BLOBS_DIR: &str = "blobs";
 const SHARD_LEN: usize = 2;
 
 pub struct BlobStore<'vault> {

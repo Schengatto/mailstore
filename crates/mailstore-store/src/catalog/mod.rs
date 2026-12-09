@@ -29,7 +29,7 @@ pub use writes::{
     NewAccount, NewMessage, NewPlacement, PlacementOutcome, RecordedMessage,
 };
 
-pub(crate) const CATALOG_FILE: &str = "catalog.db";
+pub const CATALOG_FILE: &str = "catalog.db";
 
 pub struct Catalog<'vault> {
     connection: Connection,

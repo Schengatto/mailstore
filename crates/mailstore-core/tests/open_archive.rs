@@ -220,3 +220,35 @@ fn idle_timeout_releases_the_lock() {
     assert!(matches!(session.archive(), Err(CoreError::VaultLocked)));
     assert!(!lock_file_exists(root.path()));
 }
+
+#[test]
+fn failed_catalog_creation_leaves_nothing_behind_and_allows_a_retry() {
+    let root = TempDir::new().unwrap();
+    let blocker = root.path().join("catalog.db-journal");
+    std::fs::create_dir(&blocker).unwrap();
+
+    let failed = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
+
+    assert!(failed.is_err());
+    assert!(!root.path().join("vault.json").exists());
+    assert!(!root.path().join("catalog.db").exists());
+    assert!(!lock_file_exists(root.path()));
+    std::fs::remove_dir(&blocker).unwrap();
+    assert!(PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext).is_ok());
+}
+
+#[test]
+fn installing_over_an_open_archive_releases_its_lock() {
+    let first_root = TempDir::new().unwrap();
+    let second_root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _clock) = fake_clock_session(scratch.path());
+    let (first, _code) = create_archive(first_root.path(), Protection::Plaintext);
+    session.install(first);
+
+    let (second, _code) = create_archive(second_root.path(), Protection::Plaintext);
+    session.install(second);
+
+    assert!(!lock_file_exists(first_root.path()));
+    assert!(lock_file_exists(second_root.path()));
+}

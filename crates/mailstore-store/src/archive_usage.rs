@@ -1,14 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::blob_store::BLOBS_DIR;
 use crate::catalog::CATALOG_FILE;
 use crate::error::StoreError;
 use crate::media_checks::{require_archive_root, require_real_directory, require_regular_file};
 
 #[cfg(test)]
 mod tests;
-
-const BLOBS_DIR: &str = "blobs";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArchiveUsage {

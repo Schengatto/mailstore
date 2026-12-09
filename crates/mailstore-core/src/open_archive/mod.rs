@@ -1,19 +1,21 @@
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use mailstore_store::{ArchiveLock, HEARTBEAT_INTERVAL, SystemWallClock};
 use mailstore_vault::{VaultHeader, VaultMode};
 
 use crate::error::CoreError;
-use crate::lock_heartbeat::{SharedArchiveLock, spawn_lock_heartbeat};
+use crate::lock_heartbeat::{SharedArchiveLock, lock_recovering_poison, spawn_lock_heartbeat};
 use crate::unlocked_vault::UnlockedVault;
 
 mod access;
 mod create;
+mod password;
 mod prepare;
 
 pub use access::ArchiveAccess;
 pub use create::Protection;
+pub use password::change_password;
 pub use prepare::{OpenCredential, OpenRequest};
 
 pub struct OpenArchive {
@@ -24,11 +26,11 @@ pub struct OpenArchive {
 
 impl OpenArchive {
     pub(crate) fn release(self) -> Result<(), CoreError> {
-        let Ok(mutex) = Arc::try_unwrap(self.lock) else {
-            return Ok(());
-        };
-        let lock = mutex.into_inner().unwrap_or_else(PoisonError::into_inner);
-        Ok(lock.release()?)
+        Ok(lock_recovering_poison(&self.lock).release_in_place()?)
+    }
+
+    pub(crate) fn ensure_held(&self) -> Result<(), CoreError> {
+        Ok(lock_recovering_poison(&self.lock).ensure_held()?)
     }
 }
 
