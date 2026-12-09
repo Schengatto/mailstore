@@ -1,5 +1,5 @@
-use mailstore_core::{CoreError, InputField, OpenCredential, Protection, require_secret};
-use mailstore_vault::{Argon2idParams, RecoveryCode, calibrate, measure_default_cost};
+use mailstore_core::{require_secret, CoreError, InputField, OpenCredential, Protection};
+use mailstore_vault::{calibrate, measure_default_cost, Argon2idParams, RecoveryCode};
 use secrecy::{ExposeSecret, SecretString};
 
 use super::archive::{CredentialInput, ProtectionInput};
@@ -41,7 +41,9 @@ impl CredentialInput {
             }
             Self::RecoveryCode { code } => {
                 let code = secret(InputField::RecoveryCode, code)?;
-                Ok(ParsedCredential::RecoveryCode(RecoveryCode::parse(code.expose_secret())?))
+                Ok(ParsedCredential::RecoveryCode(RecoveryCode::parse(
+                    code.expose_secret(),
+                )?))
             }
         }
     }
@@ -61,6 +63,18 @@ impl ParsedProtection {
     }
 }
 
+impl ProtectionInput {
+    pub fn into_parsed(self) -> Result<ParsedProtection, CoreError> {
+        match self {
+            Self::Plaintext => Ok(ParsedProtection::Plaintext),
+            Self::Password { password } => {
+                let password = secret(InputField::Password, password)?;
+                Ok(ParsedProtection::Password(password, calibrated_params()?))
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,13 +86,10 @@ mod tests {
         }
         .into_parsed();
 
-        assert!(result.is_err());
-        match result {
-            Err(CoreError::InvalidInput(field)) => {
-                assert_eq!(field, InputField::RecoveryCode);
-            }
-            _ => panic!("Expected InvalidInput with RecoveryCode field"),
-        }
+        assert!(matches!(
+            result,
+            Err(CoreError::InvalidInput(InputField::RecoveryCode))
+        ));
     }
 
     #[test]
@@ -88,22 +99,6 @@ mod tests {
         }
         .into_parsed();
 
-        assert!(result.is_ok());
-        match result.unwrap() {
-            ParsedCredential::RecoveryCode(_) => {}
-            _ => panic!("Expected RecoveryCode variant"),
-        }
-    }
-}
-
-impl ProtectionInput {
-    pub fn into_parsed(self) -> Result<ParsedProtection, CoreError> {
-        match self {
-            Self::Plaintext => Ok(ParsedProtection::Plaintext),
-            Self::Password { password } => {
-                let password = secret(InputField::Password, password)?;
-                Ok(ParsedProtection::Password(password, calibrated_params()?))
-            }
-        }
+        assert!(matches!(result, Ok(ParsedCredential::RecoveryCode(_))));
     }
 }
