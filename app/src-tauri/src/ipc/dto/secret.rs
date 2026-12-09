@@ -1,6 +1,6 @@
 use mailstore_core::{CoreError, InputField, OpenCredential, Protection, require_secret};
 use mailstore_vault::{Argon2idParams, RecoveryCode, calibrate, measure_default_cost};
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 
 use super::archive::{CredentialInput, ProtectionInput};
 
@@ -40,7 +40,8 @@ impl CredentialInput {
                 secret(InputField::Password, password).map(ParsedCredential::Password)
             }
             Self::RecoveryCode { code } => {
-                Ok(ParsedCredential::RecoveryCode(RecoveryCode::parse(&code)?))
+                let code = secret(InputField::RecoveryCode, code)?;
+                Ok(ParsedCredential::RecoveryCode(RecoveryCode::parse(code.expose_secret())?))
             }
         }
     }
@@ -56,6 +57,41 @@ impl ParsedProtection {
         match self {
             Self::Password(password, params) => Protection::Password(password, *params),
             Self::Plaintext => Protection::Plaintext,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_recovery_code_yields_invalid_input() {
+        let result = CredentialInput::RecoveryCode {
+            code: String::new(),
+        }
+        .into_parsed();
+
+        assert!(result.is_err());
+        match result {
+            Err(CoreError::InvalidInput(field)) => {
+                assert_eq!(field, InputField::RecoveryCode);
+            }
+            _ => panic!("Expected InvalidInput with RecoveryCode field"),
+        }
+    }
+
+    #[test]
+    fn valid_recovery_code_parses() {
+        let result = CredentialInput::RecoveryCode {
+            code: "0123-4567-89AB-CDEF-0123-4567-89AB-CDEF".to_string(),
+        }
+        .into_parsed();
+
+        assert!(result.is_ok());
+        match result.unwrap() {
+            ParsedCredential::RecoveryCode(_) => {}
+            _ => panic!("Expected RecoveryCode variant"),
         }
     }
 }
