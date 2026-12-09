@@ -3,7 +3,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::blob_store::BlobStore;
+use crate::blob_store::{BLOBS_DIR, BlobStore};
 use crate::catalog::search::TextExtractor;
 use crate::error::StoreError;
 use crate::message_ref::MessageRef;
@@ -51,7 +51,7 @@ impl TextExtractor for SwallowingExtractor {
 
 fn blob_files(archive_root: &Path) -> HashSet<PathBuf> {
     let mut found = HashSet::new();
-    let mut pending = vec![archive_root.join("blobs")];
+    let mut pending = vec![archive_root.join(BLOBS_DIR)];
     while let Some(directory) = pending.pop() {
         let Ok(entries) = std::fs::read_dir(&directory) else {
             continue;

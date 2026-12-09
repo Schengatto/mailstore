@@ -2,7 +2,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use mailstore_store::{
-    ArchiveLock, BLOBS_DIR, CATALOG_FILE, Catalog, LockOwner, SystemWallClock, VAULT_FILE,
+    ArchiveLock, BLOBS_DIR, CATALOG_FILE, CATALOG_SIDE_FILE_SUFFIXES, Catalog, LockOwner, SystemWallClock, VAULT_FILE,
     write_new_vault_header,
 };
 use mailstore_vault::{
@@ -43,7 +43,12 @@ impl PreparedArchive {
 }
 
 fn discard_partial_archive(root: &Path) {
-    for entry in [VAULT_FILE, CATALOG_FILE] {
+    let catalog_side_files =
+        CATALOG_SIDE_FILE_SUFFIXES.map(|suffix| format!("{CATALOG_FILE}{suffix}"));
+    let entries = [VAULT_FILE.to_owned(), CATALOG_FILE.to_owned()]
+        .into_iter()
+        .chain(catalog_side_files);
+    for entry in entries {
         let _ = std::fs::remove_file(root.join(entry));
     }
 }

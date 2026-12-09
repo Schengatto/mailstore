@@ -1,12 +1,16 @@
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mailstore_core::{
-    Clock, IdleTimeout, PreparedArchive, Protection, TempAttachments, VaultSession,
+    ArchiveAccess, CatalogSink, Clock, IdleTimeout, PreparedArchive, Protection, SinkArchive,
+    TempAttachments, VaultSession,
 };
-use mailstore_store::{DeviceId, LockOwner};
+use mailstore_store::{AccountId, DeviceId, LockOwner, SystemWallClock};
 use mailstore_vault::RecoveryCode;
+
+use super::{StubAnalyzer, account_with, inbox_with_messages, run_sync, start_server};
 
 #[derive(Clone)]
 pub struct FakeClock {
@@ -43,4 +47,29 @@ pub fn fake_clock_session(scratch: &Path) -> (VaultSession<FakeClock>, FakeClock
     let attachments = TempAttachments::new(scratch.join("attachments"));
     let session = VaultSession::new(clock.clone(), IdleTimeout::default(), attachments);
     (session, clock)
+}
+
+pub fn installed_session(
+    root: &Path,
+    scratch: &Path,
+    protection: Protection<'_>,
+) -> VaultSession<FakeClock> {
+    let (prepared, _code) = create_archive(root, protection);
+    let (mut session, _clock) = fake_clock_session(scratch);
+    session.install(prepared);
+    session
+}
+
+pub async fn sync_inbox(access: &ArchiveAccess<'_>, account: AccountId, uids: RangeInclusive<u32>) {
+    let catalog = access.catalog().unwrap();
+    let blobs = access.blobs();
+    let analyzer = StubAnalyzer::default();
+    let clock = SystemWallClock;
+    let archive = SinkArchive {
+        catalog: &catalog,
+        blobs: &blobs,
+    };
+    let mut sink = CatalogSink::new(archive, &analyzer, &clock, account);
+    let server = start_server(account_with([inbox_with_messages(7, uids)])).await;
+    run_sync(&server, &mut sink).await;
 }

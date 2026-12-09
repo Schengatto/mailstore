@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mailstore_core::{
-    CoreError, LockHolder, OpenCredential, OpenRequest, PreparedArchive, Protection,
+    CoreError, LockHolder, OpenCredential, OpenRequest, PreparedArchive, Protection, maintenance,
 };
 use mailstore_store::StoreError;
 use support::archive::{create_archive, fake_clock_session, test_owner};
@@ -124,7 +124,7 @@ fn installing_an_archive_discards_the_noted_holder() {
 }
 
 #[test]
-fn lock_replaced_by_a_foreign_owner_stops_being_writable() {
+fn lock_replaced_by_a_foreign_owner_stops_being_writable_and_blocks_vacuum() {
     let root = TempDir::new().unwrap();
     let scratch = TempDir::new().unwrap();
     let (mut session, _clock) = fake_clock_session(scratch.path());
@@ -143,6 +143,11 @@ fn lock_replaced_by_a_foreign_owner_stops_being_writable() {
 
     assert!(matches!(
         outcome,
+        Err(CoreError::Store(StoreError::ArchiveLockLost))
+    ));
+    let vacuum = maintenance::vacuum(&session.archive().unwrap());
+    assert!(matches!(
+        vacuum,
         Err(CoreError::Store(StoreError::ArchiveLockLost))
     ));
 }

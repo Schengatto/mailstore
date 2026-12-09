@@ -16,8 +16,8 @@ pub fn change_password<C: Clock>(
     new_password: &SecretString,
     params: Argon2idParams,
 ) -> Result<(), CoreError> {
-    require_secret(InputField::Password, new_password, MAX_PASSWORD_BYTES)?;
     let archive = session.archive_mut()?;
+    require_secret(InputField::Password, new_password, MAX_PASSWORD_BYTES)?;
     if archive.header.mode() == VaultMode::Plaintext {
         return Err(VaultError::NotEncrypted.into());
     }
@@ -29,6 +29,7 @@ pub fn change_password<C: Clock>(
     archive.ensure_held()?;
     let mut header = archive.header.clone();
     header.change_password(current, new_password, params)?;
+    archive.ensure_held()?;
     replace_vault_header(&archive.root, &header)?;
     archive.header = header;
     Ok(())

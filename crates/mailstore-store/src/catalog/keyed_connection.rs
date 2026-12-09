@@ -12,7 +12,7 @@ use super::migrations::{MIGRATIONS, catalog_error, migrate, schema_version, supp
 use crate::error::StoreError;
 use crate::media_checks::{require_archive_root, require_regular_file};
 
-const SIDE_FILE_SUFFIXES: [&str; 3] = ["-journal", "-wal", "-shm"];
+pub const CATALOG_SIDE_FILE_SUFFIXES: [&str; 3] = ["-journal", "-wal", "-shm"];
 #[cfg(unix)]
 const PRIVATE_FILE_MODE: u32 = 0o600;
 
@@ -45,7 +45,7 @@ pub(super) fn connect(
     if !exists && mode == Mode::Open {
         return Err(StoreError::CatalogMissing);
     }
-    for suffix in SIDE_FILE_SUFFIXES {
+    for suffix in CATALOG_SIDE_FILE_SUFFIXES {
         require_regular_file(&side_file_path(&path, suffix))?;
     }
     if !exists {

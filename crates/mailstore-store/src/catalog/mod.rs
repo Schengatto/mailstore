@@ -18,6 +18,7 @@ mod writes;
 
 pub use accounts::{AccountChanges, AccountRecord};
 pub use key::CatalogKey;
+pub use keyed_connection::CATALOG_SIDE_FILE_SUFFIXES;
 pub use maintenance::{CatalogCounts, IntegrityOutcome};
 pub use search::{
     CatalogSearch, MAX_PAGE_LIMIT, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport,

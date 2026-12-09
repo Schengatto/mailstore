@@ -1,6 +1,11 @@
 use std::time::Duration;
 
-use mailstore_core::{CoreError, IdleTimeout, OpenCredential, VaultSession, change_password};
+use mailstore_core::accounts::{self, AccountInput, AccountUpdate};
+use mailstore_core::settings::{self, SettingUpdate, Theme};
+use mailstore_core::{
+    AccountId, CoreError, IdleTimeout, OpenCredential, VaultSession, change_password, maintenance,
+};
+use mailstore_providers::ProviderCatalog;
 use mailstore_vault::Argon2idParams;
 use secrecy::SecretString;
 use support::{FakeClock, new_session, unlock};
@@ -74,6 +79,52 @@ const DATA_COMMANDS: &[(&str, DataCommand)] = &[
             parallelism: 1,
         };
         change_password(session, OpenCredential::None, &new_password, params)
+    }),
+    ("accounts::list", |session| {
+        accounts::list(&session.archive()?).map(drop)
+    }),
+    ("accounts::get", |session| {
+        accounts::get(&session.archive()?, AccountId::new(1)).map(drop)
+    }),
+    ("accounts::create", |session| {
+        let providers = ProviderCatalog::embedded().unwrap();
+        let password = SecretString::from("secret");
+        let input = AccountInput {
+            provider_id: "gmail",
+            display_name: "Work",
+            username: "user@example.test",
+            password: &password,
+            server: None,
+        };
+        accounts::create(&session.archive()?, &providers, &input).map(drop)
+    }),
+    ("accounts::update", |session| {
+        let providers = ProviderCatalog::embedded().unwrap();
+        let update = AccountUpdate {
+            display_name: "Work",
+            username: "user@example.test",
+            password: None,
+            server: None,
+        };
+        accounts::update(&session.archive()?, &providers, AccountId::new(1), &update).map(drop)
+    }),
+    ("accounts::delete", |session| {
+        accounts::delete(&session.archive()?, AccountId::new(1))
+    }),
+    ("settings::get", |session| {
+        settings::get(&session.archive()?).map(drop)
+    }),
+    ("settings::set", |session| {
+        settings::set(&session.archive()?, SettingUpdate::Theme(Theme::Dark)).map(drop)
+    }),
+    ("maintenance::stats", |session| {
+        maintenance::stats(&session.archive()?).map(drop)
+    }),
+    ("maintenance::integrity", |session| {
+        maintenance::integrity(&session.archive()?).map(drop)
+    }),
+    ("maintenance::vacuum", |session| {
+        maintenance::vacuum(&session.archive()?)
     }),
 ];
 

@@ -125,3 +125,17 @@ fn empty_new_password_is_rejected() {
         Err(CoreError::InvalidInput(InputField::Password))
     ));
 }
+
+#[test]
+fn locked_session_reports_vault_locked_even_for_an_invalid_new_password() {
+    let root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _code) = encrypted_session(root.path(), scratch.path());
+    session.lock().unwrap();
+    let old = old_password();
+    let empty = SecretString::from("");
+
+    let outcome = change_password(&mut session, OpenCredential::Password(&old), &empty, TEST_PARAMS);
+
+    assert!(matches!(outcome, Err(CoreError::VaultLocked)));
+}
