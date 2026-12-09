@@ -55,3 +55,80 @@ fn rejection_for(error: &str) -> OAuthError {
     };
     OAuthError::AuthorizationRejected(code)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parameters(
+        code: Option<&str>,
+        state: Option<&str>,
+        error: Option<&str>,
+    ) -> CallbackParameters {
+        CallbackParameters {
+            code: code.map(SecretString::from),
+            state: state.map(SecretString::from),
+            error: error.map(str::to_owned),
+        }
+    }
+
+    fn expected_state() -> AuthorizationState {
+        AuthorizationState::generate().unwrap()
+    }
+
+    #[test]
+    fn forged_error_with_wrong_state_is_a_state_mismatch() {
+        let state = expected_state();
+
+        let result = validate_callback(parameters(None, Some("forged"), Some("access_denied")), &state);
+
+        assert!(matches!(result, Err(OAuthError::StateMismatch)));
+    }
+
+    #[test]
+    fn error_with_matching_state_is_reported() {
+        let state = expected_state();
+        let received = parameters(None, Some(state.expose()), Some("access_denied"));
+
+        let result = validate_callback(received, &state);
+
+        assert!(matches!(result, Err(OAuthError::AccessDenied)));
+    }
+
+    #[test]
+    fn empty_code_is_missing() {
+        let state = expected_state();
+
+        let result = validate_callback(parameters(Some(""), Some(state.expose()), None), &state);
+
+        assert!(matches!(result, Err(OAuthError::MissingAuthorizationCode)));
+    }
+
+    #[test]
+    fn absent_code_is_missing() {
+        let state = expected_state();
+
+        let result = validate_callback(parameters(None, Some(state.expose()), None), &state);
+
+        assert!(matches!(result, Err(OAuthError::MissingAuthorizationCode)));
+    }
+
+    #[test]
+    fn absent_state_is_reported_before_anything_else() {
+        let state = expected_state();
+
+        let result = validate_callback(parameters(Some("code"), None, Some("access_denied")), &state);
+
+        assert!(matches!(result, Err(OAuthError::StateMissing)));
+    }
+
+    #[test]
+    fn accepted_code_debug_hides_the_code() {
+        let state = expected_state();
+        let received = parameters(Some("code-canary-4e7a19"), Some(state.expose()), None);
+
+        let code = validate_callback(received, &state).unwrap();
+
+        assert_eq!(format!("{code:?}"), "AuthorizationCode");
+    }
+}

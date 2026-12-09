@@ -26,12 +26,13 @@ impl<W: WallClock> AccessTokens<W> {
         }
     }
 
-    pub fn save_authorized(
+    pub async fn save_authorized(
         &self,
         vault: &impl TokenVault,
         account: AccountId,
         tokens: &TokenSet,
     ) -> Result<(), CoreError> {
+        let _refreshing = self.refresh_lock.lock().await;
         vault.save(account, &record_from(tokens, self.clock.now(), None))
     }
 

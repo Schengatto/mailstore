@@ -1,10 +1,10 @@
-use std::fs;
-
-use secrecy::{ExposeSecret, SecretBox, SecretString};
+use secrecy::{ExposeSecret, SecretString};
 use tempfile::TempDir;
 
 use super::OAuthTokenRecord;
-use crate::catalog::{AccountId, CATALOG_FILE, Catalog, CatalogKey, NewAccount};
+use crate::catalog::{AccountId, Catalog, CatalogKey, NewAccount};
+
+mod leak;
 
 const ACCESS_CANARY: &str = "access-canary-8f3a91c27d4e";
 const REFRESH_CANARY: &str = "refresh-canary-5b72e0a96c1d";
@@ -142,36 +142,9 @@ fn deleting_the_account_deletes_its_tokens() {
 }
 
 #[test]
-fn encrypted_catalog_file_has_no_token_bytes() {
-    let root = tempfile::tempdir().unwrap();
-    let key = SecretBox::new(Box::new([7_u8; 32]));
-    let catalog = Catalog::create(root.path(), CatalogKey::Encrypted(&key)).unwrap();
-    let account = seed_account(&catalog);
-    catalog
-        .save_oauth_tokens(account, &record(ACCESS_CANARY, Some(REFRESH_CANARY), Some(1)))
-        .unwrap();
-    assert!(catalog.oauth_tokens(account).unwrap().is_some());
-    drop(catalog);
-
-    let mut scanned = 0;
-    for suffix in ["", "-journal", "-wal", "-shm"] {
-        let path = root.path().join(format!("{CATALOG_FILE}{suffix}"));
-        let Ok(bytes) = fs::read(path) else { continue };
-        scanned += 1;
-        assert!(!contains(&bytes, ACCESS_CANARY.as_bytes()));
-        assert!(!contains(&bytes, REFRESH_CANARY.as_bytes()));
-    }
-    assert!(scanned >= 1);
-}
-
-#[test]
 fn record_debug_hides_tokens() {
     let rendered = format!("{:?}", record(ACCESS_CANARY, Some(REFRESH_CANARY), Some(1)));
 
     assert!(!rendered.contains(ACCESS_CANARY));
     assert!(!rendered.contains(REFRESH_CANARY));
-}
-
-fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|window| window == needle)
 }

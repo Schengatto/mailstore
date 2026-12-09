@@ -11,7 +11,8 @@ use mailstore_oauth_fake::{
     BrowserBehaviour, FakeAuthorizationServer, FakeBrowser, TokenFault, TokenScript,
 };
 use mailstore_providers::{
-    ClientRegistry, LoopbackRedirect, OAuthClient, ProviderCatalog, TokenClient, authorize,
+    ClientRegistry, LoopbackRedirect, OAuthClient, ProviderCatalog, TokenClient, TokenSet,
+    authorize,
 };
 use mailstore_store::{AccountId, OAuthTokenRecord, WallClock};
 use secrecy::{ExposeSecret, SecretString};
@@ -22,6 +23,9 @@ use tempfile::TempDir;
 const SEEDED_ACCESS_TOKEN: &str = "seeded-access-token";
 const SEEDED_CLIENT_ID: &str = "test-microsoft-id";
 const ONE_HOUR: u64 = 3600;
+const DEFAULT_TOKEN_TIMEOUT: Duration = Duration::from_secs(30);
+const STALLED_REFRESH_TIMEOUT: Duration = Duration::from_secs(2);
+const SAVE_OBSERVATION_WINDOW: Duration = Duration::from_millis(300);
 
 #[cfg(test)]
 struct Fixture {
@@ -39,9 +43,15 @@ struct Fixture {
 #[cfg(test)]
 impl Fixture {
     async fn start(script: TokenScript) -> Self {
+        Self::start_with_token_timeout(script, DEFAULT_TOKEN_TIMEOUT).await
+    }
+
+    async fn start_with_token_timeout(script: TokenScript, timeout: Duration) -> Self {
         let server = FakeAuthorizationServer::start(script).await.unwrap();
         let client = client_for(&server);
-        let token_client = TokenClient::with_root_certificates(vec![server.ca_certificate()]).unwrap();
+        let token_client = TokenClient::with_root_certificates(vec![server.ca_certificate()])
+            .unwrap()
+            .with_timeout(timeout);
         let root = TempDir::new().unwrap();
         let scratch = TempDir::new().unwrap();
         let (session, account) = encrypted_archive_with_account(root.path(), scratch.path());
@@ -123,6 +133,17 @@ fn unix_seconds(clock: &ManualWallClock) -> i64 {
 }
 
 #[cfg(test)]
+async fn issue_tokens_from_another_server() -> TokenSet {
+    let server = FakeAuthorizationServer::start(TokenScript::default()).await.unwrap();
+    let token_client = TokenClient::with_root_certificates(vec![server.ca_certificate()]).unwrap();
+    let refresh_token = SecretString::from(server.issue_refresh_token());
+    token_client
+        .refresh(&client_for(&server), &refresh_token)
+        .await
+        .unwrap()
+}
+
+#[cfg(test)]
 fn expose(secret: &SecretString) -> String {
     secret.expose_secret().to_owned()
 }
@@ -143,6 +164,7 @@ async fn full_flow_stores_and_refreshes_rotated_tokens() {
     fixture
         .tokens
         .save_authorized(&fixture.vault, fixture.account, &authorized)
+        .await
         .unwrap();
     let first = fixture.access_token().await.unwrap();
 
@@ -288,4 +310,28 @@ async fn core_error_messages_hide_tokens() {
         assert!(!rendered.contains(SEEDED_ACCESS_TOKEN));
         assert!(!rendered.contains(&refresh_token));
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reauthorization_waits_for_an_inflight_refresh() {
+    let script = TokenScript::default().with_fault(TokenFault::Stall);
+    let fixture = Fixture::start_with_token_timeout(script, STALLED_REFRESH_TIMEOUT).await;
+    fixture.seed_with_server_refresh_token(Duration::from_secs(10));
+    let reauthorized = issue_tokens_from_another_server().await;
+
+    let refreshing = fixture.access_token();
+    let saving = async {
+        while fixture.server.requests().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let save = fixture
+            .tokens
+            .save_authorized(&fixture.vault, fixture.account, &reauthorized);
+        tokio::time::timeout(SAVE_OBSERVATION_WINDOW, save).await.is_err()
+    };
+    let (refresh_outcome, save_was_blocked) = tokio::join!(refreshing, saving);
+
+    assert!(matches!(refresh_outcome, Err(CoreError::OAuth(_))));
+    assert!(save_was_blocked);
+    assert_eq!(expose(&fixture.stored().access_token), SEEDED_ACCESS_TOKEN);
 }
