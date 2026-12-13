@@ -90,14 +90,14 @@ export type ImapServer = {
 	security: TlsMode,
 };
 
-export type InputField = "Root" | "Credential" | "Password" | "RecoveryCode" | "Email" | "ProviderId" | "DisplayName" | "Username" | "Server" | "Host" | "Port" | "AuthMethod" | "SettingValue" | "Takeover" | "PageLimit" | "Cursor";
+export type InputField = "Root" | "Credential" | "Password" | "RecoveryCode" | "Email" | "ProviderId" | "DisplayName" | "Username" | "Server" | "Host" | "Port" | "AuthMethod" | "SettingValue" | "Takeover" | "PageLimit" | "Cursor" | "FolderName" | "Query";
 
 export type IntegrityReport = {
 	ok: boolean,
 	problems: number,
 };
 
-export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" };
+export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "FolderNotFound" } | { code: "MessageNotFound" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" };
 
 export type LockHolderView = {
 	deviceId: string | null,

@@ -24,6 +24,8 @@ pub enum InputField {
     Takeover,
     PageLimit,
     Cursor,
+    FolderName,
+    Query,
 }
 
 type Nullable<T> = Option<T>;
@@ -64,6 +66,8 @@ pub enum IpcError {
     NotEncrypted,
     UnknownProvider,
     AccountNotFound,
+    FolderNotFound,
+    MessageNotFound,
     ArchiveUnavailable,
     ArchiveNotEmpty,
     ArchiveNotFound,
