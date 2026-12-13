@@ -46,7 +46,10 @@ fn migration_backfills_existing_messages() {
 
     migrate(&mut connection, MIGRATIONS).expect("migrate to latest");
 
-    assert_eq!(schema_version(&connection).expect("version"), 2);
+    assert_eq!(
+        schema_version(&connection).expect("version"),
+        supported_version()
+    );
     assert_eq!(row_count(&connection, "message_text"), 2);
     assert_eq!(matching_message_ids(&connection, "invoice"), vec![1]);
     assert_eq!(matching_message_ids(&connection, "example"), vec![1]);

@@ -7,6 +7,7 @@ use self::keyed_connection::{Mode, connect};
 use crate::error::StoreError;
 
 mod accounts;
+mod folders;
 mod key;
 mod keyed_connection;
 mod maintenance;
@@ -17,6 +18,7 @@ mod tombstones;
 mod writes;
 
 pub use accounts::{AccountChanges, AccountRecord};
+pub use folders::FolderEntry;
 pub use key::CatalogKey;
 pub use keyed_connection::CATALOG_SIDE_FILE_SUFFIXES;
 pub use maintenance::{CatalogCounts, IntegrityOutcome};

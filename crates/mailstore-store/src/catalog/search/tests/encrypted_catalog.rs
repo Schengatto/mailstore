@@ -1,6 +1,7 @@
 use secrecy::SecretBox;
 
 use super::*;
+use crate::catalog::migrations::supported_version;
 
 fn catalog_secret() -> SecretBox<[u8; 32]> {
     SecretBox::new(Box::new([5; 32]))
@@ -38,6 +39,7 @@ fn encrypted_version_one_catalog_is_upgraded_and_searchable_on_open() {
         .execute_batch(
             "DROP TABLE message_fts;
              DROP TABLE message_text;
+             ALTER TABLE folders DROP COLUMN display_name;
              PRAGMA user_version = 1;",
         )
         .unwrap();
@@ -51,7 +53,7 @@ fn encrypted_version_one_catalog_is_upgraded_and_searchable_on_open() {
         .connection()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, i64::from(supported_version()));
     assert_eq!(found(&reopened, "greeting"), [digest]);
     assert_eq!(found(&reopened, "bob"), [digest]);
     assert_fts_integrity(&reopened);
