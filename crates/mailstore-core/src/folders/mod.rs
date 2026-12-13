@@ -20,7 +20,10 @@ pub struct FolderSummary {
     pub parent: Option<FolderId>,
 }
 
-fn find_folder(catalog: &Catalog<'_>, folder: FolderId) -> Result<FolderEntry, CoreError> {
+pub(crate) fn find_folder(
+    catalog: &Catalog<'_>,
+    folder: FolderId,
+) -> Result<FolderEntry, CoreError> {
     catalog.folder(folder)?.ok_or(CoreError::FolderNotFound)
 }
 

@@ -10,6 +10,7 @@ pub mod maintenance;
 pub mod messages;
 mod open_archive;
 mod paging;
+pub mod search;
 mod session;
 pub mod settings;
 mod temp_attachments;
@@ -26,7 +27,9 @@ pub use input::{
 };
 pub use lock_heartbeat::{SharedArchiveLock, spawn_lock_heartbeat};
 pub use mailstore_store::{
-    AccountId, DeviceId, FolderEntry, FolderId, LockHolder, LockOwner, MessageDigest, MessageRowId,
+    AccountId, DeviceId, FolderEntry, FolderId, LockHolder, LockOwner, MessageCursor,
+    MessageDetailRecord as MessageDetail, MessageDigest, MessageRowId,
+    MessageSummaryRecord as MessageSummary,
 };
 pub use open_archive::{
     ArchiveAccess, OpenArchive, OpenCredential, OpenRequest, PreparedArchive, Protection,
