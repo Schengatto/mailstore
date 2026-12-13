@@ -2,12 +2,14 @@ use rusqlite::{Connection, Row, params};
 
 use self::query::escape_query;
 use super::migrations::catalog_error;
+use super::paging::{page_length, trim_to_page};
 use crate::digest::MessageDigest;
 use crate::error::StoreError;
 use crate::message_ref::MessageRef;
 
 mod query;
 mod rebuild;
+mod summaries;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -69,12 +71,8 @@ impl<'catalog> CatalogSearch<'catalog> {
             return Ok(SearchResults::default());
         }
         let page_size = page.limit.min(MAX_PAGE_LIMIT);
-        let mut messages = self.matching_messages(&match_expression, page_size + 1, page.offset)?;
-        let has_more =
-            usize::try_from(page_size).is_ok_and(|page_length| messages.len() > page_length);
-        if has_more {
-            messages.pop();
-        }
+        let fetched = self.matching_messages(&match_expression, page_size + 1, page.offset)?;
+        let (messages, has_more) = trim_to_page(fetched, page_length(page_size));
         Ok(SearchResults { messages, has_more })
     }
 
