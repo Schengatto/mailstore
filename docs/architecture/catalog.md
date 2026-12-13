@@ -128,8 +128,10 @@ blob file name, so the catalog stays valid if blob naming changes.
 - `oauth_tokens(account_id, access_token, refresh_token, expires_at, scope)`: one token set
   per account, deleted with it.
 
-Indexes for keyset pagination: `placements_by_folder ON placements(folder_id, message_id)`
-and `messages_by_sent_at ON messages(sent_at, id)`.
+Index for the folder listing: `placements_by_folder ON placements(folder_id, message_id)`
+supplies the message ids of a folder. The listing sorts them by
+`sent_at IS NULL, sent_at DESC, id DESC`, which `messages_by_sent_at ON messages(sent_at, id)`
+does not serve.
 
 Mapping from the legacy Electron app: `blob_path` is dropped, because the store derives the
 path from the digest and the sealing mode. `size_bytes` becomes `length`.
@@ -461,9 +463,14 @@ The root itself always matches. A root whose `delimiter` is empty has no descend
 
 The catalog never removes a blob file. Core does it after the commit, through `BlobStore::delete`
 with the catalog tombstones. The order is: one catalog transaction, commit, then the blob
-files. A crash between the commit and the file removal leaves orphan blob files, which waste
-space but hold no plaintext and have no catalog row. The reverse order would leave rows that
-point at missing blobs. The second tombstone insert is a no-op (`INSERT OR IGNORE`).
+files. Core attempts every digest and never fails the command after the commit: a blob file
+that cannot be removed (for example one held open by another program on Windows) stays on
+disk, and the command still returns the number of digests purged. A crash between the commit
+and the file removal does the same for the files not yet removed. Such orphan blob files waste
+space and have no catalog row. In an encrypted archive they hold only ciphertext; in a
+plaintext archive each is a bare zstd frame (see `blob-format.md`), so it still holds the
+message. A later orphan sweep removes them. The reverse order would leave rows that point at
+missing blobs. The second tombstone insert is a no-op (`INSERT OR IGNORE`).
 
 ## Errors
 

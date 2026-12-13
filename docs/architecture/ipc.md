@@ -194,9 +194,13 @@ New commands without a legacy channel: `archive_create`, `archive_open`, `vault_
 - `InvalidInput.field` serializes as the PascalCase variant name, for example
   `{ code: "InvalidInput", field: "Email" }`. The closed set is `Root`, `Credential`,
   `Password`, `RecoveryCode`, `Email`, `ProviderId`, `DisplayName`, `Username`, `Server`,
-  `Host`, `Port`, `AuthMethod`, `SettingValue`, `Takeover`, `PageLimit`, `Cursor`, `FolderName`,
-  `Query`. Later
-  tasks append variants.
+  `Host`, `Port`, `AuthMethod`, `SettingValue`, `Takeover`, `PageLimit`, `Cursor`,
+  `FolderName`, `Query`. Later tasks append variants.
+- `FolderName` fires on `folders_rename` when a non-blank name, after trimming, is longer than
+  255 bytes or contains a control character. A missing or blank name is not an error: it
+  clears the display label.
+- `Query` fires on `search_query` when the query is longer than 1 024 bytes. A query that is only
+  operators or punctuation is not an error: it returns an empty page.
 - `ArchiveInUse.holder` is `{ deviceId: string | null, pid: number | null, heartbeatAtMs:
   number, readable: boolean }`. `deviceId` is hex. `stale` tells the UI whether a takeover
   can be offered (`archive_open` with `confirmTakeover`).
@@ -227,8 +231,10 @@ this contract for catalog lists. MAIL-41 ships only the shared pieces.
     `InvalidInput { field: "Cursor" }`. The store search is offset-based. `next` is withheld
     when the offset after the page would exceed 10 000, so the UI never receives a cursor it
     cannot send back.
-- **`next`**: fetch `limit + 1` rows. `next` is the key of the last returned item only when
-  the extra row exists (and, for search, the offset cap allows it).
+- **`next`**: the cursor for the following page, `null` on the last page. Fetch `limit + 1`
+  rows; `next` is set only when the extra row exists (and, for search, the offset cap allows
+  it). For messages by folder it is the key `{ sentAt, id }` of the last returned item. For
+  search it is `{ offset: consumed }`, the offset after the returned page.
 - **Trust**: cursors are not signed. They carry only sort keys of data the renderer has
   already seen, and core validates their range and type. This is not a security boundary.
 
