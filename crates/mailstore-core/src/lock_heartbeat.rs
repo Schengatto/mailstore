@@ -9,7 +9,7 @@ const HEARTBEAT_THREAD_NAME: &str = "archive-lock-heartbeat";
 
 pub type SharedArchiveLock<W> = Arc<Mutex<ArchiveLock<W>>>;
 
-fn lock_recovering_poison<W: WallClock>(
+pub(crate) fn lock_recovering_poison<W: WallClock>(
     lock: &Mutex<ArchiveLock<W>>,
 ) -> MutexGuard<'_, ArchiveLock<W>> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)

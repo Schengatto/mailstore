@@ -8,7 +8,7 @@ mod batch;
 mod types;
 
 #[cfg(test)]
-mod tests;
+pub(in crate::catalog) mod tests;
 
 pub use batch::CatalogBatch;
 pub use types::{

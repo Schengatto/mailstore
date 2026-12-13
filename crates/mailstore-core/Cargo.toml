@@ -11,13 +11,14 @@ workspace = true
 [dependencies]
 getrandom = "0.4.3"
 mailstore-imap = { path = "../mailstore-imap" }
+mailstore-providers = { path = "../mailstore-providers" }
 mailstore-store = { path = "../mailstore-store" }
 mailstore-vault = { path = "../mailstore-vault" }
+secrecy = "0.10.3"
 thiserror = "2.0.21"
 
 [dev-dependencies]
 mailstore-imap-fake = { path = "../mailstore-imap-fake" }
 rusqlite = "0.43.0"
-secrecy = "0.10.3"
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt"] }

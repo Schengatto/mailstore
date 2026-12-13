@@ -10,6 +10,7 @@ use tauri::RunEvent;
 
 pub mod ipc;
 pub mod platform;
+mod state;
 
 const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -45,6 +46,7 @@ pub fn run() {
         .manage(Arc::clone(&session))
         .setup(move |app| {
             bindings.mount_events(app);
+            state::manage_app_state(app)?;
             Ok(())
         })
         .build(tauri::generate_context!())

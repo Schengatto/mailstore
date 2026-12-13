@@ -6,11 +6,10 @@ use super::holder::{LockHolder, LockOwner};
 use super::record::{OwnerToken, render};
 use super::wall_clock::WallClock;
 use super::{ArchiveLock, lock_file};
+use crate::blob_store::BLOBS_DIR;
 use crate::error::StoreError;
 use crate::media_checks::{require_archive_root, require_real_directory};
 use crate::temp_files;
-
-const BLOBS_DIR: &str = "blobs";
 
 impl<W: WallClock> ArchiveLock<W> {
     pub fn acquire(archive_root: &Path, owner: LockOwner, clock: W) -> Result<Self, StoreError> {

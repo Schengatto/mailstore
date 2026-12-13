@@ -2270,10 +2270,14 @@ name = "mailstore-app"
 version = "0.2.1"
 dependencies = [
  "mailstore-core",
+ "mailstore-providers",
+ "mailstore-store",
  "mailstore-vault",
+ "secrecy",
  "serde",
  "serde_json",
  "specta",
+ "specta-serde",
  "specta-typescript",
  "tauri",
  "tauri-build",
@@ -2289,6 +2293,7 @@ dependencies = [
  "getrandom 0.4.3",
  "mailstore-imap",
  "mailstore-imap-fake",
+ "mailstore-providers",
  "mailstore-store",
  "mailstore-vault",
  "rusqlite",
@@ -2336,6 +2341,8 @@ name = "mailstore-providers"
 version = "0.2.1"
 dependencies = [
  "serde",
+ "serde_json",
+ "specta",
  "thiserror 2.0.21",
  "toml 1.2.2+spec-1.1.0",
  "url",

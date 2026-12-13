@@ -20,6 +20,10 @@ pub enum StoreError {
     UnexpectedEntry,
     #[error("tombstone store failed: {0}")]
     Tombstones(#[source] Box<dyn Error + Send + Sync>),
+    #[error("vault does not exist in this archive")]
+    VaultMissing,
+    #[error("vault already exists in this archive")]
+    VaultExists,
     #[error("catalog does not exist in this archive")]
     CatalogMissing,
     #[error("catalog already exists in this archive")]

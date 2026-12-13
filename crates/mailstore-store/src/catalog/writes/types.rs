@@ -5,6 +5,10 @@ use crate::message_ref::MessageRef;
 pub struct AccountId(pub(crate) i64);
 
 impl AccountId {
+    pub fn new(value: i64) -> Self {
+        Self(value)
+    }
+
     pub fn get(self) -> i64 {
         self.0
     }

@@ -1,6 +1,6 @@
 use std::fs::{self, File, Metadata};
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::error::StoreError;
 
@@ -8,6 +8,8 @@ use crate::error::StoreError;
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
 #[cfg(windows)]
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+#[cfg(windows)]
+const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 #[cfg(windows)]
 const ERROR_INVALID_DRIVE: i32 = 15;
 #[cfg(windows)]
@@ -20,6 +22,11 @@ pub(crate) fn require_archive_root(archive_root: &Path) -> Result<(), StoreError
         Err(error) if is_missing_media(&error) => Err(StoreError::ArchiveUnavailable),
         Err(error) => Err(error.into()),
     }
+}
+
+pub fn canonical_archive_root(archive_root: &Path) -> Result<PathBuf, StoreError> {
+    require_archive_root(archive_root)?;
+    Ok(fs::canonicalize(archive_root)?)
 }
 
 fn is_missing_media(error: &io::Error) -> bool {
@@ -98,7 +105,7 @@ fn open_without_following(path: &Path) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
     fs::OpenOptions::new()
         .read(true)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)
 }
 

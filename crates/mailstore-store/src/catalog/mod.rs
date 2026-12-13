@@ -6,17 +6,23 @@ use rusqlite::Connection;
 use self::keyed_connection::{Mode, connect};
 use crate::error::StoreError;
 
+mod accounts;
 mod key;
 mod keyed_connection;
+mod maintenance;
 mod migrations;
 mod search;
+mod settings;
 mod tombstones;
 mod writes;
 
+pub use accounts::{AccountChanges, AccountRecord};
 pub use key::CatalogKey;
+pub use keyed_connection::CATALOG_SIDE_FILE_SUFFIXES;
+pub use maintenance::{CatalogCounts, IntegrityOutcome};
 pub use search::{
-    CatalogSearch, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport, SearchPage,
-    SearchResults, TextExtractor,
+    CatalogSearch, MAX_PAGE_LIMIT, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport,
+    SearchPage, SearchResults, TextExtractor,
 };
 pub use tombstones::CatalogTombstones;
 pub use writes::{
@@ -24,7 +30,7 @@ pub use writes::{
     NewAccount, NewMessage, NewPlacement, PlacementOutcome, RecordedMessage,
 };
 
-pub(crate) const CATALOG_FILE: &str = "catalog.db";
+pub const CATALOG_FILE: &str = "catalog.db";
 
 pub struct Catalog<'vault> {
     connection: Connection,

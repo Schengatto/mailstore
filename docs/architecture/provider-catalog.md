@@ -82,6 +82,19 @@ does not resolve to `example.com`. No exact match returns `None`.
 
 **All providers:** `ProviderCatalog::providers()` returns all entries in catalog order.
 
+## IPC output
+
+With the `ipc` feature, `Provider`, `ImapServer`, `TlsMode` and `AuthMethod` derive `Serialize` and
+`specta::Type` so commands can return them to the UI. Serialization is output only: the struct keys
+become camelCase on serialize, while deserialization keeps the snake_case catalog schema and
+`deny_unknown_fields`. Inbound IPC never accepts a `Provider`; callers pass a provider id and the
+backend resolves it with `ProviderCatalog::by_id` or `resolve_email`.
+
+`is_valid_host_name()` is exported for the host rules shared by catalog validation and other
+callers: 1 to 253 bytes, dot-separated labels of 1 to 63 lowercase ASCII letters, digits or hyphens,
+with no hyphen at a label edge. Dotted-quad IPv4 passes; uppercase, a trailing dot and bracketed IPv6
+literals are rejected.
+
 ## Auth method order
 
 Auth methods in `auth_methods` are listed in preference order: earlier entries are preferred. This

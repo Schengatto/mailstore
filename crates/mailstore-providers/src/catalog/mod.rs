@@ -1,5 +1,6 @@
 mod entry;
 mod error;
+mod host;
 mod validation;
 
 use std::collections::{HashMap, HashSet};
@@ -9,6 +10,7 @@ use serde::de::Error as _;
 use entry::CatalogFile;
 pub use entry::{AuthMethod, ImapServer, Provider, TlsMode};
 pub use error::{CatalogError, EntryProblem};
+pub use host::is_valid_host_name;
 use validation::validate_provider;
 
 const EMBEDDED_CATALOG: &str = include_str!(concat!(

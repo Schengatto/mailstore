@@ -22,10 +22,12 @@ use mailstore_vault::{Argon2idParams, Credential, create_encrypted_vault, create
 use rusqlite::{Connection, OpenFlags};
 use secrecy::SecretString;
 
+pub mod archive;
+
 pub const USERNAME: &str = "archiver";
 pub const PASSWORD: &str = "secret";
 
-const TEST_PARAMS: Argon2idParams = Argon2idParams {
+pub const TEST_PARAMS: Argon2idParams = Argon2idParams {
     memory_kib: 19_456,
     iterations: 1,
     parallelism: 1,

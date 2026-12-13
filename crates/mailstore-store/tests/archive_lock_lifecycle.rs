@@ -143,3 +143,15 @@ fn failed_acquire_does_not_remove_the_holders_lock() {
     assert!(ArchiveLock::acquire(root.path(), support::owner_with_pid(2), clock).is_err());
     assert_eq!(lock_json(root.path())["pid"], 1);
 }
+
+#[test]
+fn release_in_place_removes_the_lock_file_and_stops_refreshes() {
+    let root = tempfile::tempdir().unwrap();
+    let clock = FakeWallClock::starting();
+    let mut lock = acquire_with(root.path(), 1, &clock);
+    lock.release_in_place().unwrap();
+    assert!(!root.path().join(".lock").exists());
+    assert!(matches!(lock.refresh(), Err(StoreError::ArchiveLockLost)));
+    assert!(!root.path().join(".lock").exists());
+    let _next = acquire_with(root.path(), 2, &clock);
+}

@@ -1,5 +1,7 @@
 use mailstore_store::{BlobSealing, CatalogKey};
-use mailstore_vault::{ArchiveId, Credential, Subkeys, VaultHeader, VaultMode, derive_subkeys};
+use mailstore_vault::{
+    ArchiveId, Credential, Dek, Subkeys, VaultHeader, VaultMode, derive_subkeys,
+};
 
 use crate::error::CoreError;
 
@@ -15,7 +17,11 @@ impl UnlockedVault {
         credential: Credential<'_>,
     ) -> Result<Self, CoreError> {
         let dek = header.unlock(credential)?;
-        let subkeys = derive_subkeys(&dek, header.archive_id())?;
+        Self::from_dek(header, &dek)
+    }
+
+    pub(crate) fn from_dek(header: &VaultHeader, dek: &Dek) -> Result<Self, CoreError> {
+        let subkeys = derive_subkeys(dek, header.archive_id())?;
         Ok(Self {
             archive_id: *header.archive_id(),
             subkeys: Some(subkeys),

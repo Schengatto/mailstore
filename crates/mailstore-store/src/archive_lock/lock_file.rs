@@ -1,15 +1,16 @@
 use std::ffi::OsStr;
 use std::fs::{self, File};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::time::SystemTime;
 
-use tempfile::{Builder, NamedTempFile};
+use tempfile::NamedTempFile;
 
 use super::record::MAX_LOCK_BYTES;
-use crate::durability::{sync_directory, sync_published_entry};
+use crate::durability::{stage_synced, sync_directory, sync_published};
 use crate::error::StoreError;
 use crate::media_checks::open_regular_file;
+use crate::vault_file::STAGING_PREFIX as VAULT_TEMP_PREFIX;
 
 const LOCK_FILE: &str = ".lock";
 const TEMP_PREFIX: &str = ".lock-";
@@ -48,7 +49,7 @@ pub(crate) fn publish_replace(root: &Path, bytes: &[u8]) -> Result<(), StoreErro
     stage(root, bytes)?
         .persist(&lock_path)
         .map_err(|failure| failure.error)?;
-    sync_published(root, &lock_path)
+    Ok(sync_published(root, &lock_path)?)
 }
 
 pub(crate) fn remove(root: &Path) -> Result<(), StoreError> {
@@ -73,22 +74,12 @@ pub(crate) fn remove_leftovers(root: &Path) -> Result<(), StoreError> {
 }
 
 fn is_leftover_name(name: &OsStr) -> bool {
-    name.to_str()
-        .is_some_and(|name| name.starts_with(TEMP_PREFIX) && name.ends_with(TEMP_SUFFIX))
+    name.to_str().is_some_and(|name| {
+        name.ends_with(TEMP_SUFFIX)
+            && (name.starts_with(TEMP_PREFIX) || name.starts_with(VAULT_TEMP_PREFIX))
+    })
 }
 
 fn stage(root: &Path, bytes: &[u8]) -> Result<NamedTempFile, StoreError> {
-    let mut staged = Builder::new()
-        .prefix(TEMP_PREFIX)
-        .suffix(TEMP_SUFFIX)
-        .tempfile_in(root)?;
-    staged.write_all(bytes)?;
-    staged.as_file().sync_all()?;
-    Ok(staged)
-}
-
-fn sync_published(root: &Path, lock_path: &Path) -> Result<(), StoreError> {
-    sync_published_entry(lock_path)?;
-    sync_directory(root)?;
-    Ok(())
+    Ok(stage_synced(root, TEMP_PREFIX, TEMP_SUFFIX, bytes)?)
 }

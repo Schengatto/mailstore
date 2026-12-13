@@ -1,4 +1,5 @@
 mod archive_lock;
+mod archive_usage;
 mod blob_store;
 mod catalog;
 mod digest;
@@ -11,6 +12,7 @@ mod sealing;
 mod stored;
 mod temp_files;
 mod tombstones;
+mod vault_file;
 mod verified_reader;
 
 #[cfg(test)]
@@ -20,17 +22,21 @@ pub use archive_lock::{
     ArchiveLock, DeviceId, HEARTBEAT_INTERVAL, LockHolder, LockOwner, STALE_AFTER, SystemWallClock,
     WallClock,
 };
-pub use blob_store::BlobStore;
+pub use archive_usage::{ArchiveUsage, archive_usage};
+pub use blob_store::{BLOBS_DIR, BlobStore};
 pub use catalog::{
-    AccountId, Catalog, CatalogBatch, CatalogKey, CatalogSearch, CatalogTombstones, FolderId,
-    FolderMark, FolderRecord, MessageAnalyzer, MessageMetadata, MessageRowId, MessageText,
-    NewAccount, NewMessage, NewPlacement, PlacementOutcome, RebuildFailure, RebuildReport,
-    RecordedMessage, SearchPage, SearchResults, TextExtractor,
+    AccountChanges, AccountId, AccountRecord, CATALOG_FILE, CATALOG_SIDE_FILE_SUFFIXES, Catalog,
+    CatalogBatch, CatalogCounts, CatalogKey, CatalogSearch, CatalogTombstones, FolderId,
+    FolderMark, FolderRecord, IntegrityOutcome, MAX_PAGE_LIMIT, MessageAnalyzer, MessageMetadata,
+    MessageRowId, MessageText, NewAccount, NewMessage, NewPlacement, PlacementOutcome,
+    RebuildFailure, RebuildReport, RecordedMessage, SearchPage, SearchResults, TextExtractor,
 };
 pub use digest::MessageDigest;
 pub use error::StoreError;
+pub use media_checks::canonical_archive_root;
 pub use message_ref::MessageRef;
 pub use sealing::BlobSealing;
 pub use stored::Stored;
 pub use tombstones::{MemoryTombstones, Tombstones};
+pub use vault_file::{VAULT_FILE, read_vault_header, replace_vault_header, write_new_vault_header};
 pub use verified_reader::VerifiedBlobReader;

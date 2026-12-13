@@ -17,7 +17,7 @@ pub use types::{
     TextExtractor,
 };
 
-const MAX_PAGE_LIMIT: u32 = 200;
+pub const MAX_PAGE_LIMIT: u32 = 200;
 
 const UPSERT_TEXT_SQL: &str = "INSERT INTO message_text
         (message_id, subject, from_address, body_text, attachments_text)

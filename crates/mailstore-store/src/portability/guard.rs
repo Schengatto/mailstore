@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use mailstore_vault::{VaultHeader, VaultMode};
 
 use super::corpus::needles;
+use crate::{BLOBS_DIR, CATALOG_FILE};
 
 const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
 const BLOB_MAGIC: &[u8] = b"MSBE\x01";
@@ -78,10 +79,10 @@ fn layout_finding(relative: &Path, bytes: &[u8]) -> Option<Finding> {
     let path = relative.to_path_buf();
     match components.as_slice() {
         ["vault.json"] => (!is_encrypted_header(bytes)).then_some(Finding::PlaintextVault(path)),
-        ["catalog.db"] => bytes
+        [CATALOG_FILE] => bytes
             .starts_with(SQLITE_MAGIC)
             .then_some(Finding::PlaintextCatalog(path)),
-        ["blobs", _, name] if name.ends_with(BLOB_EXTENSION) => {
+        [BLOBS_DIR, _, name] if name.ends_with(BLOB_EXTENSION) => {
             (!bytes.starts_with(BLOB_MAGIC)).then_some(Finding::UnsealedBlob(path))
         }
         _ => Some(Finding::UnexpectedFile(path)),

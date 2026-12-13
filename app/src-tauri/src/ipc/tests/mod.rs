@@ -1,8 +1,7 @@
-use std::io;
 use std::sync::Arc;
 
-use mailstore_core::{CoreError, SharedSession, SystemClock};
-use mailstore_vault::{VaultError, create_plaintext_vault};
+use mailstore_core::{SharedSession, SystemClock};
+use mailstore_vault::create_plaintext_vault;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{
@@ -11,17 +10,12 @@ use tauri::test::{
 use tauri::webview::InvokeRequest;
 use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
-use super::{BINDINGS_RELATIVE_PATH, IpcError, bindings_path, contract_builder, render_bindings};
+use super::{BINDINGS_RELATIVE_PATH, bindings_path, contract_builder, render_bindings};
 use crate::new_shared_session;
 
-const ALL_ERRORS: [(IpcError, &str); 6] = [
-    (IpcError::VaultLocked, "VaultLocked"),
-    (IpcError::CredentialRequired, "CredentialRequired"),
-    (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
-    (IpcError::VaultUnavailable, "VaultUnavailable"),
-    (IpcError::TempStorageFailed, "TempStorageFailed"),
-    (IpcError::SessionUnavailable, "SessionUnavailable"),
-];
+mod contract;
+mod errors;
+mod harness;
 
 fn app_with(session: &SharedSession<SystemClock>) -> App<MockRuntime> {
     mock_builder()
@@ -50,44 +44,13 @@ fn call_vault_status(session: &SharedSession<SystemClock>) -> Result<Value, Valu
 }
 
 #[test]
-fn core_errors_map_to_stable_codes() {
-    let cases = [
-        (CoreError::VaultLocked, IpcError::VaultLocked),
-        (CoreError::CredentialRequired, IpcError::CredentialRequired),
-        (
-            CoreError::InvalidAttachmentName,
-            IpcError::InvalidAttachmentName,
-        ),
-        (
-            CoreError::Vault(VaultError::InvalidCredentials),
-            IpcError::VaultUnavailable,
-        ),
-        (
-            CoreError::TempStorage(io::Error::other("x")),
-            IpcError::TempStorageFailed,
-        ),
-    ];
-
-    for (core_error, expected) in cases {
-        assert_eq!(IpcError::from(core_error), expected);
-    }
-}
-
-#[test]
-fn ipc_errors_serialize_as_code_only() {
-    for (error, code) in ALL_ERRORS {
-        assert_eq!(
-            serde_json::to_value(error).unwrap(),
-            json!({ "code": code })
-        );
-    }
-}
-
-#[test]
 fn vault_status_reports_locked_for_fresh_session() {
     let session = new_shared_session().unwrap();
 
-    assert_eq!(call_vault_status(&session), Ok(json!({ "locked": true })));
+    assert_eq!(
+        call_vault_status(&session),
+        Ok(json!({ "locked": true, "archive": null }))
+    );
 }
 
 #[test]
@@ -96,7 +59,10 @@ fn vault_status_reports_unlocked_after_unlock() {
     let header = create_plaintext_vault().unwrap();
     session.lock().unwrap().unlock_plaintext(&header).unwrap();
 
-    assert_eq!(call_vault_status(&session), Ok(json!({ "locked": false })));
+    assert_eq!(
+        call_vault_status(&session),
+        Ok(json!({ "locked": false, "archive": null }))
+    );
 }
 
 #[test]

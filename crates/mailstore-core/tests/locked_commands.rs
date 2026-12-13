@@ -1,6 +1,13 @@
 use std::time::Duration;
 
-use mailstore_core::{CoreError, IdleTimeout, VaultSession};
+use mailstore_core::accounts::{self, AccountInput, AccountUpdate};
+use mailstore_core::settings::{self, SettingUpdate, Theme};
+use mailstore_core::{
+    AccountId, CoreError, IdleTimeout, OpenCredential, VaultSession, change_password, maintenance,
+};
+use mailstore_providers::ProviderCatalog;
+use mailstore_vault::Argon2idParams;
+use secrecy::SecretString;
 use support::{FakeClock, new_session, unlock};
 
 #[cfg(test)]
@@ -55,13 +62,74 @@ mod support {
     }
 }
 
+#[cfg(test)]
+fn embedded_providers() -> ProviderCatalog {
+    ProviderCatalog::embedded().unwrap()
+}
+
 type DataCommand = fn(&mut VaultSession<FakeClock>) -> Result<(), CoreError>;
 
 const DATA_COMMANDS: &[(&str, DataCommand)] = &[
     ("unlocked", |session| session.unlocked().map(|_| ())),
     ("record_activity", |session| session.record_activity()),
+    ("archive", |session| session.archive().map(|_| ())),
     ("temp_attachment_path", |session| {
         session.temp_attachment_path("report.pdf").map(|_| ())
+    }),
+    ("change_password", |session| {
+        let new_password = SecretString::from("new password");
+        let params = Argon2idParams {
+            memory_kib: 19_456,
+            iterations: 1,
+            parallelism: 1,
+        };
+        change_password(session, OpenCredential::None, &new_password, params)
+    }),
+    ("accounts::list", |session| {
+        accounts::list(&session.archive()?).map(drop)
+    }),
+    ("accounts::get", |session| {
+        accounts::get(&session.archive()?, AccountId::new(1)).map(drop)
+    }),
+    ("accounts::create", |session| {
+        let providers = embedded_providers();
+        let password = SecretString::from("secret");
+        let input = AccountInput {
+            provider_id: "gmail",
+            display_name: "Work",
+            username: "user@example.test",
+            password: &password,
+            server: None,
+        };
+        accounts::create(&session.archive()?, &providers, &input).map(drop)
+    }),
+    ("accounts::update", |session| {
+        let providers = embedded_providers();
+        let update = AccountUpdate {
+            display_name: "Work",
+            username: "user@example.test",
+            password: None,
+            server: None,
+        };
+        accounts::update(&session.archive()?, &providers, AccountId::new(1), &update).map(drop)
+    }),
+    ("accounts::delete", |session| {
+        accounts::delete(&session.archive()?, AccountId::new(1))
+    }),
+    ("settings::get", |session| {
+        settings::get(&session.archive()?).map(drop)
+    }),
+    ("settings::set", |session| {
+        settings::set(&session.archive()?, SettingUpdate::Theme(Theme::Dark)).map(drop)
+    }),
+    ("maintenance::stats", |session| {
+        maintenance::stats(&session.archive()?).map(drop)
+    }),
+    ("maintenance::integrity", |session| {
+        maintenance::integrity(&session.archive()?).map(drop)
+    }),
+    ("maintenance::vacuum", |session| {
+        maintenance::vacuum(&session.archive()?)
     }),
 ];
 
@@ -101,4 +169,12 @@ fn every_data_command_fails_after_idle_timeout() {
     clock.advance(Duration::from_secs(60));
 
     assert_every_command_is_locked(&mut session);
+}
+
+#[test]
+fn no_archive_open_on_vault_only_session() {
+    let (mut session, _clock) = new_session();
+    unlock(&mut session);
+
+    assert!(matches!(session.archive(), Err(CoreError::NoArchiveOpen)));
 }
