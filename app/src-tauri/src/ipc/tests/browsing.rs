@@ -91,14 +91,29 @@ fn all_browsing_calls(seeded: &Seeded) -> Vec<(&'static str, Value)> {
     ]
 }
 
+fn list_folders(seeded: &Seeded) -> Value {
+    seeded
+        .harness
+        .call("folders_list", json!({ "accountId": seeded.account_id }))
+        .unwrap()
+}
+
+fn rename_work_folder(seeded: &Seeded, display_name: Value) -> Value {
+    seeded
+        .harness
+        .call(
+            "folders_rename",
+            json!({ "folderId": seeded.work.folder_id, "displayName": display_name }),
+        )
+        .unwrap()
+}
+
 #[test]
 fn folders_list_count_rename_and_delete_round_trip() {
     let seeded = seeded();
     let harness = &seeded.harness;
 
-    let listed = harness
-        .call("folders_list", json!({ "accountId": seeded.account_id }))
-        .unwrap();
+    let listed = list_folders(&seeded);
     let folders = listed.as_array().unwrap();
     assert_eq!(folders.len(), 2);
     let child = folders.iter().find(|f| f["path"] == "INBOX/Work").unwrap();
@@ -113,29 +128,20 @@ fn folders_list_count_rename_and_delete_round_trip() {
     };
     assert_eq!(count(false), Ok(json!(3)));
     assert_eq!(count(true), Ok(json!(4)));
-    let renamed = harness
-        .call(
-            "folders_rename",
-            json!({ "folderId": seeded.work.folder_id, "displayName": "Projects" }),
-        )
-        .unwrap();
-    assert_eq!(renamed["displayName"], "Projects");
-    let cleared = harness
-        .call(
-            "folders_rename",
-            json!({ "folderId": seeded.work.folder_id, "displayName": null }),
-        )
-        .unwrap();
-    assert_eq!(cleared["displayName"], Value::Null);
+    assert_eq!(
+        rename_work_folder(&seeded, json!("Projects"))["displayName"],
+        "Projects"
+    );
+    assert_eq!(
+        rename_work_folder(&seeded, Value::Null)["displayName"],
+        Value::Null
+    );
     let deleted = harness.call(
         "folders_delete",
         json!({ "folderId": seeded.inbox.folder_id }),
     );
     assert_eq!(deleted, Ok(json!(4)));
-    let remaining = harness
-        .call("folders_list", json!({ "accountId": seeded.account_id }))
-        .unwrap();
-    assert!(remaining.as_array().unwrap().is_empty());
+    assert!(list_folders(&seeded).as_array().unwrap().is_empty());
 }
 
 #[test]

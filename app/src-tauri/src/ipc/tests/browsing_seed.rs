@@ -2,8 +2,8 @@ use std::path::Path;
 
 use mailstore_core::{AccountId, MessageDigest};
 use mailstore_store::{
-    Catalog, CatalogKey, FolderMark, MessageMetadata, MessageRef, MessageText, NewMessage,
-    NewPlacement,
+    Catalog, CatalogBatch, CatalogKey, FolderId, FolderMark, MessageMetadata, MessageRef,
+    MessageText, NewMessage, NewPlacement,
 };
 
 pub struct SeededFolder {
@@ -28,41 +28,11 @@ pub fn seed_folder(
         .unwrap()
         .id;
     let batch = catalog.begin_batch().unwrap();
-    let mut message_ids = Vec::new();
-    for (position, message) in messages.iter().enumerate() {
-        let seed = digest_seed(folder.get(), position);
-        let message_ref = MessageRef {
-            digest: MessageDigest::from_bytes([seed; 32]),
-            length: 1,
-        };
-        let metadata = MessageMetadata {
-            sent_at: Some(message.sent_at),
-            ..MessageMetadata::default()
-        };
-        let text = MessageText {
-            subject: message.subject.to_owned(),
-            ..MessageText::default()
-        };
-        let recorded = batch
-            .record_message(&NewMessage {
-                message_ref: &message_ref,
-                metadata: &metadata,
-                text: &text,
-                indexed_at: 0,
-            })
-            .unwrap();
-        batch
-            .record_placement(&NewPlacement {
-                message: recorded.id,
-                folder,
-                uid: u32::from(seed),
-                uid_validity: 1,
-                flags: &[],
-                fetched_at: 0,
-            })
-            .unwrap();
-        message_ids.push(recorded.id.get());
-    }
+    let message_ids = messages
+        .iter()
+        .enumerate()
+        .map(|(position, message)| record_seed_message(&batch, folder, position, message))
+        .collect();
     let mark = FolderMark {
         uid_validity: 1,
         uid_next: 100,
@@ -76,4 +46,44 @@ pub fn seed_folder(
 
 fn digest_seed(folder_id: i64, position: usize) -> u8 {
     (folder_id * 16 + position as i64 + 1) as u8
+}
+
+fn record_seed_message(
+    batch: &CatalogBatch<'_>,
+    folder: FolderId,
+    position: usize,
+    message: &SeedMessage,
+) -> i64 {
+    let seed = digest_seed(folder.get(), position);
+    let message_ref = MessageRef {
+        digest: MessageDigest::from_bytes([seed; 32]),
+        length: 1,
+    };
+    let metadata = MessageMetadata {
+        sent_at: Some(message.sent_at),
+        ..MessageMetadata::default()
+    };
+    let text = MessageText {
+        subject: message.subject.to_owned(),
+        ..MessageText::default()
+    };
+    let recorded = batch
+        .record_message(&NewMessage {
+            message_ref: &message_ref,
+            metadata: &metadata,
+            text: &text,
+            indexed_at: 0,
+        })
+        .unwrap();
+    batch
+        .record_placement(&NewPlacement {
+            message: recorded.id,
+            folder,
+            uid: u32::from(seed),
+            uid_validity: 1,
+            flags: &[],
+            fetched_at: 0,
+        })
+        .unwrap();
+    recorded.id.get()
 }
