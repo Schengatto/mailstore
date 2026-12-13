@@ -32,7 +32,7 @@ fn folders_are_listed_by_path_with_display_names() {
     let (_root, catalog) = new_catalog();
     let (account, ids) = seed_tree(&catalog, "/", &["Sent", "Archive", "INBOX"]);
     catalog
-        .set_folder_display_name(ids[0], Some("Posta inviata"))
+        .set_folder_display_name(ids[0], Some("Sent Items"))
         .unwrap();
 
     let folders = catalog.folders(account).unwrap();
@@ -46,7 +46,7 @@ fn folders_are_listed_by_path_with_display_names() {
         [
             ("Archive", None),
             ("INBOX", None),
-            ("Sent", Some("Posta inviata"))
+            ("Sent", Some("Sent Items"))
         ]
     );
     assert!(folders.iter().all(|folder| folder.delimiter == "/"));

@@ -47,7 +47,6 @@ icns
 imap
 imapmail
 imaps
-inviata
 invo
 inwind
 ispdb
