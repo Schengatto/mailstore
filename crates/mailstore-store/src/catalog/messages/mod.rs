@@ -7,8 +7,15 @@ mod read;
 #[cfg(test)]
 mod tests;
 
-pub(crate) const SUMMARY_COLUMNS: &str =
-    "m.id, m.subject, m.from_address, m.sent_at, m.length, m.has_attachments";
+macro_rules! summary_columns_sql {
+    () => {
+        "m.id, m.subject, m.from_address, m.sent_at, m.length, m.has_attachments"
+    };
+}
+
+pub(crate) use summary_columns_sql;
+
+pub(crate) const SUMMARY_COLUMNS: &str = summary_columns_sql!();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MessageCursor {

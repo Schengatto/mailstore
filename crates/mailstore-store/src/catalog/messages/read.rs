@@ -1,6 +1,9 @@
 use rusqlite::{OptionalExtension, Row, params};
 
-use super::{MessageCursor, MessageDetailRecord, SUMMARY_COLUMNS, SummaryPage, summary_from_row};
+use super::{
+    MessageCursor, MessageDetailRecord, SUMMARY_COLUMNS, SummaryPage, summary_columns_sql,
+    summary_from_row,
+};
 use crate::catalog::Catalog;
 use crate::catalog::migrations::catalog_error;
 use crate::catalog::paging::{page_length, trim_to_page};
@@ -8,15 +11,18 @@ use crate::catalog::search::MAX_PAGE_LIMIT;
 use crate::catalog::writes::{FolderId, MessageRowId};
 use crate::error::StoreError;
 
-const FOLDER_PAGE_SQL: &str = "SELECT m.id, m.subject, m.from_address, m.sent_at, m.length, \
-        m.has_attachments
+const FOLDER_PAGE_SQL: &str = concat!(
+    "SELECT ",
+    summary_columns_sql!(),
+    "
     FROM messages m
     WHERE m.id IN (SELECT message_id FROM placements WHERE folder_id = ?1)
       AND (?3 IS NULL
         OR (?2 IS NULL AND m.sent_at IS NULL AND m.id < ?3)
         OR (?2 IS NOT NULL AND (m.sent_at < ?2 OR (m.sent_at = ?2 AND m.id < ?3)
                                 OR m.sent_at IS NULL)))
-    ORDER BY m.sent_at IS NULL, m.sent_at DESC, m.id DESC LIMIT ?4";
+    ORDER BY m.sent_at IS NULL, m.sent_at DESC, m.id DESC LIMIT ?4"
+);
 
 const DETAIL_EXTRA_COLUMNS: &str = "m.message_id, m.to_addresses, m.cc_addresses, m.indexed_at";
 

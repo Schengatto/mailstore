@@ -1,20 +1,25 @@
 use rusqlite::params;
 
 use super::query::escape_query;
-use super::{MAX_PAGE_LIMIT, SearchPage};
+use super::{MAX_PAGE_LIMIT, SearchPage, search_ranking_sql};
 use crate::catalog::Catalog;
-use crate::catalog::messages::{SummaryPage, summary_from_row};
+use crate::catalog::messages::{SummaryPage, summary_columns_sql, summary_from_row};
 use crate::catalog::migrations::catalog_error;
 use crate::catalog::paging::{page_length, trim_to_page};
 use crate::error::StoreError;
 
-const SEARCH_SUMMARIES_SQL: &str = "SELECT m.id, m.subject, m.from_address, m.sent_at, m.length, \
-        m.has_attachments
+const SEARCH_SUMMARIES_SQL: &str = concat!(
+    "SELECT ",
+    summary_columns_sql!(),
+    "
     FROM message_fts
     JOIN messages m ON m.id = message_fts.rowid
     WHERE message_fts MATCH ?1
-    ORDER BY bm25(message_fts, 8.0, 3.0, 1.0, 0.5), message_fts.rowid DESC
-    LIMIT ?2 OFFSET ?3";
+    ",
+    search_ranking_sql!(),
+    "
+    LIMIT ?2 OFFSET ?3"
+);
 
 impl Catalog<'_> {
     pub fn search_summaries(

@@ -35,12 +35,24 @@ const UPSERT_TEXT_SQL: &str = "INSERT INTO message_text
 const DELETE_TEXT_SQL: &str = "DELETE FROM message_text
     WHERE message_id = (SELECT id FROM messages WHERE digest = ?1)";
 
-const SEARCH_SQL: &str = "SELECT messages.digest, messages.length
+macro_rules! search_ranking_sql {
+    () => {
+        "ORDER BY bm25(message_fts, 8.0, 3.0, 1.0, 0.5), message_fts.rowid DESC"
+    };
+}
+
+pub(crate) use search_ranking_sql;
+
+const SEARCH_SQL: &str = concat!(
+    "SELECT messages.digest, messages.length
     FROM message_fts
     JOIN messages ON messages.id = message_fts.rowid
     WHERE message_fts MATCH ?1
-    ORDER BY bm25(message_fts, 8.0, 3.0, 1.0, 0.5), message_fts.rowid DESC
-    LIMIT ?2 OFFSET ?3";
+    ",
+    search_ranking_sql!(),
+    "
+    LIMIT ?2 OFFSET ?3"
+);
 
 pub struct CatalogSearch<'catalog> {
     connection: &'catalog Connection,
