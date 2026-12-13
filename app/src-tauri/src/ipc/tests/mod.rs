@@ -13,7 +13,9 @@ use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 use super::{BINDINGS_RELATIVE_PATH, bindings_path, contract_builder, render_bindings};
 use crate::new_shared_session;
 
+mod browsing;
 mod browsing_dto;
+mod browsing_seed;
 mod contract;
 mod errors;
 mod harness;
