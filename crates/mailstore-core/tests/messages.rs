@@ -2,6 +2,7 @@
 mod support;
 
 use std::collections::HashSet;
+use std::fs;
 
 use mailstore_core::folders;
 use mailstore_core::messages;
@@ -12,7 +13,7 @@ use mailstore_core::{
 use mailstore_store::{FolderMark, NewPlacement, Tombstones};
 use support::archive::sync_inbox;
 use support::catalog_seed::{create_account, fixture, seed_folder_messages};
-use support::{digest_of, numbered_message};
+use support::{digest_of, files_under, numbered_message};
 
 fn first_page(limit: Option<u32>) -> PageRequest<MessageCursor> {
     PageRequest { after: None, limit }
@@ -196,6 +197,28 @@ async fn delete_removes_the_message_from_every_folder_with_a_tombstone_and_no_bl
         messages::get(&access, target),
         Err(CoreError::MessageNotFound)
     ));
+}
+
+#[tokio::test]
+async fn purge_keeps_going_when_one_blob_cannot_be_removed() {
+    let mut fixture = fixture();
+    let blobs_dir = fixture.blobs_dir();
+    let access = fixture.session.archive().unwrap();
+    let account = create_account(&access);
+    sync_inbox(&access, account, 1..=3).await;
+    let inbox = inbox_of(&access, account);
+    let blob_files = files_under(&blobs_dir);
+    let stuck = blob_files[0].clone();
+    fs::remove_file(&stuck).unwrap();
+    fs::create_dir(&stuck).unwrap();
+
+    let removed = messages::purge_folder(&access, inbox).unwrap();
+
+    assert_eq!(removed, 3);
+    assert_eq!(folders::count_messages(&access, inbox, true).unwrap(), 0);
+    assert!(stuck.is_dir());
+    let remaining: Vec<_> = blob_files.iter().filter(|path| path.exists()).collect();
+    assert_eq!(remaining, vec![&stuck]);
 }
 
 #[tokio::test]

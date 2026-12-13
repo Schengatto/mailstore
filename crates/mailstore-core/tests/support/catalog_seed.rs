@@ -5,13 +5,14 @@ use mailstore_store::{
     FolderMark, MessageMetadata, MessageRef, MessageText, NewMessage, NewPlacement,
 };
 use secrecy::SecretString;
+use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::archive::{FakeClock, installed_session};
 use mailstore_core::{Protection, VaultSession};
 
 pub struct Fixture {
-    _root: TempDir,
+    root: TempDir,
     _scratch: TempDir,
     pub session: VaultSession<FakeClock>,
 }
@@ -21,9 +22,15 @@ pub fn fixture() -> Fixture {
     let scratch = TempDir::new().unwrap();
     let session = installed_session(root.path(), scratch.path(), Protection::Plaintext);
     Fixture {
-        _root: root,
+        root,
         _scratch: scratch,
         session,
+    }
+}
+
+impl Fixture {
+    pub fn blobs_dir(&self) -> PathBuf {
+        self.root.path().join("blobs")
     }
 }
 

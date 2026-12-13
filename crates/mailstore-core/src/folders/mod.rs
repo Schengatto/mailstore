@@ -79,5 +79,5 @@ pub fn delete(access: &ArchiveAccess<'_>, folder: FolderId) -> Result<u64, CoreE
     find_folder(&catalog, folder)?;
     access.ensure_writable()?;
     let digests = catalog.purge_folders(folder, true)?;
-    remove_blobs(access, &catalog, &digests)
+    Ok(remove_blobs(access, &catalog, &digests))
 }

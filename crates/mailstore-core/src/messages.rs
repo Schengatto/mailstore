@@ -10,13 +10,13 @@ pub(crate) fn remove_blobs(
     access: &ArchiveAccess<'_>,
     catalog: &Catalog<'_>,
     digests: &[MessageDigest],
-) -> Result<u64, CoreError> {
+) -> u64 {
     let blobs = access.blobs();
     let mut tombstones = catalog.tombstones();
     for digest in digests {
-        blobs.delete(digest, &mut tombstones)?;
+        let _ = blobs.delete(digest, &mut tombstones);
     }
-    Ok(digests.len() as u64)
+    digests.len() as u64
 }
 
 fn find_message(catalog: &Catalog<'_>, message: MessageRowId) -> Result<MessageDetail, CoreError> {
@@ -55,7 +55,7 @@ pub fn delete(access: &ArchiveAccess<'_>, message: MessageRowId) -> Result<(), C
     find_message(&catalog, message)?;
     access.ensure_writable()?;
     let digests: Vec<MessageDigest> = catalog.purge_message(message)?.into_iter().collect();
-    remove_blobs(access, &catalog, &digests)?;
+    remove_blobs(access, &catalog, &digests);
     Ok(())
 }
 
@@ -64,5 +64,5 @@ pub fn purge_folder(access: &ArchiveAccess<'_>, folder: FolderId) -> Result<u64,
     find_folder(&catalog, folder)?;
     access.ensure_writable()?;
     let digests = catalog.purge_folders(folder, false)?;
-    remove_blobs(access, &catalog, &digests)
+    Ok(remove_blobs(access, &catalog, &digests))
 }
