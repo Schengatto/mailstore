@@ -2,6 +2,7 @@ use rusqlite::Row;
 
 use super::writes::{FolderId, MessageRowId};
 
+mod purge;
 mod read;
 #[cfg(test)]
 mod tests;

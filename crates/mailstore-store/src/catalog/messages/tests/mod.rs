@@ -5,6 +5,7 @@ use crate::catalog::{
     Catalog, FolderId, FolderMark, MessageMetadata, MessageRowId, NewMessage, SummaryPage,
 };
 
+mod purge;
 mod read;
 
 pub(super) struct Seed<'a> {
