@@ -163,26 +163,37 @@ fn purging_a_folder_leaves_the_same_path_of_another_account_untouched() {
     let other_account = catalog
         .add_account(&sample_account("other@example.test"))
         .unwrap();
-    let other = catalog
+    let other_root = catalog
         .folder_record(other_account, "Work", "/")
         .unwrap()
         .id;
+    let other_child = catalog
+        .folder_record(other_account, "Work/a", "/")
+        .unwrap()
+        .id;
     add_message(&catalog, &[(first, 1)], &Seed::dated(1, Some(10)));
-    add_message(&catalog, &[(other, 1)], &Seed::dated(2, Some(20)));
+    add_message(&catalog, &[(other_root, 1)], &Seed::dated(2, Some(20)));
+    add_message(&catalog, &[(other_child, 1)], &Seed::dated(3, Some(30)));
 
     let purged = catalog.purge_folders(first, true).unwrap();
 
     assert_eq!(purged, vec![digest_of(1)]);
     assert!(!catalog.tombstones().contains(&digest_of(2)).unwrap());
+    assert!(!catalog.tombstones().contains(&digest_of(3)).unwrap());
     assert_eq!(count_rows(&catalog, "tombstones"), 1);
-    assert_eq!(count_rows(&catalog, "messages"), 1);
-    assert_eq!(placements_in(&catalog, other), 1);
-    assert_eq!(count_rows(&catalog, "folders"), 1);
+    assert_eq!(count_rows(&catalog, "messages"), 2);
+    assert_eq!(placements_in(&catalog, other_root), 1);
+    assert_eq!(placements_in(&catalog, other_child), 1);
+    assert_eq!(count_rows(&catalog, "folders"), 2);
     assert_eq!(
         count_where(
             &catalog,
-            &format!("SELECT count(*) FROM folders WHERE id = {}", other.get())
+            &format!(
+                "SELECT count(*) FROM folders WHERE id IN ({}, {})",
+                other_root.get(),
+                other_child.get()
+            )
         ),
-        1
+        2
     );
 }
