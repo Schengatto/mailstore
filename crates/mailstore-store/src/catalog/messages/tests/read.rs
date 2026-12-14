@@ -1,6 +1,6 @@
 use super::{Seed, add_message, folder_with_account, ids, single_folder_catalog};
 use crate::catalog::writes::tests::new_catalog;
-use crate::catalog::{FolderId, MessageCursor, MessageRowId};
+use crate::catalog::{Catalog, FolderId, MessageCursor, MessageRowId};
 
 const NO_CURSOR: Option<MessageCursor> = None;
 
@@ -24,9 +24,7 @@ fn folder_messages_are_newest_first_with_undated_last() {
     assert_eq!(first.from_address.as_deref(), Some("sender@example.test"));
 }
 
-#[test]
-fn keyset_pages_cross_equal_and_null_dates_without_gaps_or_duplicates() {
-    let (_root, catalog, folder) = single_folder_catalog();
+fn seed_mixed_dates(catalog: &Catalog<'_>, folder: FolderId) {
     let dates = [
         Some(100),
         Some(100),
@@ -41,8 +39,14 @@ fn keyset_pages_cross_equal_and_null_dates_without_gaps_or_duplicates() {
     for (index, sent_at) in dates.into_iter().enumerate() {
         let number = u8::try_from(index).unwrap() + 1;
         let uid = u32::from(number);
-        add_message(&catalog, &[(folder, uid)], &Seed::dated(number, sent_at));
+        add_message(catalog, &[(folder, uid)], &Seed::dated(number, sent_at));
     }
+}
+
+#[test]
+fn keyset_pages_cross_equal_and_null_dates_without_gaps_or_duplicates() {
+    let (_root, catalog, folder) = single_folder_catalog();
+    seed_mixed_dates(&catalog, folder);
     let full = ids(&catalog.messages_in_folder(folder, NO_CURSOR, 200).unwrap());
     assert_eq!(full.len(), 9);
 

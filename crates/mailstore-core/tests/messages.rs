@@ -19,6 +19,7 @@ fn first_page(limit: Option<u32>) -> PageRequest<MessageCursor> {
     PageRequest { after: None, limit }
 }
 
+#[cfg(test)]
 fn inbox_of(access: &ArchiveAccess<'_>, account: AccountId) -> FolderId {
     folders::list(access, account)
         .unwrap()
@@ -28,12 +29,14 @@ fn inbox_of(access: &ArchiveAccess<'_>, account: AccountId) -> FolderId {
         .id
 }
 
+#[cfg(test)]
 fn all_messages(access: &ArchiveAccess<'_>, folder: FolderId) -> Vec<MessageSummary> {
     messages::list(access, folder, first_page(Some(200)))
         .unwrap()
         .items
 }
 
+#[cfg(test)]
 fn place_again(access: &ArchiveAccess<'_>, message: MessageRowId, folder: FolderId) {
     let catalog = access.catalog().unwrap();
     let batch = catalog.begin_batch().unwrap();

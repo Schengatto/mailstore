@@ -2,7 +2,7 @@ use mailstore_core::accounts::{self, AccountInput, Security, ServerInput};
 use mailstore_core::{AccountId, ArchiveAccess, FolderId, MessageDigest};
 use mailstore_providers::ProviderCatalog;
 use mailstore_store::{
-    FolderMark, MessageMetadata, MessageRef, MessageText, NewMessage, NewPlacement,
+    CatalogBatch, FolderMark, MessageMetadata, MessageRef, MessageText, NewMessage, NewPlacement,
 };
 use secrecy::SecretString;
 use std::path::PathBuf;
@@ -57,6 +57,44 @@ pub fn digest_for_index(index: u32) -> MessageDigest {
     MessageDigest::from_bytes(bytes)
 }
 
+fn record_numbered_message(
+    batch: &CatalogBatch<'_>,
+    folder: FolderId,
+    index: u32,
+    subject_prefix: &str,
+) {
+    let message_ref = MessageRef {
+        digest: digest_for_index(index),
+        length: 1,
+    };
+    let metadata = MessageMetadata {
+        sent_at: (!index.is_multiple_of(10)).then_some(i64::from(index / 3)),
+        ..MessageMetadata::default()
+    };
+    let text = MessageText {
+        subject: format!("{subject_prefix} {index}"),
+        ..MessageText::default()
+    };
+    let recorded = batch
+        .record_message(&NewMessage {
+            message_ref: &message_ref,
+            metadata: &metadata,
+            text: &text,
+            indexed_at: 0,
+        })
+        .unwrap();
+    batch
+        .record_placement(&NewPlacement {
+            message: recorded.id,
+            folder,
+            uid: index + 1,
+            uid_validity: 1,
+            flags: &[],
+            fetched_at: 0,
+        })
+        .unwrap();
+}
+
 pub fn seed_folder_messages(
     access: &ArchiveAccess<'_>,
     count: u32,
@@ -67,36 +105,7 @@ pub fn seed_folder_messages(
     let folder = catalog.folder_record(account, "INBOX", "/").unwrap().id;
     let batch = catalog.begin_batch().unwrap();
     for index in 0..count {
-        let message_ref = MessageRef {
-            digest: digest_for_index(index),
-            length: 1,
-        };
-        let metadata = MessageMetadata {
-            sent_at: (index % 10 != 0).then_some(i64::from(index / 3)),
-            ..MessageMetadata::default()
-        };
-        let text = MessageText {
-            subject: format!("{subject_prefix} {index}"),
-            ..MessageText::default()
-        };
-        let recorded = batch
-            .record_message(&NewMessage {
-                message_ref: &message_ref,
-                metadata: &metadata,
-                text: &text,
-                indexed_at: 0,
-            })
-            .unwrap();
-        batch
-            .record_placement(&NewPlacement {
-                message: recorded.id,
-                folder,
-                uid: index + 1,
-                uid_validity: 1,
-                flags: &[],
-                fetched_at: 0,
-            })
-            .unwrap();
+        record_numbered_message(&batch, folder, index, subject_prefix);
     }
     let mark = FolderMark {
         uid_validity: 1,

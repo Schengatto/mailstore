@@ -23,6 +23,7 @@ struct Fixture {
     session: VaultSession<FakeClock>,
 }
 
+#[cfg(test)]
 fn fixture() -> Fixture {
     let root = TempDir::new().unwrap();
     let scratch = TempDir::new().unwrap();
@@ -34,6 +35,7 @@ fn fixture() -> Fixture {
     }
 }
 
+#[cfg(test)]
 fn create_account(access: &ArchiveAccess<'_>) -> AccountId {
     let password = SecretString::from("app password");
     let input = AccountInput {
@@ -51,6 +53,7 @@ fn create_account(access: &ArchiveAccess<'_>) -> AccountId {
     accounts::create(access, &providers, &input).unwrap().id
 }
 
+#[cfg(test)]
 fn seed_folder(
     access: &ArchiveAccess<'_>,
     account: AccountId,
@@ -65,6 +68,7 @@ fn seed_folder(
         .id
 }
 
+#[cfg(test)]
 fn place(access: &ArchiveAccess<'_>, folder: FolderId, seed: u8) {
     let catalog = access.catalog().unwrap();
     let batch = catalog.begin_batch().unwrap();
@@ -97,10 +101,12 @@ fn place(access: &ArchiveAccess<'_>, folder: FolderId, seed: u8) {
     batch.commit(folder, mark).unwrap();
 }
 
+#[cfg(test)]
 fn summary_of(summaries: &[FolderSummary], id: FolderId) -> &FolderSummary {
     summaries.iter().find(|summary| summary.id == id).unwrap()
 }
 
+#[cfg(test)]
 fn inbox_of(access: &ArchiveAccess<'_>, account: AccountId) -> FolderSummary {
     let summaries = folders::list(access, account).unwrap();
     summaries
