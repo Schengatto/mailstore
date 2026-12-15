@@ -21,6 +21,8 @@ chacha
 clippy
 codepress
 contentless
+ctype
+cwgb
 cyae
 decryptor
 dedup
@@ -97,6 +99,7 @@ perché
 pkce
 posta
 protonmail
+qgcm
 qkxze
 randomblob
 rcgen
@@ -162,5 +165,6 @@ zeroize
 zeroized
 zeroizes
 zeroizing
+zmlyc
 zohomail
 zstd
