@@ -13,6 +13,7 @@ mod keyed_connection;
 mod maintenance;
 mod messages;
 mod migrations;
+mod oauth_tokens;
 mod paging;
 mod search;
 mod settings;
@@ -25,6 +26,7 @@ pub use key::CatalogKey;
 pub use keyed_connection::CATALOG_SIDE_FILE_SUFFIXES;
 pub use maintenance::{CatalogCounts, IntegrityOutcome};
 pub use messages::{MessageCursor, MessageDetailRecord, MessageSummaryRecord, SummaryPage};
+pub use oauth_tokens::OAuthTokenRecord;
 pub use search::{
     CatalogSearch, MAX_PAGE_LIMIT, MessageAnalyzer, MessageText, RebuildFailure, RebuildReport,
     SearchPage, SearchResults, TextExtractor,

@@ -10,7 +10,7 @@ const WATCHDOG_THREAD_NAME: &str = "vault-idle-watchdog";
 
 pub type SharedSession<C> = Arc<Mutex<VaultSession<C>>>;
 
-fn lock_recovering_poison<C: Clock>(
+pub(crate) fn lock_recovering_poison<C: Clock>(
     session: &Mutex<VaultSession<C>>,
 ) -> MutexGuard<'_, VaultSession<C>> {
     session.lock().unwrap_or_else(PoisonError::into_inner)

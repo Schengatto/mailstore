@@ -1,3 +1,4 @@
+mod access_tokens;
 pub mod accounts;
 mod catalog_sink;
 mod clock;
@@ -17,6 +18,7 @@ mod temp_attachments;
 mod unlocked_vault;
 mod watchdog;
 
+pub use access_tokens::{AccessTokens, REFRESH_MARGIN, SessionTokenVault, TokenVault};
 pub use catalog_sink::{CatalogSink, SinkArchive};
 pub use clock::{Clock, SystemClock};
 pub use error::CoreError;

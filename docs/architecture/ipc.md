@@ -189,6 +189,8 @@ New commands without a legacy channel: `archive_create`, `archive_open`, `vault_
 | `FolderNotFound` | `CoreError::FolderNotFound` |
 | `MessageNotFound` | `CoreError::MessageNotFound` |
 | `SessionUnavailable` | a poisoned session mutex, a failed `spawn_blocking` join |
+| `ReauthorizationRequired` | `CoreError::ReauthorizationRequired` |
+| `OAuthFailed` | `CoreError::OAuth` |
 
 - `StoreError::Vault` and `CoreError::Vault` map through the `VaultError` rows.
 - `InvalidInput.field` serializes as the PascalCase variant name, for example

@@ -2,6 +2,7 @@ use std::io;
 use std::path::Path;
 
 use mailstore_core::{CoreError, InputField as CoreField, LockOwner};
+use mailstore_providers::OAuthError;
 use mailstore_store::{ArchiveLock, DeviceId, StoreError, SystemWallClock};
 use mailstore_vault::VaultError;
 use serde_json::{Value, json};
@@ -9,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 20] = [
+const UNIT_ERRORS: [(IpcError, &str); 22] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -30,6 +31,8 @@ const UNIT_ERRORS: [(IpcError, &str); 20] = [
     (IpcError::StorageFailed, "StorageFailed"),
     (IpcError::TempStorageFailed, "TempStorageFailed"),
     (IpcError::SessionUnavailable, "SessionUnavailable"),
+    (IpcError::ReauthorizationRequired, "ReauthorizationRequired"),
+    (IpcError::OAuthFailed, "OAuthFailed"),
 ];
 
 fn code_of(error: &IpcError) -> &'static str {
@@ -56,6 +59,8 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::StorageFailed => "StorageFailed",
         IpcError::TempStorageFailed => "TempStorageFailed",
         IpcError::SessionUnavailable => "SessionUnavailable",
+        IpcError::ReauthorizationRequired => "ReauthorizationRequired",
+        IpcError::OAuthFailed => "OAuthFailed",
     }
 }
 
@@ -151,6 +156,14 @@ fn core_errors_map_to_ipc_codes() {
             field: InputField::Host,
         },
     );
+    assert_maps(
+        CoreError::ReauthorizationRequired,
+        &IpcError::ReauthorizationRequired,
+    );
+    assert_maps(
+        CoreError::OAuth(OAuthError::InvalidGrant),
+        &IpcError::OAuthFailed,
+    );
 }
 
 #[test]
@@ -166,6 +179,10 @@ fn core_errors_wrapping_store_and_vault_errors_map_like_their_source() {
     assert_maps(
         CoreError::Store(StoreError::VaultMissing),
         &IpcError::ArchiveNotFound,
+    );
+    assert_maps(
+        CoreError::Store(StoreError::ArchiveUnavailable),
+        &IpcError::ArchiveUnavailable,
     );
 }
 

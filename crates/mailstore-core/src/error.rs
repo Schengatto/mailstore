@@ -28,6 +28,10 @@ pub enum CoreError {
     Vault(#[from] mailstore_vault::VaultError),
     #[error("temporary attachment storage failed: {0}")]
     TempStorage(#[from] std::io::Error),
+    #[error("the account must be authorized again")]
+    ReauthorizationRequired,
+    #[error(transparent)]
+    OAuth(#[from] mailstore_providers::OAuthError),
 }
 
 impl CoreError {
