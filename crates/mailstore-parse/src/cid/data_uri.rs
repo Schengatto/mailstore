@@ -49,10 +49,11 @@ impl<'a, 'raw> ImageStore<'a, 'raw> {
             return false;
         };
         let message = self.message;
+        let remaining_bytes = self.remaining_bytes;
         let Some(image) = self
             .encoded
             .entry(part_id)
-            .or_insert_with(|| encode_part(message, part_id))
+            .or_insert_with(|| encode_part(message, part_id, remaining_bytes))
         else {
             return false;
         };
@@ -68,14 +69,18 @@ impl<'a, 'raw> ImageStore<'a, 'raw> {
     }
 }
 
-fn encode_part(message: &Message<'_>, part_id: PartId) -> Option<EncodedImage> {
+fn encode_part(
+    message: &Message<'_>,
+    part_id: PartId,
+    remaining_bytes: usize,
+) -> Option<EncodedImage> {
     let part = message.part(part_id)?;
     let media_type = allowed_media_type(&part)?;
-    if part.decoded_len() > MAX_INLINED_BYTES {
+    if part.decoded_len() > remaining_bytes {
         return None;
     }
     let bytes = part.decoded();
-    if bytes.len() > MAX_INLINED_BYTES {
+    if bytes.len() > remaining_bytes {
         return None;
     }
     Some(EncodedImage {

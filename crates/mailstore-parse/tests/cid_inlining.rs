@@ -1,6 +1,9 @@
+use base64::{Engine, engine::general_purpose::STANDARD};
 use mailstore_parse::{MAX_INLINED_BYTES, ParsedMail};
 
 const INLINE_IMAGE_RELATED: &[u8] = include_bytes!("fixtures/inline_image_related.eml");
+
+const PNG_BODY: &[u8] = b"png bytes";
 
 struct InlinePart<'a> {
     content_type: &'a str,
@@ -12,7 +15,7 @@ fn png(content_id: &str) -> InlinePart<'_> {
     InlinePart {
         content_type: "image/png",
         content_id,
-        body: b"PNGDATA",
+        body: PNG_BODY,
     }
 }
 
@@ -48,7 +51,9 @@ fn html_of(raw: &[u8]) -> String {
         .unwrap_or_default()
 }
 
-const PNG_URI: &str = "data:image/png;base64,UE5HREFUQQ==";
+fn png_uri() -> String {
+    format!("data:image/png;base64,{}", STANDARD.encode(PNG_BODY))
+}
 
 #[test]
 fn inline_image_becomes_data_uri() {
@@ -64,26 +69,26 @@ fn content_id_with_metacharacters_matches_literally() {
         &[png("<a+b>")],
     );
     let html = html_of(&raw);
-    assert!(html.contains(&format!("src=\"{PNG_URI}\"")));
+    assert!(html.contains(&format!("src=\"{}\"", png_uri())));
     assert!(html.contains("src=\"cid:aab\""));
 }
 
 #[test]
 fn match_is_case_insensitive() {
     let raw = related("<img src=\"CID:LOGO@x\">", &[png("<logo@X>")]);
-    assert!(html_of(&raw).contains(PNG_URI));
+    assert!(html_of(&raw).contains(&png_uri()));
 }
 
 #[test]
 fn bracketed_mixed_case_content_id_matches() {
     let raw = related("<img src=\"CID:img1@host\">", &[png("<Img1@Host>")]);
-    assert!(html_of(&raw).contains(PNG_URI));
+    assert!(html_of(&raw).contains(&png_uri()));
 }
 
 #[test]
 fn percent_encoded_reference_matches() {
     let raw = related("<img src=\"cid:a%40b\">", &[png("<a@b>")]);
-    assert!(html_of(&raw).contains(PNG_URI));
+    assert!(html_of(&raw).contains(&png_uri()));
 }
 
 #[test]
@@ -93,7 +98,7 @@ fn quoted_unquoted_and_css_url_forms() {
         &[png("<x>")],
     );
     let html = html_of(&raw);
-    assert_eq!(html.matches(PNG_URI).count(), 3);
+    assert_eq!(html.matches(&png_uri()).count(), 3);
     assert!(!html.contains("cid:"));
 }
 
@@ -133,10 +138,13 @@ fn quote_in_content_type_cannot_reach_output() {
     let hostile = InlinePart {
         content_type: "image/png\" onerror=\"x",
         content_id: "<x>",
-        body: b"PNGDATA",
+        body: PNG_BODY,
     };
     let raw = related("<img src=\"cid:x\">", &[hostile]);
-    assert!(!html_of(&raw).contains("onerror"));
+    let html = html_of(&raw);
+    assert!(!html.contains("onerror"));
+    assert!(!html.contains("data:"));
+    assert!(html.contains("<img src=\"cid:x\">"));
 }
 
 #[test]
@@ -159,4 +167,40 @@ fn html_only_text_stand_in_is_not_body_html() {
     let content = ParsedMail::parse(raw).content();
     assert_eq!(content.body_html, None);
     assert!(content.body_text.contains("plain only"));
+}
+
+#[test]
+fn non_ascii_html_around_reference_is_preserved() {
+    let raw = related("<p>\u{e9} cid:x \u{fc}</p>", &[png("<x>")]);
+    let expected = format!("<p>\u{e9} {} \u{fc}</p>", png_uri());
+    assert!(html_of(&raw).contains(&expected));
+}
+
+#[test]
+fn non_ascii_reference_is_left_as_written() {
+    let raw = related("<p>\u{e9}</p><img src=\"cid:\u{e9}\">", &[png("<x>")]);
+    assert!(html_of(&raw).contains("<p>\u{e9}</p><img src=\"cid:\u{e9}\">"));
+}
+
+#[test]
+fn malformed_percent_sequences_stay_literal() {
+    let html = "<img src=\"cid:%zz\"><img src=\"cid:x%\"><img src=\"cid:x%4\">";
+    let raw = related(html, &[png("<x>")]);
+    let output = html_of(&raw);
+    assert!(output.contains("src=\"cid:%zz\""));
+    assert!(output.contains("src=\"cid:x%\""));
+    assert!(output.contains("src=\"cid:x%4\""));
+    assert!(!output.contains("data:"));
+}
+
+#[test]
+fn malformed_percent_sequences_match_a_literal_content_id() {
+    let raw = related("<img src=\"cid:x%4\">", &[png("<x%4>")]);
+    assert!(html_of(&raw).contains(&png_uri()));
+}
+
+#[test]
+fn uppercase_percent_escape_matches_case_insensitively() {
+    let raw = related("<img src=\"cid:a%4Fb\">", &[png("<aOb>")]);
+    assert!(html_of(&raw).contains(&png_uri()));
 }

@@ -48,7 +48,6 @@ guida
 hashlib
 hkdf
 hmac
-hrefuqq
 icns
 imap
 imapmail
@@ -100,7 +99,6 @@ peekable
 perché
 pjpeg
 pkce
-pngdata
 posta
 protonmail
 qgcm

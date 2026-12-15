@@ -43,24 +43,22 @@ pub(crate) fn list(message: &Message<'_>) -> Vec<AttachmentInfo> {
 
 pub(crate) fn describe_listed(message: &Message<'_>, listed: &[PartId]) -> Vec<AttachmentInfo> {
     listed_parts(message, listed)
-        .iter()
         .enumerate()
-        .map(|(index, part)| describe(index, part))
+        .map(|(index, part)| describe(index, &part))
         .collect()
 }
 
 pub(crate) fn bytes<'a>(message: &'a Message<'_>, index: usize) -> Option<Cow<'a, [u8]>> {
-    let part = listed_parts(message, &classify(message).listed)
-        .into_iter()
-        .nth(index)?;
+    let classification = classify(message);
+    let part = listed_parts(message, &classification.listed).nth(index)?;
     Some(part.decoded())
 }
 
-fn listed_parts<'a>(message: &'a Message<'_>, listed: &[PartId]) -> Vec<MessagePart<'a>> {
-    listed
-        .iter()
-        .filter_map(|&part_id| message.part(part_id))
-        .collect()
+fn listed_parts<'a, 'list>(
+    message: &'a Message<'_>,
+    listed: &'list [PartId],
+) -> impl Iterator<Item = MessagePart<'a>> + use<'a, 'list> {
+    listed.iter().filter_map(|&part_id| message.part(part_id))
 }
 
 fn inline_content_id(part: &MessagePart<'_>) -> Option<String> {
