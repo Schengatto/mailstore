@@ -8,6 +8,7 @@ mod input;
 mod lock_heartbeat;
 pub mod maintenance;
 pub mod messages;
+mod mime_analyzer;
 mod open_archive;
 mod paging;
 pub mod search;
@@ -31,6 +32,7 @@ pub use mailstore_store::{
     MessageDetailRecord as MessageDetail, MessageDigest, MessageRowId,
     MessageSummaryRecord as MessageSummary,
 };
+pub use mime_analyzer::MimeAnalyzer;
 pub use open_archive::{
     ArchiveAccess, OpenArchive, OpenCredential, OpenRequest, PreparedArchive, Protection,
     RememberedArchive, change_password,

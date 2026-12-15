@@ -11,7 +11,7 @@ use mailstore_imap::SyncReport;
 use mailstore_store::{AccountId, DeviceId, LockOwner, SystemWallClock};
 use mailstore_vault::RecoveryCode;
 
-use super::{StubAnalyzer, account_with, inbox_with_messages, run_sync, start_server};
+use super::{CountingAnalyzer, account_with, inbox_with_messages, run_sync, start_server};
 
 #[derive(Clone)]
 pub struct FakeClock {
@@ -68,7 +68,7 @@ pub async fn sync_inbox(
 ) -> SyncReport {
     let catalog = access.catalog().unwrap();
     let blobs = access.blobs();
-    let analyzer = StubAnalyzer::default();
+    let analyzer = CountingAnalyzer::default();
     let clock = SystemWallClock;
     let archive = SinkArchive {
         catalog: &catalog,

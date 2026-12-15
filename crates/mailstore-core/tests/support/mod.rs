@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use mailstore_core::{
-    CatalogSink, IdleTimeout, SinkArchive, SystemClock, TempAttachments, UnlockedVault,
-    VaultSession,
+    CatalogSink, IdleTimeout, MimeAnalyzer, SinkArchive, SystemClock, TempAttachments,
+    UnlockedVault, VaultSession,
 };
 use mailstore_imap::{
     ArchiveSink, ConnectionSettings, Credentials, ServerEndpoint, SyncCancel, SyncEngine,
@@ -58,30 +58,21 @@ fn new_session(scratch: &Path) -> VaultSession<SystemClock> {
 }
 
 #[derive(Default)]
-pub struct StubAnalyzer {
+pub struct CountingAnalyzer {
+    inner: MimeAnalyzer,
     calls: AtomicUsize,
 }
 
-impl StubAnalyzer {
+impl CountingAnalyzer {
     pub fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
     }
 }
 
-impl MessageAnalyzer for StubAnalyzer {
+impl MessageAnalyzer for CountingAnalyzer {
     fn analyze(&self, raw: &[u8]) -> (MessageMetadata, MessageText) {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        let content = String::from_utf8_lossy(raw);
-        let subject = content
-            .lines()
-            .find_map(|line| line.strip_prefix("Subject: "))
-            .unwrap_or_default()
-            .to_owned();
-        let text = MessageText {
-            subject,
-            ..MessageText::default()
-        };
-        (MessageMetadata::default(), text)
+        self.inner.analyze(raw)
     }
 }
 
@@ -90,7 +81,7 @@ pub struct Archive<'vault> {
     pub catalog: Catalog<'vault>,
     pub blobs: BlobStore<'vault>,
     pub account: AccountId,
-    pub analyzer: StubAnalyzer,
+    pub analyzer: CountingAnalyzer,
     pub clock: SystemWallClock,
 }
 
@@ -113,12 +104,12 @@ impl<'vault> Archive<'vault> {
             catalog,
             blobs: BlobStore::new(root, vault.blob_sealing()),
             account,
-            analyzer: StubAnalyzer::default(),
+            analyzer: CountingAnalyzer::default(),
             clock: SystemWallClock,
         }
     }
 
-    pub fn sink(&self) -> CatalogSink<'_, 'vault, StubAnalyzer, SystemWallClock> {
+    pub fn sink(&self) -> CatalogSink<'_, 'vault, CountingAnalyzer, SystemWallClock> {
         let archive = SinkArchive {
             catalog: &self.catalog,
             blobs: &self.blobs,
