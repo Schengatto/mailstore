@@ -2,3 +2,4 @@
 *.png binary
 *.ico binary
 *.icns binary
+crates/mailstore-parse/tests/fixtures/*.eml -text
