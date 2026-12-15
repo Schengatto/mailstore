@@ -14,6 +14,7 @@ behaviour
 blake
 bodyword
 bücher
+caffè
 cdylib
 chacha
 clippy
@@ -35,6 +36,7 @@ encryptor
 eprintln
 fastmail
 ffee
+fffd
 foreignkey
 fsync
 getrandom
@@ -65,6 +67,7 @@ mkfifo
 mklink
 msbe
 msvc
+multibyte
 newattachment
 newbody
 newsender

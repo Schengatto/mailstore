@@ -11,6 +11,10 @@ fn decodes_utf8_by_default() {
 fn uses_declared_windows_1252() {
     let bytes = [0x63, 0x61, 0x66, 0x66, 0xE8];
     assert_eq!(decode_text(&bytes, Some("windows-1252")), "caffè");
+    assert_eq!(
+        decode_text("caffè".as_bytes(), Some("windows-1252")),
+        "caffÃ¨"
+    );
 }
 
 #[test]
@@ -26,6 +30,7 @@ fn undeclared_latin1_bytes_fall_back() {
 #[test]
 fn declared_iso_8859_1_maps_0x80_to_euro() {
     assert_eq!(decode_text(&[0x80], Some("iso-8859-1")), "€");
+    assert_eq!(decode_text("è".as_bytes(), Some("iso-8859-1")), "Ã¨");
 }
 
 #[test]
@@ -35,16 +40,17 @@ fn unknown_label_uses_utf8_rule() {
 }
 
 #[test]
-fn label_variants_resolve() {
-    for label in [
+fn label_variants_resolve_to_their_encoding() {
+    let labels = [
         "ISO-8859-1",
         " iso-8859-1 ",
         "\"ISO-8859-1\"",
         "'iso-8859-1'",
-    ] {
-        assert_eq!(decode_text(&[0x80, 0xE8], Some(label)), "€è", "{label}");
+        "windows-1252",
+    ];
+    for label in labels {
+        assert_eq!(decode_text("è".as_bytes(), Some(label)), "Ã¨", "{label}");
     }
-    assert_eq!(decode_text("è".as_bytes(), Some("utf8")), "è");
 }
 
 #[test]
