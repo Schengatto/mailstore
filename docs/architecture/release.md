@@ -78,8 +78,22 @@ The CI matrix has no macOS job, so the iOS target check does not run. To go back
 GitHub-hosted runners, restore `windows-latest`, `ubuntu-22.04` and `macos-latest` in the
 `runs-on` lines of the three workflows.
 
-Self-hosted runners execute workflow code from every branch with the user's rights. Keep the
-repository private and do not accept pull requests from forks.
+Self-hosted runners execute workflow code from every branch with the user's rights, and the
+repository is public. Three safeguards keep fork code off them:
+
+- The repository requires maintainer approval before workflows run for any outside
+  contributor (`approval_policy=all_external_contributors`):
+
+  ```
+  gh api -X PUT repos/Schengatto/mailstore/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
+  ```
+
+- In `ci.yml`, jobs of a pull request from a fork run on GitHub-hosted runners
+  (`matrix.hosted`), never on the self-hosted ones.
+- The `windows` job of `release.yml` skips pull requests from forks.
+
+A fork pull request can edit the workflows themselves, so the approval is the real gate:
+before approving a run, read every change under `.github/`.
 
 ## Versioning
 

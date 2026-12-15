@@ -16,12 +16,17 @@ concurrency:
 jobs:
   checks:
     name: checks (${{ matrix.os }})
-    runs-on: [self-hosted, mailstore, "${{ matrix.os }}"]
+    runs-on: ${{ github.event.pull_request.head.repo.fork && matrix.hosted || fromJSON(format('["self-hosted","mailstore","{0}"]', matrix.os)) }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         os: [Windows, Linux]
+        include:
+          - os: Windows
+            hosted: windows-latest
+          - os: Linux
+            hosted: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -91,12 +96,17 @@ jobs:
 
   portability-create:
     name: portability-create (${{ matrix.os }})
-    runs-on: [self-hosted, mailstore, "${{ matrix.os }}"]
+    runs-on: ${{ github.event.pull_request.head.repo.fork && matrix.hosted || fromJSON(format('["self-hosted","mailstore","{0}"]', matrix.os)) }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         os: [Windows, Linux]
+        include:
+          - os: Windows
+            hosted: windows-latest
+          - os: Linux
+            hosted: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -131,12 +141,17 @@ jobs:
   portability-open:
     name: portability-open (${{ matrix.os }})
     needs: portability-create
-    runs-on: [self-hosted, mailstore, "${{ matrix.os }}"]
+    runs-on: ${{ github.event.pull_request.head.repo.fork && matrix.hosted || fromJSON(format('["self-hosted","mailstore","{0}"]', matrix.os)) }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         os: [Windows, Linux]
+        include:
+          - os: Windows
+            hosted: windows-latest
+          - os: Linux
+            hosted: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 

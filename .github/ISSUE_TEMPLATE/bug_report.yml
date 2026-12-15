@@ -1,0 +1,69 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug.
+        **Security issues go through [private reporting](https://github.com/Schengatto/mailstore/security/advisories/new), never here.**
+        Do not paste passwords, tokens, recovery codes, email content or addresses you do not want to make public.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create an encrypted archive on an external disk
+        2. Add an account with ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: MailStore version or commit
+      placeholder: v0.2.1 or 55c3223
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - iOS
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version
+      placeholder: Windows 11 24H2, Ubuntu 24.04, ...
+  - type: input
+    id: provider
+    attributes:
+      label: Mail provider and sign-in method
+      placeholder: Gmail with OAuth, Fastmail with app password, self-hosted Dovecot, ...
+  - type: dropdown
+    id: encryption
+    attributes:
+      label: Archive mode
+      options:
+        - Encrypted
+        - Not encrypted
+        - Not relevant
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or error messages
+      description: Remove any personal data before pasting.
+      render: text
