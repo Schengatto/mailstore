@@ -17,6 +17,7 @@ session.
 - **Catalog**: `docs/architecture/catalog.md`.
 - **IMAP session**: `docs/architecture/imap-session.md`.
 - **Provider catalog**: `docs/architecture/provider-catalog.md`.
+- **Parse**: `docs/architecture/parse.md`.
 - **Legacy app**: `Schengatto/mailstore-linux` (Electron). Read it for behaviour to port;
   never copy its Italian identifiers or comments.
 

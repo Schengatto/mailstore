@@ -45,12 +45,12 @@ Plaintext mode runs no key statement and no cipher check.
 
 Applied after keying, on every connection:
 
-| Pragma | Value | Why |
-| --- | --- | --- |
+| Pragma         | Value    | Why                                                                                                                                                       |
+| -------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `journal_mode` | `DELETE` | No `-wal` or `-shm` side files. The archive can sit on removable media, and a copied folder must be self-contained. The value read back must be `delete`. |
-| `synchronous` | `FULL` | A committed change survives power loss. |
-| `foreign_keys` | `ON` | The cascades in the schema depend on it. SQLite defaults to off. |
-| `temp_store` | `MEMORY` | Temporary tables and indexes never reach disk in clear text. |
+| `synchronous`  | `FULL`   | A committed change survives power loss.                                                                                                                   |
+| `foreign_keys` | `ON`     | The cascades in the schema depend on it. SQLite defaults to off.                                                                                          |
+| `temp_store`   | `MEMORY` | Temporary tables and indexes never reach disk in clear text.                                                                                              |
 
 `journal_mode=DELETE` returns a row, so it runs as a query.
 
@@ -95,7 +95,7 @@ outlive the borrow of the unlocked vault. When the session drops the `UnlockedVa
 in `src/catalog/migrations/`; index plus one is the version.
 
 - `user_version` greater than the number of migrations: `StoreError::CatalogTooNew { found,
-  supported }`. The file is not modified. A newer app wrote it; this build must not touch it.
+supported }`. The file is not modified. A newer app wrote it; this build must not touch it.
 - Otherwise each pending migration runs in its own transaction: `BEGIN IMMEDIATE`, the SQL,
   `PRAGMA user_version = N`, `COMMIT`. A failure rolls back that migration only. Earlier
   migrations stay committed and the error propagates, so the file is never left between two
@@ -275,7 +275,8 @@ pub trait TextExtractor {
 }
 ```
 
-The MIME parser (MAIL-6) implements it. `mailstore-store` does not parse MIME.
+`mailstore_core::MimeAnalyzer` implements it (see `parse.md`). `mailstore-store` does not
+parse MIME.
 
 - `message` is the verified blob reader. It yields the raw RFC 5322 bytes.
 - An error from the reader must propagate. Return the reader's `io::Error` unchanged; do not
@@ -286,9 +287,9 @@ The MIME parser (MAIL-6) implements it. `mailstore-store` does not parse MIME.
   message if the blob does not verify.
 - An `Err` from the extractor is a per-message failure (step 5). It is not fatal.
 
-Out of scope: the store only indexes the strings it is given. Turning an HTML-only body into
-text is MAIL-38. Until then an HTML-only message has an empty `body_text` unless the extractor
-supplies text. The result carries no snippets or highlights.
+Out of scope: the store only indexes the strings it is given. `MimeAnalyzer` converts an
+HTML-only body to text, so such a message has a searchable `body_text`. The result carries no
+snippets or highlights.
 
 ## Write API
 
@@ -355,10 +356,10 @@ pub trait MessageAnalyzer {
 }
 ```
 
-`mailstore-store` does not parse MIME, and no MIME parser exists yet: it arrives with MAIL-38
-and MAIL-41. Today the trait has no production implementer. `CatalogSink` calls `analyze` only
-for a digest that has no `messages` row, and passes both values to `NewMessage`. The
-`mailstore-core` tests use a stub that fills only the subject.
+`mailstore-store` does not parse MIME. The production implementer is
+`mailstore_core::MimeAnalyzer`, built on `mailstore-parse` (see `parse.md`). `CatalogSink`
+calls `analyze` only for a digest that has no `messages` row, and passes both values to
+`NewMessage`. The `mailstore-core` tests run on the production analyzer, wrapped in a counter.
 
 `MessageMetadata` has `message_id`, `to_addresses`, `cc_addresses`, `sent_at` and
 `has_attachments`. Its `Default` is empty.
@@ -412,7 +413,7 @@ or returns a `rusqlite` type.
 ### Folders
 
 - `folders(AccountId) -> Vec<FolderEntry>` ordered by `path`. `FolderEntry { id, account,
-  path, delimiter, display_name }`. Core computes the parent from `path` and `delimiter`.
+path, delimiter, display_name }`. Core computes the parent from `path` and `delimiter`.
 - `folder(FolderId) -> Option<FolderEntry>`.
 - `set_folder_display_name(FolderId, Option<&str>) -> bool` returns `false` when the folder
   does not exist. `None` clears the name.
@@ -434,7 +435,7 @@ The root itself always matches. A root whose `delimiter` is empty has no descend
 ### Messages
 
 - `messages_in_folder(FolderId, Option<MessageCursor>, limit) -> SummaryPage { messages,
-  has_more }` is a keyset listing. `MessageCursor { sent_at: Option<i64>, id }` is the sort key
+has_more }` is a keyset listing. `MessageCursor { sent_at: Option<i64>, id }` is the sort key
   of the last row of the previous page. The query takes the folder's ids from
   `placements_by_folder`, keeps the rows after the cursor, and sorts them by
   `sent_at IS NULL, sent_at DESC, id DESC`: dated rows newest first, then undated rows by
@@ -476,14 +477,14 @@ missing blobs. The second tombstone insert is a no-op (`INSERT OR IGNORE`).
 
 `StoreError` variants added for the catalog:
 
-| Variant | Meaning |
-| --- | --- |
-| `CatalogMissing` | `open` found no file, or a file at version 0. |
-| `CatalogExists` | `create` found an initialized catalog. |
-| `CatalogKeyRejected` | Page 1 could not be read with this key and mode. |
-| `CatalogUnencrypted` | Encrypted mode, but SQLCipher is not linked. |
-| `CatalogTooNew { found, supported }` | The file is from a newer schema. |
-| `Catalog(Box<dyn Error + Send + Sync>)` | Any other SQLite failure. |
+| Variant                                 | Meaning                                          |
+| --------------------------------------- | ------------------------------------------------ |
+| `CatalogMissing`                        | `open` found no file, or a file at version 0.    |
+| `CatalogExists`                         | `create` found an initialized catalog.           |
+| `CatalogKeyRejected`                    | Page 1 could not be read with this key and mode. |
+| `CatalogUnencrypted`                    | Encrypted mode, but SQLCipher is not linked.     |
+| `CatalogTooNew { found, supported }`    | The file is from a newer schema.                 |
+| `Catalog(Box<dyn Error + Send + Sync>)` | Any other SQLite failure.                        |
 
 The search API adds no variant. `index`, `remove`, `search` and a `rebuild` that aborts return
 `StoreError::Catalog`. A per-message failure in `rebuild` is a `StoreError` inside

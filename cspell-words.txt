@@ -122,6 +122,8 @@ rustls
 rustup
 rwsq
 sandboxed
+sanitised
+sanitiser
 sasl
 schengatto
 sdyk
@@ -145,6 +147,7 @@ ueyg
 uidnext
 uids
 uidvalidity
+undecoded
 unindexed
 unixepoch
 unreviewed
@@ -166,7 +169,6 @@ zeroblob
 zeroize
 zeroized
 zeroizes
-xorshift
 zeroizing
 zmlyc
 zohomail
