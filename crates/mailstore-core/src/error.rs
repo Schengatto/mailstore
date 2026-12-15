@@ -18,6 +18,10 @@ pub enum CoreError {
     UnknownProvider,
     #[error("account not found")]
     AccountNotFound,
+    #[error("folder not found")]
+    FolderNotFound,
+    #[error("message not found")]
+    MessageNotFound,
     #[error(transparent)]
     Store(#[from] mailstore_store::StoreError),
     #[error(transparent)]

@@ -7,6 +7,7 @@ use mailstore_core::{
     ArchiveAccess, CatalogSink, Clock, IdleTimeout, PreparedArchive, Protection, SinkArchive,
     TempAttachments, VaultSession,
 };
+use mailstore_imap::SyncReport;
 use mailstore_store::{AccountId, DeviceId, LockOwner, SystemWallClock};
 use mailstore_vault::RecoveryCode;
 
@@ -80,7 +81,11 @@ pub fn installed_session(
     session
 }
 
-pub async fn sync_inbox(access: &ArchiveAccess<'_>, account: AccountId, uids: RangeInclusive<u32>) {
+pub async fn sync_inbox(
+    access: &ArchiveAccess<'_>,
+    account: AccountId,
+    uids: RangeInclusive<u32>,
+) -> SyncReport {
     let catalog = access.catalog().unwrap();
     let blobs = access.blobs();
     let analyzer = StubAnalyzer::default();
@@ -91,5 +96,5 @@ pub async fn sync_inbox(access: &ArchiveAccess<'_>, account: AccountId, uids: Ra
     };
     let mut sink = CatalogSink::new(archive, &analyzer, &clock, account);
     let server = start_server(account_with([inbox_with_messages(7, uids)])).await;
-    run_sync(&server, &mut sink).await;
+    run_sync(&server, &mut sink).await
 }

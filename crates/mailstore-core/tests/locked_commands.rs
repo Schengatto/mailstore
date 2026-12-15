@@ -1,9 +1,13 @@
 use std::time::Duration;
 
 use mailstore_core::accounts::{self, AccountInput, AccountUpdate};
+use mailstore_core::folders;
+use mailstore_core::messages;
+use mailstore_core::search;
 use mailstore_core::settings::{self, SettingUpdate, Theme};
 use mailstore_core::{
-    AccountId, CoreError, IdleTimeout, OpenCredential, VaultSession, change_password, maintenance,
+    AccountId, CoreError, FolderId, IdleTimeout, MessageRowId, OpenCredential, PageRequest,
+    VaultSession, change_password, maintenance,
 };
 use mailstore_providers::ProviderCatalog;
 use mailstore_vault::Argon2idParams;
@@ -124,6 +128,41 @@ const DATA_COMMANDS: &[(&str, DataCommand)] = &[
     }),
     ("maintenance::stats", |session| {
         maintenance::stats(&session.archive()?).map(drop)
+    }),
+    ("folders::list", |session| {
+        folders::list(&session.archive()?, AccountId::new(1)).map(drop)
+    }),
+    ("folders::count_messages", |session| {
+        folders::count_messages(&session.archive()?, FolderId::new(1), true).map(drop)
+    }),
+    ("folders::rename", |session| {
+        folders::rename(&session.archive()?, FolderId::new(1), Some("Bills")).map(drop)
+    }),
+    ("folders::delete", |session| {
+        folders::delete(&session.archive()?, FolderId::new(1)).map(drop)
+    }),
+    ("messages::list", |session| {
+        let request = PageRequest {
+            after: None,
+            limit: None,
+        };
+        messages::list(&session.archive()?, FolderId::new(1), request).map(drop)
+    }),
+    ("messages::get", |session| {
+        messages::get(&session.archive()?, MessageRowId::new(1)).map(drop)
+    }),
+    ("messages::delete", |session| {
+        messages::delete(&session.archive()?, MessageRowId::new(1))
+    }),
+    ("messages::purge_folder", |session| {
+        messages::purge_folder(&session.archive()?, FolderId::new(1)).map(drop)
+    }),
+    ("search::query", |session| {
+        let request = PageRequest {
+            after: None,
+            limit: None,
+        };
+        search::query(&session.archive()?, "invoice", request).map(drop)
     }),
     ("maintenance::integrity", |session| {
         maintenance::integrity(&session.archive()?).map(drop)

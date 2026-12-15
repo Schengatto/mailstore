@@ -66,4 +66,28 @@ impl Harness {
         );
         assert_eq!(created, Ok(serde_json::json!({ "recoveryCode": null })));
     }
+
+    pub fn create_account(&self) -> i64 {
+        let account = self
+            .call(
+                "accounts_create",
+                serde_json::json!({ "input": generic_account_input() }),
+            )
+            .unwrap();
+        account["id"].as_i64().unwrap()
+    }
+}
+
+pub fn generic_account_input() -> Value {
+    serde_json::json!({
+        "providerId": "generic",
+        "displayName": "Work",
+        "username": "me@example.test",
+        "password": "app-secret",
+        "server": { "host": "imap.example.test", "port": 993, "security": "tls" },
+    })
+}
+
+pub fn none_credential() -> Value {
+    serde_json::json!({ "kind": "none" })
 }

@@ -23,6 +23,8 @@ impl From<CoreField> for InputField {
             CoreField::Takeover => Self::Takeover,
             CoreField::PageLimit => Self::PageLimit,
             CoreField::Cursor => Self::Cursor,
+            CoreField::FolderName => Self::FolderName,
+            CoreField::Query => Self::Query,
         }
     }
 }
@@ -40,6 +42,8 @@ impl From<CoreError> for IpcError {
             CoreError::ArchiveNotEmpty => Self::ArchiveNotEmpty,
             CoreError::UnknownProvider => Self::UnknownProvider,
             CoreError::AccountNotFound => Self::AccountNotFound,
+            CoreError::FolderNotFound => Self::FolderNotFound,
+            CoreError::MessageNotFound => Self::MessageNotFound,
             CoreError::Store(store_error) => Self::from(store_error),
             CoreError::Vault(vault_error) => Self::from(vault_error),
             CoreError::TempStorage(_) => Self::TempStorageFailed,

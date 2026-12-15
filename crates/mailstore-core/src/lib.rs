@@ -3,12 +3,15 @@ pub mod accounts;
 mod catalog_sink;
 mod clock;
 mod error;
+pub mod folders;
 mod idle_timeout;
 mod input;
 mod lock_heartbeat;
 pub mod maintenance;
+pub mod messages;
 mod open_archive;
 mod paging;
+pub mod search;
 mod session;
 pub mod settings;
 mod temp_attachments;
@@ -25,7 +28,11 @@ pub use input::{
     require_text, resolve_archive_root,
 };
 pub use lock_heartbeat::{SharedArchiveLock, spawn_lock_heartbeat};
-pub use mailstore_store::{AccountId, DeviceId, LockHolder, LockOwner};
+pub use mailstore_store::{
+    AccountId, DeviceId, FolderEntry, FolderId, LockHolder, LockOwner, MessageCursor,
+    MessageDetailRecord as MessageDetail, MessageDigest, MessageRowId,
+    MessageSummaryRecord as MessageSummary,
+};
 pub use open_archive::{
     ArchiveAccess, OpenArchive, OpenCredential, OpenRequest, PreparedArchive, Protection,
     RememberedArchive, change_password,

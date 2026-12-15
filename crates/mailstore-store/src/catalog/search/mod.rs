@@ -2,12 +2,14 @@ use rusqlite::{Connection, Row, params};
 
 use self::query::escape_query;
 use super::migrations::catalog_error;
+use super::paging::{page_length, trim_to_page};
 use crate::digest::MessageDigest;
 use crate::error::StoreError;
 use crate::message_ref::MessageRef;
 
 mod query;
 mod rebuild;
+mod summaries;
 #[cfg(test)]
 mod tests;
 mod types;
@@ -33,12 +35,24 @@ const UPSERT_TEXT_SQL: &str = "INSERT INTO message_text
 const DELETE_TEXT_SQL: &str = "DELETE FROM message_text
     WHERE message_id = (SELECT id FROM messages WHERE digest = ?1)";
 
-const SEARCH_SQL: &str = "SELECT messages.digest, messages.length
+macro_rules! search_ranking_sql {
+    () => {
+        "ORDER BY bm25(message_fts, 8.0, 3.0, 1.0, 0.5), message_fts.rowid DESC"
+    };
+}
+
+pub(crate) use search_ranking_sql;
+
+const SEARCH_SQL: &str = concat!(
+    "SELECT messages.digest, messages.length
     FROM message_fts
     JOIN messages ON messages.id = message_fts.rowid
     WHERE message_fts MATCH ?1
-    ORDER BY bm25(message_fts, 8.0, 3.0, 1.0, 0.5), message_fts.rowid DESC
-    LIMIT ?2 OFFSET ?3";
+    ",
+    search_ranking_sql!(),
+    "
+    LIMIT ?2 OFFSET ?3"
+);
 
 pub struct CatalogSearch<'catalog> {
     connection: &'catalog Connection,
@@ -69,12 +83,8 @@ impl<'catalog> CatalogSearch<'catalog> {
             return Ok(SearchResults::default());
         }
         let page_size = page.limit.min(MAX_PAGE_LIMIT);
-        let mut messages = self.matching_messages(&match_expression, page_size + 1, page.offset)?;
-        let has_more =
-            usize::try_from(page_size).is_ok_and(|page_length| messages.len() > page_length);
-        if has_more {
-            messages.pop();
-        }
+        let fetched = self.matching_messages(&match_expression, page_size + 1, page.offset)?;
+        let (messages, has_more) = trim_to_page(fetched, page_length(page_size));
         Ok(SearchResults { messages, has_more })
     }
 

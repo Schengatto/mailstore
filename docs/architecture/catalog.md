@@ -104,6 +104,7 @@ in `src/catalog/migrations/`; index plus one is the version.
   prior version and inject a failing migration.
 
 A migration file is append-only once released. Change the schema by adding a new file.
+There are three migrations: v1 (schema), v2 (full-text index) and v3 (`folders.display_name`).
 
 ## Schema v1
 
@@ -130,8 +131,10 @@ blob file name, so the catalog stays valid if blob naming changes.
   The catalog API is `save_oauth_tokens` (insert or replace), `oauth_tokens` and
   `delete_oauth_tokens`; see `docs/architecture/oauth.md`.
 
-Indexes for keyset pagination: `placements_by_folder ON placements(folder_id, message_id)`
-and `messages_by_sent_at ON messages(sent_at, id)`.
+Index for the folder listing: `placements_by_folder ON placements(folder_id, message_id)`
+supplies the message ids of a folder. The listing sorts them by
+`sent_at IS NULL, sent_at DESC, id DESC`, which `messages_by_sent_at ON messages(sent_at, id)`
+does not serve.
 
 Mapping from the legacy Electron app: `blob_path` is dropped, because the store derives the
 path from the digest and the sealing mode. `size_bytes` becomes `length`.
@@ -171,6 +174,12 @@ migrates from v1 can search by subject and sender at once. The full text comes f
 There is no trigger on `messages`, by design: the schema has exactly the three triggers above.
 A message added after migration 2 has no `message_text` row and is not searchable until the
 sync path calls `index()` for it.
+
+## Schema v3
+
+Migration 3 adds `folders.display_name TEXT`, nullable, with no default. Null means the folder
+shows its IMAP `path`. Sync never writes the column: `folder_record` updates `delimiter` only,
+so a display name survives every sync. Only `set_folder_display_name` writes it.
 
 ## Tombstones
 
@@ -289,9 +298,10 @@ supplies text. The result carries no snippets or highlights.
 The sync engine writes accounts, folders, messages and placements through `Catalog`. None of
 these calls takes or returns a `rusqlite` type.
 
-`AccountId`, `FolderId` and `MessageRowId` wrap a row id. Each has `get() -> i64`. Only
-`AccountId` has a public constructor, `AccountId::new(i64)`, so core can rebuild an id that
-comes from the UI. `FolderId` and `MessageRowId` come only from the catalog.
+`AccountId`, `FolderId` and `MessageRowId` wrap a row id. Each has `get() -> i64` and a public
+constructor, `new(i64)`, so core can rebuild an id that comes from the UI. The catalog does
+not trust that id: every read and purge call below answers `None`, `false` or an empty result
+for a row that does not exist.
 
 ### Accounts and folders
 
@@ -396,6 +406,74 @@ has no security column and plaintext IMAP cannot be stored.
 `archive_usage(root) -> ArchiveUsage { catalog_bytes, blob_bytes }` is a free function. It
 checks the archive root, reads the size of `catalog.db` and sums the regular files under
 `blobs/`. It does not follow symbolic links.
+
+## Read and purge API
+
+The browsing commands (MAIL-65) read and delete through `Catalog`. None of these calls takes
+or returns a `rusqlite` type.
+
+### Folders
+
+- `folders(AccountId) -> Vec<FolderEntry>` ordered by `path`. `FolderEntry { id, account,
+  path, delimiter, display_name }`. Core computes the parent from `path` and `delimiter`.
+- `folder(FolderId) -> Option<FolderEntry>`.
+- `set_folder_display_name(FolderId, Option<&str>) -> bool` returns `false` when the folder
+  does not exist. `None` clears the name.
+- `count_messages(FolderId, recursive) -> u64` counts distinct messages. With `recursive` it
+  counts the folder and its descendants, and a message placed in two of them counts once.
+
+### Descendant matching
+
+A folder `f` is a descendant of `root` when both have the same account and
+`substr(f.path, 1, length(root.path) + length(root.delimiter)) = root.path || root.delimiter`.
+The root itself always matches. A root whose `delimiter` is empty has no descendants.
+
+- The match uses `substr` and an equality, never `LIKE`, so `%`, `_` and `\` in a path are
+  literal characters and need no escaping.
+- The match uses the stored `delimiter` of the root. No `/` is hard-coded, so `INBOX.Sub`
+  is a descendant of `INBOX` when the delimiter is `.`.
+- The prefix includes the delimiter, so `INBOX` does not match `INBOX2`.
+
+### Messages
+
+- `messages_in_folder(FolderId, Option<MessageCursor>, limit) -> SummaryPage { messages,
+  has_more }` is a keyset listing. `MessageCursor { sent_at: Option<i64>, id }` is the sort key
+  of the last row of the previous page. The query takes the folder's ids from
+  `placements_by_folder`, keeps the rows after the cursor, and sorts them by
+  `sent_at IS NULL, sent_at DESC, id DESC`: dated rows newest first, then undated rows by
+  descending `id`. The sort runs over the folder's rows, so a page costs O(folder size);
+  `messages_by_sent_at` does not serve it. `limit` is clamped to 1 to 200, and the query asks
+  for `limit + 1` rows to set `has_more`.
+- `message(MessageRowId) -> Option<MessageDetailRecord>` returns the summary columns plus the
+  RFC 822 `message_id`, the `to` and `cc` address lists, `indexed_at` and the ids of every
+  folder that holds the message, ordered by id.
+- `search_summaries(query, SearchPage { offset, limit }) -> SummaryPage` runs the same query
+  and escaping as `search`, and joins `messages` in the same statement, so a page is one query
+  and keeps the rank order. A query with no searchable word returns an empty page.
+
+### Purge
+
+- `purge_message(MessageRowId) -> Option<MessageDigest>` returns `None` when the row does not
+  exist. Otherwise one transaction inserts the digest into `tombstones`, then deletes the
+  `messages` row. The delete cascades to `placements` and `message_text`, and the
+  `message_text` delete trigger removes the FTS entry.
+- `purge_folders(FolderId, delete_rows) -> Vec<MessageDigest>` works on the folder and its
+  descendants in one transaction. A message is an orphan when it has a placement in the
+  subtree and none outside it. Each orphan gets a tombstone and its row is deleted. Then the
+  placements of every subtree folder are deleted, and the `folders` rows too when
+  `delete_rows` is true. A message that is also placed outside the subtree stays. The result
+  lists the digests of the orphans only.
+
+The catalog never removes a blob file. Core does it after the commit, through `BlobStore::delete`
+with the catalog tombstones. The order is: one catalog transaction, commit, then the blob
+files. Core attempts every digest and never fails the command after the commit: a blob file
+that cannot be removed (for example one held open by another program on Windows) stays on
+disk, and the command still returns the number of digests purged. A crash between the commit
+and the file removal does the same for the files not yet removed. Such orphan blob files waste
+space and have no catalog row. In an encrypted archive they hold only ciphertext; in a
+plaintext archive each is a bare zstd frame (see `blob-format.md`), so it still holds the
+message. A later orphan sweep removes them. The reverse order would leave rows that point at
+missing blobs. The second tombstone insert is a no-op (`INSERT OR IGNORE`).
 
 ## Errors
 

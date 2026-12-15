@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 20] = [
+const UNIT_ERRORS: [(IpcError, &str); 22] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -19,6 +19,8 @@ const UNIT_ERRORS: [(IpcError, &str); 20] = [
     (IpcError::NotEncrypted, "NotEncrypted"),
     (IpcError::UnknownProvider, "UnknownProvider"),
     (IpcError::AccountNotFound, "AccountNotFound"),
+    (IpcError::FolderNotFound, "FolderNotFound"),
+    (IpcError::MessageNotFound, "MessageNotFound"),
     (IpcError::ArchiveUnavailable, "ArchiveUnavailable"),
     (IpcError::ArchiveNotEmpty, "ArchiveNotEmpty"),
     (IpcError::ArchiveNotFound, "ArchiveNotFound"),
@@ -44,6 +46,8 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::NotEncrypted => "NotEncrypted",
         IpcError::UnknownProvider => "UnknownProvider",
         IpcError::AccountNotFound => "AccountNotFound",
+        IpcError::FolderNotFound => "FolderNotFound",
+        IpcError::MessageNotFound => "MessageNotFound",
         IpcError::ArchiveUnavailable => "ArchiveUnavailable",
         IpcError::ArchiveNotEmpty => "ArchiveNotEmpty",
         IpcError::ArchiveNotFound => "ArchiveNotFound",
@@ -266,6 +270,8 @@ fn input_field_mirror_matches_core_names() {
         (CoreField::Takeover, InputField::Takeover),
         (CoreField::PageLimit, InputField::PageLimit),
         (CoreField::Cursor, InputField::Cursor),
+        (CoreField::FolderName, InputField::FolderName),
+        (CoreField::Query, InputField::Query),
     ];
 
     for (core_field, mirrored) in fields {

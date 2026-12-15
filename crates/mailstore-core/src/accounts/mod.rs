@@ -12,7 +12,10 @@ mod view;
 pub use input::{AccountInput, AccountUpdate, Security, ServerInput};
 pub use view::AccountSummary;
 
-fn find_record(catalog: &Catalog<'_>, id: AccountId) -> Result<AccountRecord, CoreError> {
+pub(crate) fn find_record(
+    catalog: &Catalog<'_>,
+    id: AccountId,
+) -> Result<AccountRecord, CoreError> {
     catalog.account(id)?.ok_or(CoreError::AccountNotFound)
 }
 
