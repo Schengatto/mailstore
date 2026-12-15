@@ -142,9 +142,10 @@ and nothing it produces is stored.
 - The parse crate has no `catch_unwind`, so tests see real panics. `MimeAnalyzer::analyze`
   wraps parse and summary in `std::panic::catch_unwind` and falls back to
   `(MessageMetadata::default(), MessageText::default())`. This only works while no Cargo
-  profile sets `panic = "abort"`. None does. Do not add one without changing the analyzer. Callers of `content()`, `attachments()` and
-  `attachment_bytes()` (MAIL-66, MAIL-39) must contain panics themselves, through
-  `std::panic::catch_unwind` or the `JoinError` of `tokio::task::spawn_blocking`.
+  profile sets `panic = "abort"`. None does. Do not add one without changing the analyzer.
+- Callers of `content()`, `attachments()` and `attachment_bytes()` (MAIL-66, MAIL-39) must
+  contain panics themselves, through `std::panic::catch_unwind` or the `JoinError` of
+  `tokio::task::spawn_blocking`.
 
 ## `MimeAnalyzer`
 
