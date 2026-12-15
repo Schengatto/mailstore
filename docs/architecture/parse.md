@@ -85,8 +85,8 @@ and `MessageText`.
 An HTML-only message gets searchable `body_text` from its HTML. The cap truncates at a char
 boundary.
 
-Attachments are never decoded on the analyzer path. Only their decoded length is read, so
-peak memory is the raw message plus the text bodies.
+Attachment bodies are never decoded or read on the analyzer path, so peak memory is the raw
+message plus the text bodies.
 
 ## Limits
 
@@ -96,10 +96,11 @@ peak memory is the raw message plus the text bodies.
 | `MAX_INLINED_BYTES`                       | 25 MiB | Budget of decoded image bytes inlined into one `body_html`.   |
 | `mail-parser` MIME nesting depth          | 64     | Deeper parts stay unparsed.                                   |
 | `mail-parser` part count                  | 10 000 | Parts past the limit stay unparsed.                           |
-| `mail-parser` encoded-word nesting levels | 3      | Deeper levels stay undecoded.                                 |
-| `mail-parser` attachments                 | 9 999  | Past it the last part swallows the rest of the message.       |
+| transfer-encoded `message/rfc822` nesting | 3      | Deeper parts stay as undecoded binary parts.                  |
 
 The crate keeps the `mail-parser` defaults. Content past a limit is degraded, never an error.
+The root container counts as one part, so a message holds at most 9 999 attachments. Past that
+the last part swallows the rest of the message.
 
 A multipart part with no `boundary` parameter degrades to one listed `multipart/mixed`
 attachment with empty body text.
