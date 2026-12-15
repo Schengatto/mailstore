@@ -166,6 +166,7 @@ zeroblob
 zeroize
 zeroized
 zeroizes
+xorshift
 zeroizing
 zmlyc
 zohomail
