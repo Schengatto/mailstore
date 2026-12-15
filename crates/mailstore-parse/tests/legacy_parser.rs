@@ -30,6 +30,7 @@ fn date_becomes_unix_seconds() {
 fn plain_text_body_has_no_html() {
     let body = summarize(SIMPLE_PLAIN).body_text;
     assert!(body.contains("Hello, this is a test email."));
+    assert_eq!(ParsedMail::parse(SIMPLE_PLAIN).content().body_html, None);
 }
 
 #[test]
@@ -37,6 +38,8 @@ fn multipart_alternative_has_text_and_html() {
     let body = summarize(MULTIPART_ALTERNATIVE).body_text;
     assert!(body.contains("Plain text body"));
     assert!(!body.contains("<b>"));
+    let html = ParsedMail::parse(MULTIPART_ALTERNATIVE).content().body_html;
+    assert!(html.is_some_and(|html| html.contains("<b>HTML body</b>")));
 }
 
 #[test]

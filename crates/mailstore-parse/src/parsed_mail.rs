@@ -2,7 +2,8 @@ use std::borrow::Cow;
 
 use mail_parser::{Message, MessageParser};
 
-use crate::attachments::{self, AttachmentInfo};
+use crate::attachments::{self, AttachmentInfo, classify};
+use crate::content::{self, MessageContent};
 use crate::{body, headers};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,9 +41,16 @@ impl<'raw> ParsedMail<'raw> {
             to_addresses: headers::to_addresses(message),
             cc_addresses: headers::cc_addresses(message),
             sent_at: headers::sent_at(message),
-            has_attachments: !attachments::list(message).is_empty(),
+            has_attachments: !classify(message).listed.is_empty(),
             body_text: body::body_text(message),
         }
+    }
+
+    pub fn content(&self) -> MessageContent {
+        self.message
+            .as_ref()
+            .map(content::build)
+            .unwrap_or_default()
     }
 
     pub fn attachments(&self) -> Vec<AttachmentInfo> {

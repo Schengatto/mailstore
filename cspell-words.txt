@@ -48,6 +48,7 @@ guida
 hashlib
 hkdf
 hmac
+hrefuqq
 icns
 imap
 imapmail
@@ -66,6 +67,7 @@ libwebkit
 logindisabled
 mailstore
 manifestdependency
+metacharacters
 mkfifo
 mklink
 msbe
@@ -96,7 +98,9 @@ onedrive
 patchelf
 peekable
 perché
+pjpeg
 pkce
+pngdata
 posta
 protonmail
 qgcm

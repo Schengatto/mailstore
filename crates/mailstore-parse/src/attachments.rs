@@ -38,18 +38,29 @@ pub(crate) fn classify(message: &Message<'_>) -> Classification {
 }
 
 pub(crate) fn list(message: &Message<'_>) -> Vec<AttachmentInfo> {
-    classify(message)
-        .listed
-        .into_iter()
-        .filter_map(|part_id| message.part(part_id))
+    describe_listed(message, &classify(message).listed)
+}
+
+pub(crate) fn describe_listed(message: &Message<'_>, listed: &[PartId]) -> Vec<AttachmentInfo> {
+    listed_parts(message, listed)
+        .iter()
         .enumerate()
-        .map(|(index, part)| describe(index, &part))
+        .map(|(index, part)| describe(index, part))
         .collect()
 }
 
 pub(crate) fn bytes<'a>(message: &'a Message<'_>, index: usize) -> Option<Cow<'a, [u8]>> {
-    let part_id = *classify(message).listed.get(index)?;
-    Some(message.part(part_id)?.decoded())
+    let part = listed_parts(message, &classify(message).listed)
+        .into_iter()
+        .nth(index)?;
+    Some(part.decoded())
+}
+
+fn listed_parts<'a>(message: &'a Message<'_>, listed: &[PartId]) -> Vec<MessagePart<'a>> {
+    listed
+        .iter()
+        .filter_map(|&part_id| message.part(part_id))
+        .collect()
 }
 
 fn inline_content_id(part: &MessagePart<'_>) -> Option<String> {
@@ -88,6 +99,22 @@ mod tests {
 
     use super::classify;
 
+    fn related_message(inline_parts: &str) -> Vec<u8> {
+        format!(
+            "From: a@test.com\r\nMIME-Version: 1.0\r\n\
+             Content-Type: multipart/related; boundary=\"b\"\r\n\r\n\
+             --b\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:logo@x\">\r\n{inline_parts}--b--\r\n"
+        )
+        .into_bytes()
+    }
+
+    fn image_part(content_id: &str, payload: &str) -> String {
+        format!(
+            "--b\r\nContent-Type: image/png\r\nContent-ID: {content_id}\r\n\
+             Content-Disposition: inline\r\n\r\n{payload}\r\n"
+        )
+    }
+
     #[test]
     fn related_image_is_mapped_by_lowercase_content_id() {
         let raw = include_bytes!("../tests/fixtures/inline_image_related.eml");
@@ -96,5 +123,23 @@ mod tests {
         assert!(classification.listed.is_empty());
         assert_eq!(classification.inline_by_content_id.len(), 1);
         assert!(classification.inline_by_content_id.contains_key("logo@x"));
+    }
+
+    #[test]
+    fn mixed_case_content_id_maps_to_first_part_in_document_order() {
+        let parts = format!(
+            "{}{}",
+            image_part("<Logo@X>", "first"),
+            image_part("<LOGO@x>", "second")
+        );
+        let raw = related_message(&parts);
+        let message = MessageParser::new().parse(raw.as_slice()).unwrap();
+        let classification = classify(&message);
+        let first_part_id = message.attachments().next().unwrap().id();
+        assert_eq!(classification.inline_by_content_id.len(), 1);
+        assert_eq!(
+            classification.inline_by_content_id.get("logo@x"),
+            Some(&first_part_id)
+        );
     }
 }

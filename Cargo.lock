@@ -2390,6 +2390,7 @@ dependencies = [
 name = "mailstore-parse"
 version = "0.2.1"
 dependencies = [
+ "base64 0.23.1",
  "encoding_rs",
  "mail-parser",
 ]

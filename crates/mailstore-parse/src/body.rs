@@ -11,6 +11,15 @@ pub(crate) fn body_text(message: &Message<'_>) -> String {
     truncate_at_char_boundary(parts.join("\n"), MAX_BODY_TEXT_BYTES)
 }
 
+pub(crate) fn html_source(message: &Message<'_>) -> Option<String> {
+    let parts: Vec<String> = message
+        .html_body()
+        .filter(|part| matches!(part.kind(), PartKind::Html))
+        .map(|part| decode_text(&part.decoded(), part_charset(&part)))
+        .collect();
+    (!parts.is_empty()).then(|| parts.concat())
+}
+
 fn part_text(part: &MessagePart<'_>) -> Option<String> {
     let kind = part.kind();
     if !matches!(kind, PartKind::Text | PartKind::Html) {
