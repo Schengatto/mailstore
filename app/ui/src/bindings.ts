@@ -22,6 +22,15 @@ export const commands = {
 	accountsCreate: (input: AccountCreateInput, options?: InvokeOptions) => typedError<Account, IpcError>(__TAURI_INVOKE("accounts_create", { input }, options)),
 	accountsUpdate: (id: AccountKey, input: AccountUpdateInput, options?: InvokeOptions) => typedError<Account, IpcError>(__TAURI_INVOKE("accounts_update", { id, input }, options)),
 	accountsDelete: (id: AccountKey, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("accounts_delete", { id }, options)),
+	foldersList: (accountId: AccountKey, options?: InvokeOptions) => typedError<Folder[], IpcError>(__TAURI_INVOKE("folders_list", { accountId }, options)),
+	foldersCountMessages: (folderId: FolderKey, recursive: boolean, options?: InvokeOptions) => typedError<MessageCount, IpcError>(__TAURI_INVOKE("folders_count_messages", { folderId, recursive }, options)),
+	foldersRename: (folderId: FolderKey, displayName: string | null, options?: InvokeOptions) => typedError<Folder, IpcError>(__TAURI_INVOKE("folders_rename", { folderId, displayName }, options)),
+	foldersDelete: (folderId: FolderKey, options?: InvokeOptions) => typedError<MessageCount, IpcError>(__TAURI_INVOKE("folders_delete", { folderId }, options)),
+	messagesList: (folderId: FolderKey, page: PageRequest<MessageCursor>, options?: InvokeOptions) => typedError<Page<MessageSummary, MessageCursor>, IpcError>(__TAURI_INVOKE("messages_list", { folderId, page }, options)),
+	messagesGet: (messageId: MessageKey, options?: InvokeOptions) => typedError<MessageDetail, IpcError>(__TAURI_INVOKE("messages_get", { messageId }, options)),
+	messagesDelete: (messageId: MessageKey, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("messages_delete", { messageId }, options)),
+	messagesDeleteFolder: (folderId: FolderKey, options?: InvokeOptions) => typedError<MessageCount, IpcError>(__TAURI_INVOKE("messages_delete_folder", { folderId }, options)),
+	searchQuery: (query: string, page: PageRequest<SearchCursor>, options?: InvokeOptions) => typedError<Page<MessageSummary, SearchCursor>, IpcError>(__TAURI_INVOKE("search_query", { query, page }, options)),
 	settingsGet: (options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_get", undefined, options)),
 	settingsSet: (update: SettingUpdateInput, options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_set", { update }, options)),
 };
@@ -84,26 +93,79 @@ export type CreatedArchive = {
 
 export type CredentialInput = { kind: "none" } | { kind: "password"; password: string } | { kind: "recoveryCode"; code: string };
 
+export type Folder = {
+	id: FolderKey,
+	accountId: number,
+	path: string,
+	delimiter: string,
+	displayName: string | null,
+	parentId: FolderKey | null,
+};
+
+export type FolderKey = number;
+
 export type ImapServer = {
 	host: string,
 	port: number,
 	security: TlsMode,
 };
 
-export type InputField = "Root" | "Credential" | "Password" | "RecoveryCode" | "Email" | "ProviderId" | "DisplayName" | "Username" | "Server" | "Host" | "Port" | "AuthMethod" | "SettingValue" | "Takeover" | "PageLimit" | "Cursor";
+export type InputField = "Root" | "Credential" | "Password" | "RecoveryCode" | "Email" | "ProviderId" | "DisplayName" | "Username" | "Server" | "Host" | "Port" | "AuthMethod" | "SettingValue" | "Takeover" | "PageLimit" | "Cursor" | "FolderName" | "Query";
 
 export type IntegrityReport = {
 	ok: boolean,
 	problems: number,
 };
 
-export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" };
+export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "FolderNotFound" } | { code: "MessageNotFound" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" };
 
 export type LockHolderView = {
 	deviceId: string | null,
 	pid: number | null,
 	heartbeatAtMs: number,
 	readable: boolean,
+};
+
+export type MessageCount = number;
+
+export type MessageCursor = {
+	sentAt: number | null,
+	id: MessageKey,
+};
+
+export type MessageDetail = {
+	id: MessageKey,
+	subject: string | null,
+	fromAddress: string | null,
+	sentAt: number | null,
+	length: number,
+	hasAttachments: boolean,
+	messageId: string | null,
+	toAddresses: string[],
+	ccAddresses: string[],
+	indexedAt: number,
+	folderIds: FolderKey[],
+};
+
+export type MessageKey = number;
+
+export type MessageSummary = {
+	id: MessageKey,
+	subject: string | null,
+	fromAddress: string | null,
+	sentAt: number | null,
+	length: number,
+	hasAttachments: boolean,
+};
+
+export type Page<T, K> = {
+	items: T[],
+	next: K | null,
+};
+
+export type PageRequest<K> = {
+	after: K | null,
+	limit: number | null,
 };
 
 export type ProtectionInput = { kind: "password"; password: string } | { kind: "plaintext" };
@@ -126,6 +188,10 @@ export type Provider_Serialize = {
 	imap: ImapServer | null,
 	authMethods: AuthMethod[],
 	helpUrl: string | null,
+};
+
+export type SearchCursor = {
+	offset: number,
 };
 
 export type ServerInput = {

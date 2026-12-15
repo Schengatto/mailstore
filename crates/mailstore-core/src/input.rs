@@ -26,6 +26,8 @@ pub enum InputField {
     Takeover,
     PageLimit,
     Cursor,
+    FolderName,
+    Query,
 }
 
 pub fn require_text(field: InputField, text: &str, max_bytes: usize) -> Result<&str, CoreError> {

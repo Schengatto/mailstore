@@ -10,7 +10,7 @@ and the code disagree, the code is the source of truth; report the difference.
 | File | Role |
 |---|---|
 | `ipc/mod.rs` | `contract_builder()` lists every command and event. `bindings_builder()` instantiates it for `Wry`. Errors use `ErrorHandlingMode::Result`. |
-| `ipc/commands/` | The command functions, one file per area (`archive`, `vault`, `providers`, `accounts`, `settings`), plus `open` (two-phase open) and `runtime` (`blocking`, `with_archive`, `lock_session`). |
+| `ipc/commands/` | The command functions, one file per area (`archive`, `vault`, `providers`, `accounts`, `settings`, `folders`, `messages`, `search`), plus `open` (two-phase open) and `runtime` (`blocking`, `with_archive`, `lock_session`). |
 | `ipc/dto/` | Argument and result types shared with the UI. `Nullable<T>` is an alias of `Option<T>` that the generated TypeScript renders as `T \| null`. |
 | `ipc/error/` | `IpcError`, the only error type a command returns, and the core, store and vault mappings. |
 | `ipc/paging.rs` | Generic `PageRequest<K>` and `Page<T, K>` for the paging contract. |
@@ -81,14 +81,32 @@ round trip through the generated bindings without a Tauri runtime.
 | `accounts_delete` | `id: AccountKey` | `null` | async |
 | `settings_get` | none | `SettingsView` | async |
 | `settings_set` | `update: SettingUpdateInput` | `SettingsView` | async |
+| `folders_list` | `accountId: AccountKey` | `Folder[]` ordered by `path`, each with its computed `parentId` | async |
+| `folders_count_messages` | `folderId: FolderKey`, `recursive: boolean` | `MessageCount` (distinct messages) | async |
+| `folders_rename` | `folderId: FolderKey`, `displayName: string \| null` | `Folder` | async |
+| `folders_delete` | `folderId: FolderKey` | `MessageCount` (messages removed) | async |
+| `messages_list` | `folderId: FolderKey`, `page: PageRequest<MessageCursor>` | `Page<MessageSummary, MessageCursor>` | async |
+| `messages_get` | `messageId: MessageKey` | `MessageDetail` | async |
+| `messages_delete` | `messageId: MessageKey` | `null` | async |
+| `messages_delete_folder` | `folderId: FolderKey` | `MessageCount` (messages removed) | async |
+| `search_query` | `query: string`, `page: PageRequest<SearchCursor>` | `Page<MessageSummary, SearchCursor>` | async |
 
 - `CredentialInput` is `{ kind: "none" } | { kind: "password", password } | { kind: "recoveryCode", code }`.
 - `ProtectionInput` is `{ kind: "password", password } | { kind: "plaintext" }`.
 - Secrets arrive as strings, are moved into secret types in the first lines of the blocking
   closure, and are never logged or echoed.
-- `AccountKey` is a newtype over `i64`. It serializes transparently and is typed `number` in
-  TypeScript, because `specta-typescript` forbids a bare `i64`. Every other `i64` field uses
+- `AccountKey`, `FolderKey` and `MessageKey` wrap an `i64`; `MessageCount` wraps a
+  `u64`. Each serializes transparently and is typed `number` in TypeScript, because
+  `specta-typescript` forbids a bare `i64` or `u64`. Every other `i64` field uses
   `#[specta(type = specta_typescript::Number)]`.
+- `folders_rename` sets only the archive-local display name. `null`, an empty name or a name of
+  only whitespace clears it. The IMAP `path` never changes and nothing is sent to the server.
+- `folders_delete` removes the folder and its descendants. `folders_delete` and
+  `messages_delete_folder` keep a message that is also placed in a folder outside the
+  subtree. `messages_delete_folder` empties the subtree and keeps the folder rows. Both
+  return the number of messages removed.
+- `messages_delete` removes the message from every folder.
+- `search_query` returns an empty page, not an error, for a query with no searchable word.
 - `SettingUpdateInput` is `{ key: "theme", value }`.
 - `vault_lock` is not a data command. It works while locked and is idempotent.
 
@@ -105,17 +123,17 @@ behalf of another task.
 - [ ] 5. `accounts:create` -> `accounts_create` (MAIL-41)
 - [ ] 6. `accounts:update` -> `accounts_update` (MAIL-41)
 - [ ] 7. `accounts:delete` -> `accounts_delete` (MAIL-41)
-- [ ] 8. `folders:list` -> MAIL-65
-- [ ] 9. `folders:count-messages` -> MAIL-65
-- [ ] 10. `folders:rename` -> MAIL-65 (catalog-only or dropped: IMAP is read-only)
-- [ ] 11. `folders:delete` -> MAIL-65
-- [ ] 12. `messages:list-by-folder` -> MAIL-65 (paginated, see "Pagination contract")
-- [ ] 13. `messages:get` -> MAIL-65
+- [x] 8. `folders:list` -> `folders_list` (MAIL-65)
+- [x] 9. `folders:count-messages` -> `folders_count_messages` (MAIL-65)
+- [x] 10. `folders:rename` -> `folders_rename` (MAIL-65; display name only, IMAP stays read-only)
+- [x] 11. `folders:delete` -> `folders_delete` (MAIL-65)
+- [x] 12. `messages:list-by-folder` -> `messages_list` (MAIL-65; paginated, see "Pagination contract")
+- [x] 13. `messages:get` -> `messages_get` (MAIL-65)
 - [ ] 14. `messages:get-content` -> MAIL-66
 - [ ] 15. `messages:get-attachment` -> MAIL-66
-- [ ] 16. `messages:delete` -> MAIL-65
-- [ ] 17. `messages:delete-folder` -> MAIL-65
-- [ ] 18. `search:query` -> MAIL-65 (paginated, offset cursor)
+- [x] 16. `messages:delete` -> `messages_delete` (MAIL-65)
+- [x] 17. `messages:delete-folder` -> `messages_delete_folder` (MAIL-65)
+- [x] 18. `search:query` -> `search_query` (MAIL-65; paginated, offset cursor)
 - [ ] 19. `sync:start` -> MAIL-66
 - [ ] 20. `sync:cancel` -> MAIL-66
 - [ ] 21. `credentials:is-encrypted` -> `vault_status` (`archive.encrypted`) (MAIL-41)
@@ -168,14 +186,21 @@ New commands without a legacy channel: `archive_create`, `archive_open`, `vault_
 | `VaultUnavailable` | `VaultError::RandomUnavailable`, `VaultError::KeyDerivation` |
 | `StorageFailed` | every other `StoreError`, including future variants |
 | `TempStorageFailed` | `CoreError::TempStorage` |
+| `FolderNotFound` | `CoreError::FolderNotFound` |
+| `MessageNotFound` | `CoreError::MessageNotFound` |
 | `SessionUnavailable` | a poisoned session mutex, a failed `spawn_blocking` join |
 
 - `StoreError::Vault` and `CoreError::Vault` map through the `VaultError` rows.
 - `InvalidInput.field` serializes as the PascalCase variant name, for example
   `{ code: "InvalidInput", field: "Email" }`. The closed set is `Root`, `Credential`,
   `Password`, `RecoveryCode`, `Email`, `ProviderId`, `DisplayName`, `Username`, `Server`,
-  `Host`, `Port`, `AuthMethod`, `SettingValue`, `Takeover`, `PageLimit`, `Cursor`. Later
-  tasks append variants.
+  `Host`, `Port`, `AuthMethod`, `SettingValue`, `Takeover`, `PageLimit`, `Cursor`,
+  `FolderName`, `Query`. Later tasks append variants.
+- `FolderName` fires on `folders_rename` when a non-blank name, after trimming, is longer than
+  255 bytes or contains a control character. A missing or blank name is not an error: it
+  clears the display label.
+- `Query` fires on `search_query` when the query is longer than 1 024 bytes. A query that is only
+  operators or punctuation is not an error: it returns an empty page.
 - `ArchiveInUse.holder` is `{ deviceId: string | null, pid: number | null, heartbeatAtMs:
   number, readable: boolean }`. `deviceId` is hex. `stale` tells the UI whether a takeover
   can be offered (`archive_open` with `confirmTakeover`).
@@ -197,12 +222,19 @@ this contract for catalog lists. MAIL-41 ships only the shared pieces.
   to and from the core types. `next` is `null` on the last page.
 - **Cursor shape**: a typed object per list, never an opaque string.
   - Keyset lists use the sort key of the last returned row. Messages by folder use
-    `{ sentAt: number | null, id: number }`, ordered by `sent_at DESC NULLS LAST, id DESC`,
-    which matches the index `messages_by_sent_at(sent_at, id)`.
+    `{ sentAt: number | null, id: number }`. The store takes the folder's message ids from
+    `placements_by_folder`, applies the cursor filter, and sorts the result by
+    `sent_at IS NULL, sent_at DESC, id DESC`: dated messages first, newest first, then
+    undated messages by descending `id`. The sort is not served by `messages_by_sent_at`, so
+    the cost of a page is proportional to the folder size.
   - Ranked search uses `{ offset: number }`. An offset above 10 000 fails with
-    `InvalidInput { field: "Cursor" }`. The store search is offset-based.
-- **`next`**: fetch `limit + 1` rows. `next` is the key of the last returned item only when
-  the extra row exists.
+    `InvalidInput { field: "Cursor" }`. The store search is offset-based. `next` is withheld
+    when the offset after the page would exceed 10 000, so the UI never receives a cursor it
+    cannot send back.
+- **`next`**: the cursor for the following page, `null` on the last page. Fetch `limit + 1`
+  rows; `next` is set only when the extra row exists (and, for search, the offset cap allows
+  it). For messages by folder it is the key `{ sentAt, id }` of the last returned item. For
+  search it is `{ offset: consumed }`, the offset after the returned page.
 - **Trust**: cursors are not signed. They carry only sort keys of data the renderer has
   already seen, and core validates their range and type. This is not a security boundary.
 

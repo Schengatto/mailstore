@@ -18,6 +18,10 @@ impl AccountId {
 pub struct FolderId(pub(crate) i64);
 
 impl FolderId {
+    pub fn new(value: i64) -> Self {
+        Self(value)
+    }
+
     pub fn get(self) -> i64 {
         self.0
     }
@@ -50,6 +54,10 @@ pub struct FolderRecord {
 pub struct MessageRowId(pub(crate) i64);
 
 impl MessageRowId {
+    pub fn new(value: i64) -> Self {
+        Self(value)
+    }
+
     pub fn get(self) -> i64 {
         self.0
     }

@@ -1,7 +1,10 @@
 pub mod accounts;
 pub mod archive;
+pub mod folders;
+pub mod messages;
 mod open;
 pub mod providers;
 mod runtime;
+pub mod search;
 pub mod settings;
 pub mod vault;

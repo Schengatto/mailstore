@@ -2,7 +2,7 @@ use mailstore_core::LockOwner;
 use mailstore_store::{ArchiveLock, DeviceId, SystemWallClock};
 use serde_json::{Value, json};
 
-use super::harness::Harness;
+use super::harness::{Harness, generic_account_input, none_credential};
 use crate::ipc::render_bindings;
 
 const COMMAND_NAMES: [&str; 19] = [
@@ -26,20 +26,6 @@ const COMMAND_NAMES: [&str; 19] = [
     "settingsGet",
     "settingsSet",
 ];
-
-fn generic_account_input() -> Value {
-    json!({
-        "providerId": "generic",
-        "displayName": "Work",
-        "username": "me@example.test",
-        "password": "app-secret",
-        "server": { "host": "imap.example.test", "port": 993, "security": "tls" },
-    })
-}
-
-fn none_credential() -> Value {
-    json!({ "kind": "none" })
-}
 
 #[test]
 fn plaintext_archive_serves_accounts_settings_and_stats_until_locked() {
