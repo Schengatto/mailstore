@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   windows:
+    if: ${{ !github.event.pull_request.head.repo.fork }}
     runs-on: [self-hosted, mailstore, Windows]
     timeout-minutes: 60
     defaults:
