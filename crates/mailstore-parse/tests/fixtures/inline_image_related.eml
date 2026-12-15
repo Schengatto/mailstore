@@ -1,0 +1,20 @@
+From: sender@test.com
+To: receiver@test.com
+Subject: Inline logo
+Message-ID: <inline@example.com>
+Date: Mon, 13 Apr 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="rel-boundary"
+
+--rel-boundary
+Content-Type: text/html; charset=utf-8
+
+<html><body><img src="cid:logo@x"></body></html>
+--rel-boundary
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <logo@x>
+Content-Disposition: inline
+
+iVBORw0KGgo=
+--rel-boundary--

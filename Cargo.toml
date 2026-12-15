@@ -33,3 +33,6 @@ opt-level = 3
 
 [profile.dev.package.mailstore-vault]
 opt-level = 3
+
+[profile.dev.package.mail-parser]
+opt-level = 3

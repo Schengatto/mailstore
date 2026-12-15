@@ -181,5 +181,5 @@ in the folder walk and are folded into the report by `commit_batch` and `complet
    placements replaced by a new-UIDVALIDITY one (`mod.rs:127-133`).
 5. `mark_account_synced` sets `accounts.last_sync_at`, outside any batch (`mod.rs:135-140`).
 
-`MessageAnalyzer` has no production implementation yet: the MIME parser arrives with MAIL-38
-and MAIL-41. Tests use a stub that reads the `Subject:` header.
+The production `MessageAnalyzer` is `mailstore_core::MimeAnalyzer` (see `parse.md`). The
+sync tests run on it, wrapped in a counter that checks it runs once per new digest.

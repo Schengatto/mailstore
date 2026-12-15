@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 getrandom = "0.4.3"
 mailstore-imap = { path = "../mailstore-imap" }
+mailstore-parse = { path = "../mailstore-parse" }
 mailstore-providers = { path = "../mailstore-providers" }
 mailstore-store = { path = "../mailstore-store" }
 mailstore-vault = { path = "../mailstore-vault" }

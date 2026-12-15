@@ -1,3 +1,4 @@
+addressless
 appimage
 appindicator
 archiver
@@ -15,11 +16,14 @@ behaviours
 blake
 bodyword
 bücher
+caffè
 cdylib
 chacha
 clippy
 codepress
 contentless
+ctype
+cwgb
 cyae
 decryptor
 dedup
@@ -36,6 +40,7 @@ encryptor
 eprintln
 fastmail
 ffee
+fffd
 foreignkey
 fsync
 getrandom
@@ -64,10 +69,12 @@ libwebkit
 logindisabled
 mailstore
 manifestdependency
+metacharacters
 mkfifo
 mklink
 msbe
 msvc
+multibyte
 newattachment
 newbody
 newsender
@@ -94,9 +101,11 @@ onedrive
 patchelf
 peekable
 perché
+pjpeg
 pkce
 posta
 protonmail
+qgcm
 qkxze
 randomblob
 rcgen
@@ -117,6 +126,8 @@ rustls
 rustup
 rwsq
 sandboxed
+sanitised
+sanitiser
 sasl
 schengatto
 sdyk
@@ -140,6 +151,7 @@ ueyg
 uidnext
 uids
 uidvalidity
+undecoded
 unindexed
 unixepoch
 unreviewed
@@ -162,5 +174,6 @@ zeroize
 zeroized
 zeroizes
 zeroizing
+zmlyc
 zohomail
 zstd

@@ -1,0 +1,25 @@
+From: sender@test.com
+To: receiver@test.com
+Subject: Two reports
+Message-ID: <mixed@example.com>
+Date: Mon, 13 Apr 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mix-boundary"
+
+--mix-boundary
+Content-Type: text/plain; charset=utf-8
+
+See attached.
+--mix-boundary
+Content-Type: text/plain; name="report.txt"
+Content-Disposition: attachment; filename="report.txt"
+Content-Transfer-Encoding: base64
+
+Zmlyc3QgcmVwb3J0
+--mix-boundary
+Content-Type: text/plain; name="report.txt"
+Content-Disposition: attachment; filename="report.txt"
+Content-Transfer-Encoding: base64
+
+c2Vjb25kIHJlcG9ydCwgbG9uZ2Vy
+--mix-boundary--

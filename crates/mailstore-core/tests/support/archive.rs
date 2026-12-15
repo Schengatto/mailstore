@@ -8,10 +8,11 @@ use mailstore_core::{
     TempAttachments, VaultSession,
 };
 use mailstore_imap::SyncReport;
+use mailstore_imap_fake::FakeFolder;
 use mailstore_store::{AccountId, DeviceId, LockOwner, SystemWallClock};
 use mailstore_vault::RecoveryCode;
 
-use super::{StubAnalyzer, account_with, inbox_with_messages, run_sync, start_server};
+use super::{CountingAnalyzer, account_with, inbox_with_messages, run_sync, start_server};
 
 pub const FOREIGN_DEVICE: &str = "0123456789abcdef0123456789abcdef";
 pub const FOREIGN_TOKEN: &str = "fedcba9876543210fedcba9876543210";
@@ -86,15 +87,23 @@ pub async fn sync_inbox(
     account: AccountId,
     uids: RangeInclusive<u32>,
 ) -> SyncReport {
+    sync_folder(access, account, inbox_with_messages(7, uids)).await
+}
+
+pub async fn sync_folder(
+    access: &ArchiveAccess<'_>,
+    account: AccountId,
+    folder: FakeFolder,
+) -> SyncReport {
     let catalog = access.catalog().unwrap();
     let blobs = access.blobs();
-    let analyzer = StubAnalyzer::default();
+    let analyzer = CountingAnalyzer::default();
     let clock = SystemWallClock;
     let archive = SinkArchive {
         catalog: &catalog,
         blobs: &blobs,
     };
     let mut sink = CatalogSink::new(archive, &analyzer, &clock, account);
-    let server = start_server(account_with([inbox_with_messages(7, uids)])).await;
+    let server = start_server(account_with([folder])).await;
     run_sync(&server, &mut sink).await
 }
