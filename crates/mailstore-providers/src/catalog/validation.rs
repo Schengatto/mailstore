@@ -5,12 +5,14 @@ use url::Url;
 use super::entry::{AuthMethod, Provider};
 use super::error::EntryProblem;
 use super::host::is_valid_host_name;
+use super::oauth_validation::validate_oauth;
 
 pub(crate) fn validate_provider(provider: &Provider) -> Result<(), EntryProblem> {
     validate_identity(provider)?;
     validate_server(provider)?;
     validate_auth_methods(&provider.auth_methods)?;
-    validate_help_url(provider.help_url.as_deref())
+    validate_help_url(provider.help_url.as_deref())?;
+    validate_oauth(provider)
 }
 
 fn validate_identity(provider: &Provider) -> Result<(), EntryProblem> {

@@ -4,10 +4,13 @@ use std::io::Read;
 use std::path::Path;
 
 use mailstore_vault::{Credential, Subkeys, VaultHeader, VaultMode, derive_subkeys};
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 
-use super::corpus::{ACCOUNT_PASSWORD, ARCHIVE_PASSWORD, CorpusMessage, MESSAGES, raw_message};
-use crate::{BlobSealing, BlobStore, Catalog, CatalogKey, SearchPage};
+use super::corpus::{
+    ACCESS_TOKEN, ACCOUNT_PASSWORD, ARCHIVE_PASSWORD, CorpusMessage, MESSAGES, REFRESH_TOKEN,
+    TOKEN_EXPIRES_AT, TOKEN_SCOPE, raw_message,
+};
+use crate::{AccountId, BlobSealing, BlobStore, Catalog, CatalogKey, SearchPage};
 
 pub(super) fn verify_archive(root: &Path) {
     let (header, subkeys) = unlocked_subkeys(root);
@@ -24,6 +27,7 @@ pub(super) fn verify_archive(root: &Path) {
         verify_message(root, &catalog, &blobs, message);
     }
     verify_credential(root, &catalog);
+    verify_oauth_tokens(root, &catalog);
 }
 
 fn step_failure(root: &Path, step: &str, error: impl Display) -> ! {
@@ -81,4 +85,38 @@ fn verify_credential(root: &Path, catalog: &Catalog<'_>) {
         .query_row("SELECT password FROM credentials", [], |row| row.get(0))
         .unwrap_or_else(|error| step_failure(root, "read credential", error));
     assert_eq!(password, ACCOUNT_PASSWORD, "{}: credential", root.display());
+}
+
+fn verify_oauth_tokens(root: &Path, catalog: &Catalog<'_>) {
+    let account_id: i64 = catalog
+        .connection()
+        .query_row("SELECT account_id FROM oauth_tokens", [], |row| row.get(0))
+        .unwrap_or_else(|error| step_failure(root, "find oauth tokens", error));
+    let tokens = catalog
+        .oauth_tokens(AccountId(account_id))
+        .unwrap_or_else(|error| step_failure(root, "read oauth tokens", error))
+        .unwrap_or_else(|| step_failure(root, "read oauth tokens", "no row"));
+    let refresh_token = tokens
+        .refresh_token
+        .as_ref()
+        .map(ExposeSecret::expose_secret);
+    assert_eq!(
+        tokens.access_token.expose_secret(),
+        ACCESS_TOKEN,
+        "{}: access token",
+        root.display()
+    );
+    assert_eq!(
+        refresh_token,
+        Some(REFRESH_TOKEN),
+        "{}: refresh token",
+        root.display()
+    );
+    assert_eq!(
+        tokens.expires_at,
+        Some(TOKEN_EXPIRES_AT),
+        "{}: token expiry",
+        root.display()
+    );
+    assert_eq!(tokens.scope, TOKEN_SCOPE, "{}: token scope", root.display());
 }

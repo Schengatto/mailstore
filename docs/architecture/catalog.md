@@ -126,7 +126,10 @@ blob file name, so the catalog stays valid if blob naming changes.
   `digest` is the primary key.
 - `credentials(account_id, password)`: one password per account, deleted with it.
 - `oauth_tokens(account_id, access_token, refresh_token, expires_at, scope)`: one token set
-  per account, deleted with it.
+  per account, deleted with it. `expires_at` is the access token expiry as unix seconds,
+  like `indexed_at`; `refresh_token` and `expires_at` are NULL when the provider sent none.
+  The catalog API is `save_oauth_tokens` (insert or replace), `oauth_tokens` and
+  `delete_oauth_tokens`; see `docs/architecture/oauth.md`.
 
 Index for the folder listing: `placements_by_folder ON placements(folder_id, message_id)`
 supplies the message ids of a folder. The listing sorts them by

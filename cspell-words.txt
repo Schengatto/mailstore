@@ -12,6 +12,7 @@ base16ct
 base64ct
 bcher
 behaviour
+behaviours
 blake
 bodyword
 bücher
@@ -43,7 +44,9 @@ fffd
 foreignkey
 fsync
 getrandom
+gocsp
 googlemail
+googleusercontent
 guida
 hashlib
 hkdf
@@ -77,6 +80,7 @@ newbody
 newsender
 newsubject
 newtype
+newtypes
 nocapture
 noclobber
 nofollow

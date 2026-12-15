@@ -1,7 +1,7 @@
 use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mailstore_core::{
     ArchiveAccess, CatalogSink, Clock, IdleTimeout, PreparedArchive, Protection, SinkArchive,
@@ -13,6 +13,26 @@ use mailstore_store::{AccountId, DeviceId, LockOwner, SystemWallClock};
 use mailstore_vault::RecoveryCode;
 
 use super::{CountingAnalyzer, account_with, inbox_with_messages, run_sync, start_server};
+
+pub const FOREIGN_DEVICE: &str = "0123456789abcdef0123456789abcdef";
+pub const FOREIGN_TOKEN: &str = "fedcba9876543210fedcba9876543210";
+pub const LONG_AGO_MS: u64 = 1_000;
+pub const LOCK_LOST_DEADLINE: Duration = Duration::from_secs(90);
+pub const POLL_STEP: Duration = Duration::from_millis(250);
+
+pub fn write_foreign_lock(root: &Path, heartbeat_at_ms: u64) {
+    let record = format!(
+        "{{\"format\":\"mailstore-lock\",\"version\":1,\"device_id\":\"{FOREIGN_DEVICE}\",\
+         \"pid\":4242,\"owner_token\":\"{FOREIGN_TOKEN}\",\"acquired_at_ms\":{LONG_AGO_MS},\
+         \"heartbeat_at_ms\":{heartbeat_at_ms}}}\n"
+    );
+    std::fs::write(root.join(".lock"), record).unwrap();
+}
+
+pub fn now_ms() -> u64 {
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    u64::try_from(elapsed.as_millis()).unwrap()
+}
 
 #[derive(Clone)]
 pub struct FakeClock {

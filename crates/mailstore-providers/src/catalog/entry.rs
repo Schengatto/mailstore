@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use serde::Deserialize;
@@ -15,6 +16,28 @@ pub struct Provider {
     pub imap: Option<ImapServer>,
     pub auth_methods: Vec<AuthMethod>,
     pub help_url: Option<String>,
+    #[cfg_attr(feature = "ipc", serde(skip_serializing), specta(skip))]
+    pub oauth: Option<OAuthEndpoints>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct OAuthEndpoints {
+    pub client: OAuthClientKind,
+    pub authorization_url: String,
+    pub token_url: String,
+    pub scopes: Vec<String>,
+    #[serde(default)]
+    pub authorization_parameters: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+pub enum OAuthClientKind {
+    #[serde(rename = "microsoft")]
+    Microsoft,
+    #[serde(rename = "google")]
+    Google,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

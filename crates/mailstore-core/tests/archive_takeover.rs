@@ -2,37 +2,18 @@
 mod support;
 
 use std::path::Path;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use mailstore_core::{
     CoreError, LockHolder, OpenCredential, OpenRequest, PreparedArchive, Protection, RootSource,
     maintenance,
 };
 use mailstore_store::StoreError;
-use support::archive::{create_archive, fake_clock_session, test_owner};
+use support::archive::{
+    FOREIGN_TOKEN, LOCK_LOST_DEADLINE, LONG_AGO_MS, POLL_STEP, create_archive, fake_clock_session,
+    now_ms, test_owner, write_foreign_lock,
+};
 use tempfile::TempDir;
-
-const FOREIGN_DEVICE: &str = "0123456789abcdef0123456789abcdef";
-const FOREIGN_TOKEN: &str = "fedcba9876543210fedcba9876543210";
-const LONG_AGO_MS: u64 = 1_000;
-const LOCK_LOST_DEADLINE: Duration = Duration::from_secs(90);
-const POLL_STEP: Duration = Duration::from_millis(250);
-
-#[cfg(test)]
-fn write_foreign_lock(root: &Path, heartbeat_at_ms: u64) {
-    let record = format!(
-        "{{\"format\":\"mailstore-lock\",\"version\":1,\"device_id\":\"{FOREIGN_DEVICE}\",\
-         \"pid\":4242,\"owner_token\":\"{FOREIGN_TOKEN}\",\"acquired_at_ms\":{LONG_AGO_MS},\
-         \"heartbeat_at_ms\":{heartbeat_at_ms}}}\n"
-    );
-    std::fs::write(root.join(".lock"), record).unwrap();
-}
-
-#[cfg(test)]
-fn now_ms() -> u64 {
-    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    u64::try_from(elapsed.as_millis()).unwrap()
-}
 
 #[cfg(test)]
 fn open_with_takeover(
