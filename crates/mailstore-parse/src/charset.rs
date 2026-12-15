@@ -14,7 +14,7 @@ pub fn decode_text(bytes: &[u8], declared_charset: Option<&str>) -> String {
 
 fn resolve_label(label: &str) -> Option<&'static Encoding> {
     let unquoted = label.trim().trim_matches(|c| c == '"' || c == '\'');
-    Encoding::for_label(unquoted.as_bytes())
+    Encoding::for_label_no_replacement(unquoted.as_bytes())
 }
 
 fn decode_utf8_with_fallback(bytes: &[u8]) -> String {

@@ -76,3 +76,8 @@ fn empty_input_gives_empty_string() {
     assert_eq!(decode_text(b"", None), "");
     assert_eq!(decode_text(b"", Some("iso-8859-1")), "");
 }
+
+#[test]
+fn replacement_label_falls_back_to_utf8() {
+    assert_eq!(decode_text(b"hello", Some("iso-2022-kr")), "hello");
+}

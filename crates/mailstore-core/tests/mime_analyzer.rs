@@ -1,7 +1,13 @@
+#[cfg(test)]
+mod support;
+
 use std::io::{self, Cursor, Read};
 
-use mailstore_core::MimeAnalyzer;
+use mailstore_core::{MimeAnalyzer, PageRequest, messages, search};
+use mailstore_imap_fake::FakeFolder;
 use mailstore_store::{MessageAnalyzer, MessageMetadata, MessageText, TextExtractor};
+use support::archive::sync_folder;
+use support::catalog_seed::{create_account, fixture};
 
 const MESSAGE_WITH_ATTACHMENT: &[u8] = b"From: alice@test.com\r\n\
 To: bob@test.com, carol@test.com\r\n\
@@ -15,6 +21,18 @@ Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
 --b\r\nContent-Type: application/pdf\r\n\
 Content-Disposition: attachment; filename=\"plan.pdf\"\r\n\r\npdf bytes\r\n\
 --b--\r\n";
+
+const HTML_ONLY_WITH_ATTACHMENT: &[u8] = b"From: alice@test.com\r\n\
+To: bob@test.com, carol@test.com\r\n\
+Subject: Island trip\r\n\
+Message-ID: <trip-1@test.com>\r\n\
+Date: Mon, 02 Jan 2023 03:04:05 +0000\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"outer\"\r\n\r\n\
+--outer\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>zanzibar</p>\r\n\
+--outer\r\nContent-Type: application/pdf\r\n\
+Content-Disposition: attachment; filename=\"trip.pdf\"\r\n\r\npdf bytes\r\n\
+--outer--\r\n";
 
 struct FailingReader;
 
@@ -66,4 +84,26 @@ fn garbage_bytes_give_defaults_without_panic() {
 
     assert_eq!(metadata, MessageMetadata::default());
     assert_eq!(text, MessageText::default());
+}
+
+#[tokio::test]
+async fn synced_message_is_analyzed_and_found_by_html_only_word() {
+    let mut fixture = fixture();
+    let access = fixture.session.archive().unwrap();
+    let account = create_account(&access);
+    let inbox = FakeFolder::new("INBOX", 7).with_message(1, HTML_ONLY_WITH_ATTACHMENT);
+
+    sync_folder(&access, account, inbox).await;
+
+    let request = PageRequest {
+        after: None,
+        limit: None,
+    };
+    let found = search::query(&access, "zanzibar", request).unwrap();
+    assert_eq!(found.items.len(), 1);
+    let detail = messages::get(&access, found.items[0].id).unwrap();
+    assert_eq!(detail.message_id.as_deref(), Some("<trip-1@test.com>"));
+    assert_eq!(detail.to_addresses, ["bob@test.com", "carol@test.com"]);
+    assert_eq!(detail.summary.sent_at, Some(1_672_628_645));
+    assert!(detail.summary.has_attachments);
 }

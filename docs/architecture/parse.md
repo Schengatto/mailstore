@@ -55,9 +55,11 @@ pub const MAX_INLINED_BYTES: usize;
 
 `decode_text(bytes, declared_charset)`:
 
-1. Resolve the declared label with `encoding_rs::Encoding::for_label`, after stripping
+1. Resolve the declared label with `encoding_rs::Encoding::for_label_no_replacement`, after stripping
    surrounding whitespace and quotes.
-2. An absent or unknown label means UTF-8.
+2. An absent, unknown or replacement label means UTF-8. The replacement labels
+   (`iso-2022-kr`, `iso-2022-cn`, `hz-gb-2312` and aliases) would otherwise decode the whole
+   text to a single U+FFFD.
 3. A declared non-UTF-8 charset decodes with that charset. It never retries.
 4. A UTF-8 decode (declared or assumed) of malformed bytes falls back to windows-1252 for the
    whole text. The trigger is malformed input, not a literal U+FFFD in valid UTF-8.
@@ -140,7 +142,9 @@ and nothing it produces is stored.
 - The parse crate has no `catch_unwind`, so tests see real panics. `MimeAnalyzer::analyze`
   wraps parse and summary in `std::panic::catch_unwind` and falls back to
   `(MessageMetadata::default(), MessageText::default())`. This only works while no Cargo
-  profile sets `panic = "abort"`. None does. Do not add one without changing the analyzer.
+  profile sets `panic = "abort"`. None does. Do not add one without changing the analyzer. Callers of `content()`, `attachments()` and
+  `attachment_bytes()` (MAIL-66, MAIL-39) must contain panics themselves, through
+  `std::panic::catch_unwind` or the `JoinError` of `tokio::task::spawn_blocking`.
 
 ## `MimeAnalyzer`
 

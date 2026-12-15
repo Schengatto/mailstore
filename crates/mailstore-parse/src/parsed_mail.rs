@@ -18,7 +18,6 @@ pub struct MessageSummary {
     pub body_text: String,
 }
 
-#[derive(Debug)]
 pub struct ParsedMail<'raw> {
     message: Option<Message<'raw>>,
 }

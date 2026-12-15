@@ -8,6 +8,7 @@ use mailstore_core::{
     TempAttachments, VaultSession,
 };
 use mailstore_imap::SyncReport;
+use mailstore_imap_fake::FakeFolder;
 use mailstore_store::{AccountId, DeviceId, LockOwner, SystemWallClock};
 use mailstore_vault::RecoveryCode;
 
@@ -66,6 +67,14 @@ pub async fn sync_inbox(
     account: AccountId,
     uids: RangeInclusive<u32>,
 ) -> SyncReport {
+    sync_folder(access, account, inbox_with_messages(7, uids)).await
+}
+
+pub async fn sync_folder(
+    access: &ArchiveAccess<'_>,
+    account: AccountId,
+    folder: FakeFolder,
+) -> SyncReport {
     let catalog = access.catalog().unwrap();
     let blobs = access.blobs();
     let analyzer = CountingAnalyzer::default();
@@ -75,6 +84,6 @@ pub async fn sync_inbox(
         blobs: &blobs,
     };
     let mut sink = CatalogSink::new(archive, &analyzer, &clock, account);
-    let server = start_server(account_with([inbox_with_messages(7, uids)])).await;
+    let server = start_server(account_with([folder])).await;
     run_sync(&server, &mut sink).await
 }
