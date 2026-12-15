@@ -28,7 +28,6 @@ fn decode_utf8_with_fallback(bytes: &[u8]) -> String {
         .into_owned()
 }
 
-#[allow(dead_code)]
 pub(crate) fn part_charset<'a>(part: &'a MessagePart<'_>) -> Option<&'a str> {
     part.content_type()?.attribute("charset")
 }

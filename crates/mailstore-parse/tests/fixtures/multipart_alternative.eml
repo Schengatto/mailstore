@@ -1,0 +1,16 @@
+From: sender@test.com
+To: receiver@test.com
+Subject: Multipart Test
+Date: Thu, 10 Apr 2026 12:00:00 +0200
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="boundary1"
+
+--boundary1
+Content-Type: text/plain; charset=utf-8
+
+Plain text body
+--boundary1
+Content-Type: text/html; charset=utf-8
+
+<html><body><b>HTML body</b></body></html>
+--boundary1--
