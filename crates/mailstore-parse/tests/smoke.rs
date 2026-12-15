@@ -15,6 +15,7 @@ const SEEDS: [u64; 3] = [
     0x2545_F491_4F6C_DD1D,
 ];
 const MUTATIONS_PER_SEED: usize = 2000;
+const MAX_MUTATIONS_PER_MUTANT: usize = 4;
 const MAX_SLICE_LENGTH: usize = 64;
 
 struct XorShift64(u64);
@@ -35,6 +36,16 @@ impl XorShift64 {
 
 fn mutate(original: &[u8], random: &mut XorShift64) -> Vec<u8> {
     let mut bytes = original.to_vec();
+    for _ in 0..=random.below(MAX_MUTATIONS_PER_MUTANT) {
+        apply_one_mutation(&mut bytes, random);
+    }
+    bytes
+}
+
+fn apply_one_mutation(bytes: &mut Vec<u8>, random: &mut XorShift64) {
+    if bytes.is_empty() {
+        return;
+    }
     let position = random.below(bytes.len());
     match random.below(5) {
         0 => bytes[position] ^= 1 << random.below(8),
@@ -49,7 +60,6 @@ fn mutate(original: &[u8], random: &mut XorShift64) -> Vec<u8> {
             bytes.splice(position..position, copy);
         }
     }
-    bytes
 }
 
 fn assert_attachment_indexes_are_sequential(observed: &common::Observation) {
