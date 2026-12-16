@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 30] = [
+const UNIT_ERRORS: [(IpcError, &str); 31] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -21,6 +21,7 @@ const UNIT_ERRORS: [(IpcError, &str); 30] = [
     (IpcError::AccountNotFound, "AccountNotFound"),
     (IpcError::FolderNotFound, "FolderNotFound"),
     (IpcError::MessageNotFound, "MessageNotFound"),
+    (IpcError::MessageUnparsable, "MessageUnparsable"),
     (IpcError::ArchiveUnavailable, "ArchiveUnavailable"),
     (IpcError::ArchiveNotEmpty, "ArchiveNotEmpty"),
     (IpcError::ArchiveNotFound, "ArchiveNotFound"),
@@ -59,6 +60,7 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::AccountNotFound => "AccountNotFound",
         IpcError::FolderNotFound => "FolderNotFound",
         IpcError::MessageNotFound => "MessageNotFound",
+        IpcError::MessageUnparsable => "MessageUnparsable",
         IpcError::ArchiveUnavailable => "ArchiveUnavailable",
         IpcError::ArchiveNotEmpty => "ArchiveNotEmpty",
         IpcError::ArchiveNotFound => "ArchiveNotFound",
@@ -185,6 +187,7 @@ fn core_errors_map_to_ipc_codes() {
     );
     assert_maps(CoreError::SyncAlreadyRunning, &IpcError::SyncAlreadyRunning);
     assert_maps(CoreError::SyncInProgress, &IpcError::SyncInProgress);
+    assert_maps(CoreError::MessageUnparsable, &IpcError::MessageUnparsable);
 }
 
 #[test]

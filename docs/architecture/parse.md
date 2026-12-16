@@ -159,6 +159,22 @@ and nothing it produces is stored.
 - The sync tests run on this analyzer, with a counting wrapper that checks it runs once per
   new digest.
 
+## Content view in core
+
+`mailstore_core::content` turns a stored message into a `ContentView`.
+
+- `read_message(access, id)` reads the blob of a message row into memory. An unknown row is
+  `MessageNotFound`. It runs under the session mutex.
+- `message_content(raw)` runs `ParsedMail::parse(..).content()` through
+  `mailstore_core::contained`, outside the mutex, then applies the caps below.
+- `contained` runs a closure on `tokio::task::spawn_blocking`. A panic surfaces as
+  `CoreError::MessageUnparsable`, so the caller never needs its own `catch_unwind`.
+- Caps: `MAX_VIEW_TEXT_BYTES` is 2 MiB and the text is cut on a UTF-8 character boundary
+  (`text_truncated`). `MAX_VIEW_HTML_BYTES` is 16 MiB: a larger HTML body becomes `None` with
+  `html_omitted`. `MAX_VIEW_ATTACHMENTS` is 1 000 and `attachments_omitted` counts the rest.
+- `maintenance::rebuild_search` rebuilds the full-text index with `MimeAnalyzer`. It fails
+  with `SyncInProgress` while a sync lease exists.
+
 ## Follow-ups
 
 - Inline CID parts that the HTML never references, or that are not inlined, are listed
@@ -168,8 +184,6 @@ and nothing it produces is stored.
 - Raw 8-bit header bytes (non-encoded Latin-1 subjects): apply the same fallback to headers.
 - Empty subject and sender are stored as `""`, not NULL. DTOs (MAIL-65) should treat both
   alike, or the store should map `""` to NULL.
-- MAIL-66: run `analyze` off the async runtime thread (`spawn_blocking`) if large messages
-  stall the sync, and decide a size limit for the content view.
 - Coverage-guided fuzzing (`cargo-fuzz`, nightly job on the Linux runner), outside the CI
   gate.
 - Store sender display names if the UI needs them. This is a schema change.

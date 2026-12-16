@@ -68,6 +68,7 @@ pub enum IpcError {
     AccountNotFound,
     FolderNotFound,
     MessageNotFound,
+    MessageUnparsable,
     ArchiveUnavailable,
     ArchiveNotEmpty,
     ArchiveNotFound,

@@ -44,6 +44,7 @@ impl From<CoreError> for IpcError {
             CoreError::AccountNotFound => Self::AccountNotFound,
             CoreError::FolderNotFound => Self::FolderNotFound,
             CoreError::MessageNotFound => Self::MessageNotFound,
+            CoreError::MessageUnparsable => Self::MessageUnparsable,
             CoreError::Store(store_error) => Self::from(store_error),
             CoreError::Vault(vault_error) => Self::from(vault_error),
             CoreError::TempStorage(_) => Self::TempStorageFailed,

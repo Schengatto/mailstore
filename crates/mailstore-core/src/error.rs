@@ -23,6 +23,8 @@ pub enum CoreError {
     FolderNotFound,
     #[error("message not found")]
     MessageNotFound,
+    #[error("the message could not be parsed")]
+    MessageUnparsable,
     #[error("a sync is already running for this account")]
     SyncAlreadyRunning,
     #[error("the operation is not allowed while a sync is running")]
