@@ -12,6 +12,7 @@ const MARK: FolderMark = FolderMark {
     uid_next: 2,
 };
 
+#[cfg(test)]
 fn seed_folder(catalog: &Catalog<'_>) -> FolderId {
     let account = catalog
         .add_account(&NewAccount {
@@ -31,6 +32,7 @@ fn digest(seed: u8) -> MessageDigest {
     MessageDigest::from_bytes([seed; 32])
 }
 
+#[cfg(test)]
 fn write_message(catalog: &Catalog<'_>, folder: FolderId, seed: u8, hold: Duration) {
     let message_ref = MessageRef {
         digest: digest(seed),

@@ -16,6 +16,7 @@ const ACCOUNT: NewAccount<'static> = NewAccount {
     username: "user@example.test",
 };
 
+#[cfg(test)]
 fn new_catalog() -> (TempDir, Catalog<'static>) {
     let root = tempfile::tempdir().unwrap();
     let catalog = Catalog::create(root.path(), CatalogKey::Plaintext).unwrap();
@@ -31,6 +32,7 @@ fn tokens() -> OAuthTokenRecord {
     )
 }
 
+#[cfg(test)]
 fn account_count(root: &TempDir) -> i64 {
     let connection = Connection::open(root.path().join("catalog.db")).unwrap();
     connection

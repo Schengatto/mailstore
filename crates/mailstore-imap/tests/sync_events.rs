@@ -18,6 +18,7 @@ fn inbox_with_uids(uids: impl Iterator<Item = u32>) -> FakeFolder {
     })
 }
 
+#[cfg(test)]
 async fn sync_inbox(
     message_count: u32,
     faults: impl Iterator<Item = Fault>,

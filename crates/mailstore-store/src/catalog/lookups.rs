@@ -39,7 +39,6 @@ impl Catalog<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::catalog::writes::tests::{message_ref, place, record, seed_folder, text_with_body};
 
     #[test]
