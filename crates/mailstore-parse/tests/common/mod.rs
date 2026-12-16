@@ -1,7 +1,7 @@
-use mailstore_parse::{AttachmentInfo, MessageContent, MessageSummary, ParsedMail};
+use mailstore_parse::{AttachmentInfo, MailSummary, MessageContent, ParsedMail};
 
 pub struct Observation {
-    pub summary: MessageSummary,
+    pub summary: MailSummary,
     pub content: MessageContent,
     pub attachments: Vec<AttachmentInfo>,
     pub first_attachment_bytes: Option<Vec<u8>>,

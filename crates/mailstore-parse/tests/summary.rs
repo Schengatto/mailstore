@@ -1,6 +1,6 @@
-use mailstore_parse::{MAX_BODY_TEXT_BYTES, MessageSummary, ParsedMail};
+use mailstore_parse::{MAX_BODY_TEXT_BYTES, MailSummary, ParsedMail};
 
-fn summarize(raw: &[u8]) -> MessageSummary {
+fn summarize(raw: &[u8]) -> MailSummary {
     ParsedMail::parse(raw).summary()
 }
 
@@ -90,5 +90,5 @@ fn body_over_cap_is_truncated_on_char_boundary() {
 
 #[test]
 fn empty_input_gives_default_summary() {
-    assert_eq!(ParsedMail::parse(b"").summary(), MessageSummary::default());
+    assert_eq!(ParsedMail::parse(b"").summary(), MailSummary::default());
 }

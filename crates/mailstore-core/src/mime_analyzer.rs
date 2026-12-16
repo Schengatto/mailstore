@@ -1,7 +1,7 @@
 use std::io::{self, Read};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use mailstore_parse::{MessageSummary, ParsedMail};
+use mailstore_parse::{MailSummary, ParsedMail};
 use mailstore_store::{MessageAnalyzer, MessageMetadata, MessageText, TextExtractor};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -22,7 +22,7 @@ impl TextExtractor for MimeAnalyzer {
     }
 }
 
-fn split(summary: MessageSummary) -> (MessageMetadata, MessageText) {
+fn split(summary: MailSummary) -> (MessageMetadata, MessageText) {
     let metadata = MessageMetadata {
         message_id: summary.message_id,
         to_addresses: summary.to_addresses,

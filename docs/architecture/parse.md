@@ -22,7 +22,7 @@ pub struct ParsedMail<'raw> { /* private */ }
 
 impl<'raw> ParsedMail<'raw> {
     pub fn parse(raw: &'raw [u8]) -> Self;
-    pub fn summary(&self) -> MessageSummary;
+    pub fn summary(&self) -> MailSummary;
     pub fn content(&self) -> MessageContent;
     pub fn attachments(&self) -> Vec<AttachmentInfo>;
     pub fn attachment_bytes(&self, index: usize) -> Option<Cow<'_, [u8]>>;
@@ -35,9 +35,9 @@ pub const MAX_INLINED_BYTES: usize;
 ```
 
 - `parse` never fails and never returns an error. Input that is not a message yields a
-  `ParsedMail` whose accessors return defaults: an empty `MessageSummary`, an empty
+  `ParsedMail` whose accessors return defaults: an empty `MailSummary`, an empty
   `MessageContent`, no attachments and `None` bytes.
-- `MessageSummary` has `message_id`, `subject`, `from_address`, `to_addresses`,
+- `MailSummary` has `message_id`, `subject`, `from_address`, `to_addresses`,
   `cc_addresses`, `sent_at`, `has_attachments` and `body_text`. Its `Default` is empty.
 - `MessageContent` has `body_text`, `body_html: Option<String>` and `attachments`. It is for
   the content view. It is computed on demand and never stored.
@@ -70,7 +70,7 @@ windows-1252, as a browser would. Header encoded-words (`=?charset?...?=`) are d
 
 ## Summary mapping
 
-`ParsedMail::summary` fills `MessageSummary`. `MimeAnalyzer` splits it into `MessageMetadata`
+`ParsedMail::summary` fills `MailSummary`. `MimeAnalyzer` splits it into `MessageMetadata`
 and `MessageText`.
 
 | Field                          | Source                                                                           | Notes                                                                                  |

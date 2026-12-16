@@ -11,4 +11,4 @@ pub use attachments::AttachmentInfo;
 pub use charset::decode_text;
 pub use content::MessageContent;
 pub use limits::{MAX_BODY_TEXT_BYTES, MAX_INLINED_BYTES};
-pub use parsed_mail::{MessageSummary, ParsedMail};
+pub use parsed_mail::{MailSummary, ParsedMail};

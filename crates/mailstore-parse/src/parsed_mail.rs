@@ -7,7 +7,7 @@ use crate::content::{self, MessageContent};
 use crate::{body, headers};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MessageSummary {
+pub struct MailSummary {
     pub message_id: Option<String>,
     pub subject: String,
     pub from_address: String,
@@ -29,11 +29,11 @@ impl<'raw> ParsedMail<'raw> {
         }
     }
 
-    pub fn summary(&self) -> MessageSummary {
+    pub fn summary(&self) -> MailSummary {
         let Some(message) = &self.message else {
-            return MessageSummary::default();
+            return MailSummary::default();
         };
-        MessageSummary {
+        MailSummary {
             message_id: headers::message_id(message),
             subject: headers::subject(message),
             from_address: headers::from_address(message),
