@@ -11,6 +11,7 @@ use crate::temp_attachments::TempAttachments;
 use crate::unlocked_vault::UnlockedVault;
 
 mod archive;
+mod sync;
 
 use archive::PendingTakeover;
 
@@ -30,6 +31,7 @@ pub struct VaultSession<C: Clock> {
     state: SessionState,
     remembered: Option<RememberedArchive>,
     pending_takeover: Option<PendingTakeover>,
+    next_lease_id: u64,
 }
 
 fn release_archive(state: SessionState) -> Result<(), CoreError> {
@@ -49,6 +51,7 @@ impl<C: Clock> VaultSession<C> {
             state: SessionState::Locked,
             remembered: None,
             pending_takeover: None,
+            next_lease_id: 0,
         }
     }
 

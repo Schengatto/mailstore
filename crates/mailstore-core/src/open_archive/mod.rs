@@ -6,10 +6,12 @@ use mailstore_vault::{VaultHeader, VaultMode};
 
 use crate::error::CoreError;
 use crate::lock_heartbeat::{SharedArchiveLock, lock_recovering_poison, spawn_lock_heartbeat};
+use crate::sync::SyncRegistry;
 use crate::unlocked_vault::UnlockedVault;
 
 mod access;
 mod create;
+mod leases;
 mod password;
 mod prepare;
 
@@ -22,10 +24,12 @@ pub struct OpenArchive {
     root: PathBuf,
     header: VaultHeader,
     lock: SharedArchiveLock<SystemWallClock>,
+    syncs: SyncRegistry,
 }
 
 impl OpenArchive {
     pub(crate) fn release(self) -> Result<(), CoreError> {
+        self.syncs.revoke_all();
         Ok(lock_recovering_poison(&self.lock).release_in_place()?)
     }
 
@@ -79,6 +83,7 @@ impl PreparedArchive {
             root: root.to_path_buf(),
             header,
             lock,
+            syncs: SyncRegistry::default(),
         };
         Ok(Self { vault, archive })
     }

@@ -61,6 +61,7 @@ pub fn update(
 pub fn delete(access: &ArchiveAccess<'_>, id: AccountId) -> Result<(), CoreError> {
     let catalog = access.catalog()?;
     find_record(&catalog, id)?;
+    access.ensure_account_idle(id)?;
     access.ensure_writable()?;
     catalog.delete_account(id)?;
     Ok(())

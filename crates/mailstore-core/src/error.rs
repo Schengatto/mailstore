@@ -22,6 +22,10 @@ pub enum CoreError {
     FolderNotFound,
     #[error("message not found")]
     MessageNotFound,
+    #[error("a sync is already running for this account")]
+    SyncAlreadyRunning,
+    #[error("the operation is not allowed while a sync is running")]
+    SyncInProgress,
     #[error(transparent)]
     Store(#[from] mailstore_store::StoreError),
     #[error(transparent)]

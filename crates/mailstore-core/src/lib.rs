@@ -15,6 +15,7 @@ mod paging;
 pub mod search;
 mod session;
 pub mod settings;
+mod sync;
 mod temp_attachments;
 mod unlocked_vault;
 mod watchdog;
@@ -41,6 +42,7 @@ pub use open_archive::{
 };
 pub use paging::{DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page, PageRequest, page_limit};
 pub use session::VaultSession;
+pub use sync::{LeaseGuard, LeaseId, LeaseState, SyncLease};
 pub use temp_attachments::TempAttachments;
 pub use unlocked_vault::UnlockedVault;
 pub use watchdog::{SharedSession, lock_shared_session, spawn_idle_watchdog};

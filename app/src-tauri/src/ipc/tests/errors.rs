@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 22] = [
+const UNIT_ERRORS: [(IpcError, &str); 24] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -33,6 +33,8 @@ const UNIT_ERRORS: [(IpcError, &str); 22] = [
     (IpcError::SessionUnavailable, "SessionUnavailable"),
     (IpcError::ReauthorizationRequired, "ReauthorizationRequired"),
     (IpcError::OAuthFailed, "OAuthFailed"),
+    (IpcError::SyncAlreadyRunning, "SyncAlreadyRunning"),
+    (IpcError::SyncInProgress, "SyncInProgress"),
 ];
 
 fn code_of(error: &IpcError) -> &'static str {
@@ -61,6 +63,8 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::SessionUnavailable => "SessionUnavailable",
         IpcError::ReauthorizationRequired => "ReauthorizationRequired",
         IpcError::OAuthFailed => "OAuthFailed",
+        IpcError::SyncAlreadyRunning => "SyncAlreadyRunning",
+        IpcError::SyncInProgress => "SyncInProgress",
     }
 }
 
@@ -164,6 +168,8 @@ fn core_errors_map_to_ipc_codes() {
         CoreError::OAuth(OAuthError::InvalidGrant),
         &IpcError::OAuthFailed,
     );
+    assert_maps(CoreError::SyncAlreadyRunning, &IpcError::SyncAlreadyRunning);
+    assert_maps(CoreError::SyncInProgress, &IpcError::SyncInProgress);
 }
 
 #[test]

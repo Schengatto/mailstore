@@ -49,6 +49,8 @@ impl From<CoreError> for IpcError {
             CoreError::TempStorage(_) => Self::TempStorageFailed,
             CoreError::ReauthorizationRequired => Self::ReauthorizationRequired,
             CoreError::OAuth(_) => Self::OAuthFailed,
+            CoreError::SyncAlreadyRunning => Self::SyncAlreadyRunning,
+            CoreError::SyncInProgress => Self::SyncInProgress,
         }
     }
 }

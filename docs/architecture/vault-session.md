@@ -46,8 +46,38 @@ vault header, shared archive lock). The vault-only constructors `unlock_encrypte
   `unlock_encrypted`: it is derived into subkeys and dropped inside that function.
 - The temp attachment directory, with every file in it.
 
-Lock order: it drops the keys first, then releases the archive lock, then removes the temp
-directory, and returns the first error. The state is already Locked when it returns.
+Lock order: it revokes every sync lease first, then drops the session's keys, then releases
+the archive lock, then removes the temp directory, and returns the first error. The state is
+already Locked when it returns.
+
+## Sync leases
+
+`begin_sync(account)` returns a `SyncLease`: an owned, movable value that the sync task keeps
+for its whole run. The `OpenArchive` holds a registry with one entry per account.
+
+- One lease per account: a second `begin_sync` fails with `SyncAlreadyRunning`. Two accounts
+  can sync together. An unknown account fails with `AccountNotFound`; a locked session with
+  `VaultLocked`.
+- `LeaseId` comes from a per-session counter that survives `lock()`. `end_sync(id)` removes
+  the entry only when the id matches, so a stale `end_sync` from a revoked lease cannot end a
+  newer one.
+- The lease owns a clone of the vault (its subkeys are shared through an `Arc`), the archive
+  root and the shared archive lock. Its writes go through `SyncLease::enter()`, which takes
+  the lease gate, returns `VaultLocked` once the lease is revoked, and checks the archive lock
+  (`ArchiveLockLost`). The returned `LeaseGuard` holds the gate: a commit runs inside it.
+- Lock order: session mutex, then lease gate. `lock()` and `OpenArchive::release` cancel each
+  lease, take its gate (so an open commit finishes first), set it `Revoked`, and only then
+  release the archive lock. A revoked lease cannot write, even though it still holds the keys.
+- The keys held by the lease outlive the session lock until the sync task unwinds and drops
+  the lease. Only the session's own copy is dropped at once; the `SecretBox` zeroizes when
+  the last clone goes.
+- `cancel_sync(account)` cancels that account's lease token and is a no-op without a lease
+  (`VaultLocked` while locked).
+
+Maintenance guards: `maintenance::vacuum` fails with `SyncInProgress` while any lease exists.
+`accounts::delete`, `folders::delete` and `messages::purge_folder` fail with `SyncInProgress`
+when the account (for folders, the folder's account) has a lease. Other accounts are not
+affected.
 
 ## Idle timeout
 

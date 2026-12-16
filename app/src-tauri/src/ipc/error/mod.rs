@@ -81,4 +81,6 @@ pub enum IpcError {
     SessionUnavailable,
     ReauthorizationRequired,
     OAuthFailed,
+    SyncAlreadyRunning,
+    SyncInProgress,
 }

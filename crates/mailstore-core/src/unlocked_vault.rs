@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use mailstore_store::{BlobSealing, CatalogKey};
 use mailstore_vault::{
     ArchiveId, Credential, Dek, Subkeys, VaultHeader, VaultMode, derive_subkeys,
@@ -5,10 +7,10 @@ use mailstore_vault::{
 
 use crate::error::CoreError;
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct UnlockedVault {
     archive_id: ArchiveId,
-    subkeys: Option<Subkeys>,
+    subkeys: Option<Arc<Subkeys>>,
 }
 
 impl UnlockedVault {
@@ -24,7 +26,7 @@ impl UnlockedVault {
         let subkeys = derive_subkeys(dek, header.archive_id())?;
         Ok(Self {
             archive_id: *header.archive_id(),
-            subkeys: Some(subkeys),
+            subkeys: Some(Arc::new(subkeys)),
         })
     }
 
@@ -43,7 +45,7 @@ impl UnlockedVault {
     }
 
     pub fn subkeys(&self) -> Option<&Subkeys> {
-        self.subkeys.as_ref()
+        self.subkeys.as_deref()
     }
 
     pub fn blob_sealing(&self) -> BlobSealing<'_> {

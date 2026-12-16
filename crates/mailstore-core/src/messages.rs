@@ -61,7 +61,8 @@ pub fn delete(access: &ArchiveAccess<'_>, message: MessageRowId) -> Result<(), C
 
 pub fn purge_folder(access: &ArchiveAccess<'_>, folder: FolderId) -> Result<u64, CoreError> {
     let catalog = access.catalog()?;
-    find_folder(&catalog, folder)?;
+    let entry = find_folder(&catalog, folder)?;
+    access.ensure_account_idle(entry.account)?;
     access.ensure_writable()?;
     let digests = catalog.purge_folders(folder, false)?;
     Ok(remove_blobs(access, &catalog, &digests))

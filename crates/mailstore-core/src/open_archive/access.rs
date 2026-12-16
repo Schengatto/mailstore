@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use mailstore_store::{BlobStore, Catalog};
+use mailstore_store::{AccountId, BlobStore, Catalog};
 use mailstore_vault::VaultHeader;
 
 use super::OpenArchive;
@@ -27,6 +27,20 @@ impl<'a> ArchiveAccess<'a> {
 
     pub fn ensure_writable(&self) -> Result<(), CoreError> {
         self.archive.ensure_held()
+    }
+
+    pub(crate) fn ensure_no_sync(&self) -> Result<(), CoreError> {
+        if self.archive.syncs.is_busy() {
+            return Err(CoreError::SyncInProgress);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn ensure_account_idle(&self, account: AccountId) -> Result<(), CoreError> {
+        if self.archive.syncs.is_syncing(account) {
+            return Err(CoreError::SyncInProgress);
+        }
+        Ok(())
     }
 
     pub fn header(&self) -> &'a VaultHeader {

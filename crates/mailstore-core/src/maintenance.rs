@@ -43,6 +43,7 @@ pub fn integrity(access: &ArchiveAccess<'_>) -> Result<IntegrityReport, CoreErro
 }
 
 pub fn vacuum(access: &ArchiveAccess<'_>) -> Result<(), CoreError> {
+    access.ensure_no_sync()?;
     access.ensure_writable()?;
     access.catalog()?.vacuum()?;
     Ok(())
