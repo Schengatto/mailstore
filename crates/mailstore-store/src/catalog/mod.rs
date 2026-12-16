@@ -10,6 +10,7 @@ mod accounts;
 mod folders;
 mod key;
 mod keyed_connection;
+mod lookups;
 mod maintenance;
 mod message_refs;
 mod messages;

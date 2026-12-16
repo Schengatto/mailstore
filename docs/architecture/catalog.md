@@ -51,6 +51,7 @@ Applied after keying, on every connection:
 | `synchronous`  | `FULL`   | A committed change survives power loss.                                                                                                                   |
 | `foreign_keys` | `ON`     | The cascades in the schema depend on it. SQLite defaults to off.                                                                                          |
 | `temp_store`   | `MEMORY` | Temporary tables and indexes never reach disk in clear text.                                                                                              |
+| `busy_timeout` | `5000`   | A second connection waits up to 5 s for the write lock instead of failing at once.                                                                        |
 
 `journal_mode=DELETE` returns a row, so it runs as a query.
 
@@ -317,14 +318,27 @@ for a row that does not exist.
 
 ### Batch
 
-`begin_batch() -> CatalogBatch` opens one SQLite transaction on the catalog connection. Every
-call below runs inside it.
+`begin_batch() -> CatalogBatch` opens one `BEGIN IMMEDIATE` transaction on the catalog
+connection, so the write lock is taken at once and `busy_timeout` applies. A deferred
+transaction would fail a read-to-write upgrade with `SQLITE_BUSY` without waiting. Every call
+below runs inside the batch.
 
 Open one batch at a time, and make no other write through the same `Catalog` while a batch is
-open. A sync keeps its batch open across up to 50 network fetches. Any other write in that
-window (a user tombstone, a rebuild, a second `begin_batch`) runs inside the sync's
-transaction: it is rolled back with it, or fails with "cannot start a transaction within a
-transaction". Callers that share a `Catalog` must serialize access to it.
+open. Any other write in that window (a user tombstone, a rebuild, a second `begin_batch`) runs
+inside the batch's transaction: it is rolled back with it, or fails with "cannot start a
+transaction within a transaction". Callers that share a `Catalog` must serialize access to it.
+
+The sync does not keep a batch open across network time. `CatalogSink` reads with the plain
+methods below while it fetches, queues its writes, and opens the batch only to write the queue
+and the watermark, so the lock is held for milliseconds. Another connection (another account's
+sync, a settings write) can begin a batch between two of the sync's batches.
+
+Plain reads on `Catalog`, outside any batch:
+
+- `message_row_id(&MessageDigest) -> Option<MessageRowId>` finds a committed message row.
+- `placement_exists(MessageRowId, FolderId, uid) -> bool` says whether a placement is stored.
+- `message_ref(MessageRowId) -> Option<MessageRef>` returns the digest and length of a row.
+- `tombstones()` is also usable outside a batch.
 
 - `tombstones()` returns a `CatalogTombstones` over the same transaction.
 - `message_id(&MessageDigest) -> Option<MessageRowId>` finds an existing message row by digest
@@ -379,6 +393,9 @@ Only core builds these inputs.
   `username` and `last_sync_at`. It never holds the password.
 - `update_account(id, &AccountChanges) -> bool` rewrites `display_name`, `host`, `port`,
   `use_tls` and `username`. `false` means the row does not exist. The provider is immutable.
+- `credential(id) -> Option<SecretString>` reads the stored password.
+- `create_oauth_account(&NewAccount, &OAuthTokenRecord) -> AccountId` inserts the `accounts`
+  row and the `oauth_tokens` row in one transaction.
 - `set_credential(id, password)` inserts or replaces the password.
 - `delete_account(id) -> bool` deletes the row. `folders`, `placements`, `credentials` and
   `oauth_tokens` go by `ON DELETE CASCADE`. `messages` rows stay.

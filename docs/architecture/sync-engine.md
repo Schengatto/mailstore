@@ -172,21 +172,32 @@ in the folder walk and are folded into the report by `commit_batch` and `complet
 
 `crates/mailstore-core/src/catalog_sink/mod.rs`, `archiver.rs`:
 
-1. `folder_cursor` drops any open batch (rollback), then `Catalog::folder_record`
-   (`mod.rs:80-94`).
-2. `archive_message` begins a batch if none is open (`mod.rs:54-59`, `mod.rs:96-117`), then:
-   1. `BlobStore::put` with `batch.tombstones()`. A tombstoned digest returns `Tombstoned` and
-      `Skipped` with no row (`archiver.rs:41-49`).
-   2. Look up the message row by digest. When it exists, the analyzer is not called
-      (`archiver.rs:71-73`). Otherwise `MessageAnalyzer::analyze`, then `record_message`
-      (`archiver.rs:74-86`).
-   3. `record_placement` (`archiver.rs:51-62`).
-      A failure drops the batch, which rolls it back.
-3. `commit_batch` runs `CatalogBatch::commit` with the cursor as `FolderMark`
-   (`mod.rs:119-125`).
-4. `complete_folder` runs `CatalogBatch::complete`, which also removes old-UIDVALIDITY
-   placements replaced by a new-UIDVALIDITY one (`mod.rs:127-133`).
-5. `mark_account_synced` sets `accounts.last_sync_at`, outside any batch (`mod.rs:135-140`).
+The sink holds no transaction between calls. `archive_message` reads the catalog with plain
+reads and queues its writes in `PendingWrites` (`pending.rs`). `commit_batch` and
+`complete_folder` open one `IMMEDIATE` batch, write the queue and the watermark, and commit,
+so the write lock lasts milliseconds and another account's sync or a UI write is not blocked
+for network time.
+
+1. `folder_cursor` clears the queue, then `Catalog::folder_record`.
+2. `archive_message`, with no transaction:
+   1. `BlobStore::put` with `Catalog::tombstones()`. A tombstoned digest returns `Tombstoned`
+      and `Skipped`, and queues nothing.
+   2. Decide `Added` or `Known` from the queue first (a digest queued earlier in this folder
+      is `Known`), then from `Catalog::message_row_id`. When the message is known, the analyzer
+      is not called. Otherwise `MessageAnalyzer::analyze` and the message is queued.
+   3. Decide `Added` or `Updated` for the placement with `Catalog::placement_exists` and queue
+      the placement. A message queued in this folder has no stored placement, so it is `Added`.
+   4. A cursor that does not match the open folder fails the call and clears the queue.
+3. `commit_batch` begins the batch, writes the queued messages and then the placements, and
+   runs `CatalogBatch::commit` with the cursor as `FolderMark`. An empty queue still writes
+   the watermark.
+4. `complete_folder` does the same with `CatalogBatch::complete`, which also removes
+   old-UIDVALIDITY placements replaced by a new-UIDVALIDITY one.
+5. `mark_account_synced` sets `accounts.last_sync_at`, outside any batch.
+
+The outcome is decided by a read before the commit. If two accounts archive the same new digest
+at the same moment, both may count it as `Added`. Only the report counters are affected:
+`record_message` finds the row by digest, so the catalog holds one row.
 
 The production `MessageAnalyzer` is `mailstore_core::MimeAnalyzer` (see `parse.md`). The
 sync tests run on it, wrapped in a counter that checks it runs once per new digest.
