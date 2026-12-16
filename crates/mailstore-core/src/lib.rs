@@ -28,6 +28,10 @@ pub use access_tokens::{AccessTokens, REFRESH_MARGIN, SessionTokenVault, TokenVa
 pub use catalog_sink::{CatalogSink, SinkArchive};
 pub use clock::{Clock, SystemClock};
 pub use contained::contained;
+pub use content::{
+    AttachmentInfo, ContentView, MAX_VIEW_ATTACHMENTS, MAX_VIEW_HTML_BYTES, MAX_VIEW_TEXT_BYTES,
+    message_content, read_message,
+};
 pub use error::CoreError;
 pub use idle_timeout::IdleTimeout;
 pub use imap_failure::ImapFailure;

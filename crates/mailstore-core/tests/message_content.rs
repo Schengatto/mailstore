@@ -57,6 +57,17 @@ Content-Disposition: inline\r\n\r\niVBORw0KGgo=\r\n--inner--\r\n\
 }
 
 #[tokio::test]
+async fn debug_output_does_not_contain_message_content() {
+    let raw = b"Subject: s\r\nContent-Type: text/html\r\n\r\n<p>secret-body-marker</p>".to_vec();
+
+    let view = message_content(raw).await.unwrap();
+    let printed = format!("{view:?}");
+
+    assert!(!printed.contains("secret-body-marker"));
+    assert!(printed.contains("body_text_bytes"));
+}
+
+#[tokio::test]
 async fn text_at_exact_cap_is_not_truncated() {
     let view = message_content(plain_message(&"a".repeat(MAX_VIEW_TEXT_BYTES)))
         .await
