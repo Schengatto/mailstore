@@ -104,12 +104,12 @@ impl AccountInput<'_> {
         };
         require_secret(InputField::Password, self.password, MAX_PASSWORD_BYTES)?;
         let (display_name, username) = require_names(self.display_name, self.username)?;
-        Ok(NewAccountDraft {
-            provider_id: provider.id.clone(),
-            display_name: display_name.to_owned(),
-            username: username.to_owned(),
+        Ok(NewAccountDraft::new(
+            provider,
             endpoint,
-        })
+            display_name,
+            username,
+        ))
     }
 }
 

@@ -1,14 +1,11 @@
-use std::num::NonZeroU16;
-
-use mailstore_imap::{ServerEndpoint, TlsMode};
+use mailstore_imap::ServerEndpoint;
 use mailstore_store::{AccountId, AccountRecord};
 use secrecy::SecretString;
 
 use super::lease::SyncLease;
-use crate::accounts::find_record;
+use crate::accounts::{find_record, server_endpoint};
 use crate::clock::Clock;
 use crate::error::CoreError;
-use crate::input::InputField;
 use crate::session::VaultSession;
 
 pub struct SyncAccount {
@@ -57,18 +54,8 @@ fn sync_account_from(
     record: AccountRecord,
     password: Option<SecretString>,
 ) -> Result<SyncAccount, CoreError> {
-    let port = NonZeroU16::new(record.port).ok_or(CoreError::InvalidInput(InputField::Port))?;
-    let tls_mode = if record.use_tls {
-        TlsMode::Tls
-    } else {
-        TlsMode::StartTls
-    };
     Ok(SyncAccount {
-        endpoint: ServerEndpoint {
-            host: record.host,
-            port,
-            tls_mode,
-        },
+        endpoint: server_endpoint(&record.host, record.port, record.use_tls)?,
         username: record.username,
         password,
         provider_id: record.provider_id,
@@ -77,7 +64,10 @@ fn sync_account_from(
 
 #[cfg(test)]
 mod tests {
+    use mailstore_imap::TlsMode;
+
     use super::*;
+    use crate::input::InputField;
 
     fn record(port: u16, use_tls: bool) -> AccountRecord {
         AccountRecord {

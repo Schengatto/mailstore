@@ -9,6 +9,7 @@ mod draft;
 mod input;
 mod view;
 
+pub(crate) use draft::{NewAccountDraft, server_endpoint};
 pub use input::{AccountInput, AccountUpdate, Security, ServerInput};
 pub(crate) use input::{find_provider, require_names};
 pub use view::AccountSummary;

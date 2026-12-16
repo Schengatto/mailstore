@@ -1,11 +1,11 @@
-use std::num::NonZeroU16;
-
-use mailstore_imap::{ServerEndpoint, TlsMode};
-use mailstore_providers::{AuthMethod, ImapServer, Provider, ProviderCatalog};
-use mailstore_store::{AccountId, NewAccount};
+use mailstore_imap::ServerEndpoint;
+use mailstore_providers::{AuthMethod, Provider, ProviderCatalog};
+use mailstore_store::AccountId;
 
 use super::OAuthLoginRequest;
-use crate::accounts::{find_provider, find_record, require_names};
+use crate::accounts::{
+    AccountSummary, NewAccountDraft, find_provider, find_record, require_names, server_endpoint,
+};
 use crate::clock::Clock;
 use crate::error::CoreError;
 use crate::input::InputField;
@@ -20,31 +20,8 @@ pub(super) struct SignInPlan {
 }
 
 pub(super) enum SaveTarget {
-    New(NewOAuthAccount),
-    Existing(AccountId),
-}
-
-pub(super) struct NewOAuthAccount {
-    provider_id: String,
-    display_name: String,
-    username: String,
-    host: String,
-    port: u16,
-    use_tls: bool,
-}
-
-impl NewOAuthAccount {
-    pub(super) fn as_new_account(&self) -> NewAccount<'_> {
-        NewAccount {
-            provider_id: &self.provider_id,
-            display_name: &self.display_name,
-            kind: &self.provider_id,
-            host: &self.host,
-            port: self.port,
-            use_tls: self.use_tls,
-            username: &self.username,
-        }
-    }
+    New(NewAccountDraft),
+    Existing(AccountSummary),
 }
 
 pub(super) fn plan_sign_in<C: Clock>(
@@ -78,29 +55,13 @@ fn plan_new(
         .as_ref()
         .ok_or(CoreError::InvalidInput(InputField::Server))?;
     let (display_name, username) = require_names(display_name, username)?;
-    let account = new_account(provider, imap, display_name, username);
+    let draft = NewAccountDraft::of_provider(provider, imap, display_name, username);
     Ok(SignInPlan {
         provider: provider.clone(),
-        username: account.username.clone(),
-        endpoint: server_endpoint(&account.host, account.port, account.use_tls)?,
-        target: SaveTarget::New(account),
+        username: draft.username.clone(),
+        endpoint: draft.server_endpoint()?,
+        target: SaveTarget::New(draft),
     })
-}
-
-fn new_account(
-    provider: &Provider,
-    imap: &ImapServer,
-    display_name: &str,
-    username: &str,
-) -> NewOAuthAccount {
-    NewOAuthAccount {
-        provider_id: provider.id.clone(),
-        display_name: display_name.to_owned(),
-        username: username.to_owned(),
-        host: imap.host.clone(),
-        port: imap.port.get(),
-        use_tls: imap.security == mailstore_providers::TlsMode::Tls,
-    }
 }
 
 fn plan_existing(
@@ -120,8 +81,8 @@ fn plan_existing(
     Ok(SignInPlan {
         provider: provider.clone(),
         endpoint: server_endpoint(&record.host, record.port, record.use_tls)?,
-        username: record.username,
-        target: SaveTarget::Existing(account),
+        username: record.username.clone(),
+        target: SaveTarget::Existing(AccountSummary::from(record)),
     })
 }
 
@@ -133,18 +94,4 @@ fn require_oauth_login(provider: &Provider) -> Result<(), CoreError> {
     } else {
         Err(CoreError::InvalidInput(InputField::AuthMethod))
     }
-}
-
-fn server_endpoint(host: &str, port: u16, implicit_tls: bool) -> Result<ServerEndpoint, CoreError> {
-    let port = NonZeroU16::new(port).ok_or(CoreError::InvalidInput(InputField::Port))?;
-    let tls_mode = if implicit_tls {
-        TlsMode::Tls
-    } else {
-        TlsMode::StartTls
-    };
-    Ok(ServerEndpoint {
-        host: host.to_owned(),
-        port,
-        tls_mode,
-    })
 }

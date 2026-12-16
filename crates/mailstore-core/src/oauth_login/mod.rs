@@ -8,13 +8,13 @@ use mailstore_providers::{LoopbackRedirect, Provider, ProviderCatalog, TokenSet,
 use mailstore_store::AccountId;
 
 use crate::access_tokens::SessionTokenVault;
-use crate::accounts::{AccountSummary, find_record};
+use crate::accounts::{AccountSummary, NewAccountDraft, find_record};
 use crate::clock::Clock;
 use crate::error::CoreError;
 use crate::remote::RemoteServices;
 use crate::watchdog::{SharedSession, lock_recovering_poison};
 use identity::verify_identity;
-use validate::{NewOAuthAccount, SaveTarget, plan_sign_in};
+use validate::{SaveTarget, plan_sign_in};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OAuthLoginRequest {
@@ -68,7 +68,7 @@ async fn obtain_tokens<C: Clock>(
 
 fn create_account<C: Clock>(
     login: &OAuthLogin<'_, C>,
-    account: &NewOAuthAccount,
+    account: &NewAccountDraft,
     tokens: &TokenSet,
 ) -> Result<AccountSummary, CoreError> {
     let record = login.remote.tokens.authorized_record(tokens);
@@ -82,16 +82,14 @@ fn create_account<C: Clock>(
 
 async fn replace_tokens<C: Clock>(
     login: &OAuthLogin<'_, C>,
-    account: AccountId,
+    account: AccountSummary,
     tokens: &TokenSet,
 ) -> Result<AccountSummary, CoreError> {
     let vault = SessionTokenVault::new(Arc::clone(login.session));
     login
         .remote
         .tokens
-        .save_authorized(&vault, account, tokens)
+        .save_authorized(&vault, account.id, tokens)
         .await?;
-    let mut session = lock_recovering_poison(login.session);
-    let access = session.archive()?;
-    find_record(&access.catalog()?, account).map(AccountSummary::from)
+    Ok(account)
 }
