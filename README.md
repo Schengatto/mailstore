@@ -56,16 +56,16 @@ Security is the first design goal. Every other feature is weighed against it.
 
 ### How the archive is protected
 
-| Layer                       | Construction                                                                                                                                            |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Master key                  | A random 256-bit data encryption key (DEK). It never changes; changing the passphrase only re-wraps it.                                                 |
-| Passphrase                  | Argon2id (64 MiB, 3 iterations by default, calibrated to about 1 second on the creating device) derives the key that wraps the DEK with XChaCha20-Poly1305. |
-| Recovery code               | A random 128-bit code, shown once at creation, wraps a second copy of the DEK. It opens the archive if you forget the passphrase.                        |
-| Subkeys                     | HKDF-SHA256 derives separate keys for the catalog, the message blobs and the blob names, bound to the archive id.                                       |
-| Catalog (`catalog.db`)      | SQLCipher: metadata, the full-text index, credentials and tokens are encrypted as a whole database.                                                     |
-| Messages (`blobs/`)         | Each raw message is compressed with zstd, then encrypted with XChaCha20-Poly1305 in STREAM mode, in 64 KiB chunks bound to the archive.                 |
-| Blob names                  | HMAC-SHA256 of the message hash, so file names do not reveal which messages are stored.                                                                 |
-| IMAP connection             | TLS with certificate verification always on; no fallback to an unencrypted connection.                                                                  |
+| Layer                  | Construction                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Master key             | A random 256-bit data encryption key (DEK). It never changes; changing the passphrase only re-wraps it.                                                     |
+| Passphrase             | Argon2id (64 MiB, 3 iterations by default, calibrated to about 1 second on the creating device) derives the key that wraps the DEK with XChaCha20-Poly1305. |
+| Recovery code          | A random 128-bit code, shown once at creation, wraps a second copy of the DEK. It opens the archive if you forget the passphrase.                           |
+| Subkeys                | HKDF-SHA256 derives separate keys for the catalog, the message blobs and the blob names, bound to the archive id.                                           |
+| Catalog (`catalog.db`) | SQLCipher: metadata, the full-text index, credentials and tokens are encrypted as a whole database.                                                         |
+| Messages (`blobs/`)    | Each raw message is compressed with zstd, then encrypted with XChaCha20-Poly1305 in STREAM mode, in 64 KiB chunks bound to the archive.                     |
+| Blob names             | HMAC-SHA256 of the message hash, so file names do not reveal which messages are stored.                                                                     |
+| IMAP connection        | TLS with certificate verification always on; no fallback to an unencrypted connection.                                                                      |
 
 Full specifications: [vault format](docs/architecture/vault-format.md),
 [blob format](docs/architecture/blob-format.md),
@@ -93,20 +93,21 @@ Found a weakness? Please read [SECURITY.md](SECURITY.md) and report it privately
 
 ## Project status
 
-| Area                                                       | Status                                 |
-| ---------------------------------------------------------- | -------------------------------------- |
-| Encrypted vault, passphrase, recovery code, auto-lock      | Done (backend)                         |
-| Encrypted catalog and deduplicated blob store              | Done (backend)                         |
-| Archive portability between Windows and Linux              | Done, tested in CI on every commit     |
-| Provider catalog (Gmail, Outlook, iCloud, Fastmail, ...)   | Done (backend)                         |
-| Read-only IMAP sync engine                                 | Done (backend), not yet exposed to the app |
-| OAuth sign-in for Google and Microsoft                     | Done (backend), not yet exposed to the app |
-| Accounts, folders, message list and full-text search API   | Done (backend)                         |
-| Desktop user interface                                     | In progress                            |
-| Message body, HTML and attachment rendering                | Planned                                |
-| Linux packages (AppImage, deb)                             | Planned (milestone M2)                 |
-| iOS app                                                    | Planned (milestone M3)                 |
-| Importer for archives of the legacy Electron app           | Planned                                |
+| Area                                                     | Status                                     |
+| -------------------------------------------------------- | ------------------------------------------ |
+| Encrypted vault, passphrase, recovery code, auto-lock    | Done (backend)                             |
+| Encrypted catalog and deduplicated blob store            | Done (backend)                             |
+| Archive portability between Windows and Linux            | Done, tested in CI on every commit         |
+| Provider catalog (Gmail, Outlook, iCloud, Fastmail, ...) | Done (backend)                             |
+| Read-only IMAP sync engine                               | Done (backend), not yet exposed to the app |
+| OAuth sign-in for Google and Microsoft                   | Done (backend), not yet exposed to the app |
+| Accounts, folders, message list and full-text search API | Done (backend)                             |
+| Desktop user interface                                   | In progress                                |
+| MIME parsing, full-text extraction, attachment listing   | Done (backend)                             |
+| Message body, HTML and attachment viewer in the app      | Planned                                    |
+| Linux packages (AppImage, deb)                           | Planned (milestone M2)                     |
+| iOS app                                                  | Planned (milestone M3)                     |
+| Importer for archives of the legacy Electron app         | Planned                                    |
 
 Roadmap milestones: **M1** Windows, **M2** Linux, **M3** iOS. macOS is not a target for now.
 
@@ -221,12 +222,12 @@ The vault locks itself after 10 minutes without activity, and always when you cl
 MailStore ships a catalog of known providers ([providers/catalog.toml](providers/catalog.toml)),
 so you usually only type your email address:
 
-| Sign-in method   | Providers                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| OAuth (browser)  | Gmail, Outlook.com, Microsoft 365                                                          |
-| App password     | Gmail, Yahoo Mail, iCloud Mail, AOL Mail, Fastmail, Zoho Mail                              |
-| Password         | GMX, WEB.DE, Zoho Mail, Libero, Virgilio, Tiscali, Alice / TIM, Aruba, any IMAP server     |
-| Local bridge     | Proton Mail, through [Proton Mail Bridge](https://proton.me/mail/bridge)                   |
+| Sign-in method  | Providers                                                                              |
+| --------------- | -------------------------------------------------------------------------------------- |
+| OAuth (browser) | Gmail, Outlook.com, Microsoft 365                                                      |
+| App password    | Gmail, Yahoo Mail, iCloud Mail, AOL Mail, Fastmail, Zoho Mail                          |
+| Password        | GMX, WEB.DE, Zoho Mail, Libero, Virgilio, Tiscali, Alice / TIM, Aruba, any IMAP server |
+| Local bridge    | Proton Mail, through [Proton Mail Bridge](https://proton.me/mail/bridge)               |
 
 - **App passwords** are generated in your provider's security settings, usually after you
   turn on two-factor authentication. Prefer them to your main password.
@@ -241,11 +242,11 @@ Adding a provider to the catalog is a great first contribution; see the
 Google and Microsoft require each application to be registered. Client ids are never stored in
 the repository: they are read **at compile time** from these environment variables.
 
-| Variable                               | Provider                                    |
-| -------------------------------------- | ------------------------------------------- |
-| `MAILSTORE_OAUTH_MICROSOFT_CLIENT_ID`  | Outlook.com, Microsoft 365                  |
-| `MAILSTORE_OAUTH_GOOGLE_CLIENT_ID`     | Gmail (needs the secret below as well)      |
-| `MAILSTORE_OAUTH_GOOGLE_CLIENT_SECRET` | Gmail                                       |
+| Variable                               | Provider                               |
+| -------------------------------------- | -------------------------------------- |
+| `MAILSTORE_OAUTH_MICROSOFT_CLIENT_ID`  | Outlook.com, Microsoft 365             |
+| `MAILSTORE_OAUTH_GOOGLE_CLIENT_ID`     | Gmail (needs the secret below as well) |
+| `MAILSTORE_OAUTH_GOOGLE_CLIENT_SECRET` | Gmail                                  |
 
 Register a **desktop / public client** with the provider and allow the loopback redirect URI
 `http://127.0.0.1/callback` (the port is chosen at sign-in time). Then build with the variables
@@ -275,7 +276,7 @@ key or credential is ever written there.
 | `crates/mailstore-imap`      | Read-only IMAP session and sync engine                       |
 | `crates/mailstore-providers` | Provider catalog and OAuth                                   |
 | `crates/mailstore-core`      | Application services shared by every platform                |
-| `crates/mailstore-parse`     | MIME parsing (planned)                                       |
+| `crates/mailstore-parse`     | MIME parsing and text extraction                             |
 | `crates/*-fake`              | Fake IMAP and OAuth servers for tests                        |
 | `app/src-tauri`              | Tauri 2 desktop shell and IPC commands                       |
 | `app/ui`                     | React + TypeScript user interface                            |
