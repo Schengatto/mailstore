@@ -155,7 +155,8 @@ fn apply_pragmas(connection: &Connection) -> Result<(), StoreError> {
     }
     connection
         .execute_batch(
-            "PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;",
+            "PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY; \
+             PRAGMA busy_timeout = 5000;",
         )
         .map_err(catalog_error)
 }

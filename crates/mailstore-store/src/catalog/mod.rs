@@ -11,6 +11,7 @@ mod folders;
 mod key;
 mod keyed_connection;
 mod maintenance;
+mod message_refs;
 mod messages;
 mod migrations;
 mod oauth_tokens;
