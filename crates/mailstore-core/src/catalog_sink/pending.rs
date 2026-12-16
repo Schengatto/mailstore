@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use mailstore_store::{
     CatalogBatch, FolderId, MessageDigest, MessageMetadata, MessageRef, MessageText, NewMessage,
-    NewPlacement, StoreError,
+    NewPlacement, StoreError, Tombstones,
 };
 use thiserror::Error;
 
@@ -59,24 +59,35 @@ impl PendingWrites {
         let messages = std::mem::take(&mut self.messages);
         let placements = std::mem::take(&mut self.placements);
         self.queued_digests.clear();
-        for message in &messages {
-            batch.record_message(&NewMessage {
-                message_ref: &message.message_ref,
-                metadata: &message.metadata,
-                text: &message.text,
-                indexed_at: message.indexed_at,
-            })?;
-        }
+        messages
+            .iter()
+            .try_for_each(|message| write_message(batch, message))?;
         placements
             .iter()
             .try_for_each(|placement| write_placement(batch, placement))
     }
 }
 
+fn write_message(batch: &CatalogBatch<'_>, message: &PendingMessage) -> Result<(), StoreError> {
+    if batch.tombstones().contains(&message.message_ref.digest)? {
+        return Ok(());
+    }
+    batch.record_message(&NewMessage {
+        message_ref: &message.message_ref,
+        metadata: &message.metadata,
+        text: &message.text,
+        indexed_at: message.indexed_at,
+    })?;
+    Ok(())
+}
+
 fn write_placement(
     batch: &CatalogBatch<'_>,
     placement: &PendingPlacement,
 ) -> Result<(), StoreError> {
+    if batch.tombstones().contains(&placement.digest)? {
+        return Ok(());
+    }
     let message = batch
         .message_id(&placement.digest)?
         .ok_or_else(|| StoreError::Catalog(Box::new(PendingError::MissingMessage)))?;

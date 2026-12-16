@@ -190,14 +190,20 @@ for network time.
    4. A cursor that does not match the open folder fails the call and clears the queue.
 3. `commit_batch` begins the batch, writes the queued messages and then the placements, and
    runs `CatalogBatch::commit` with the cursor as `FolderMark`. An empty queue still writes
-   the watermark.
+   the watermark. Inside the `IMMEDIATE` transaction every queued message and placement is
+   checked with `CatalogBatch::tombstones()` first: a digest tombstoned after the plain
+   reads gets no row and no placement, and the watermark still advances. A placement whose
+   message row is missing and whose digest is not tombstoned fails with `MissingMessage`.
 4. `complete_folder` does the same with `CatalogBatch::complete`, which also removes
    old-UIDVALIDITY placements replaced by a new-UIDVALIDITY one.
 5. `mark_account_synced` sets `accounts.last_sync_at`, outside any batch.
 
 The outcome is decided by a read before the commit. If two accounts archive the same new digest
 at the same moment, both may count it as `Added`. Only the report counters are affected:
-`record_message` finds the row by digest, so the catalog holds one row.
+`record_message` finds the row by digest, so the catalog holds one row. The same applies to a
+digest tombstoned between the read and the commit: the sink may report it `Added` or `Known`
+while the flush skips it, so the counters can be stale, but the catalog never holds a row or
+placement for a tombstoned digest written by the sink.
 
 The production `MessageAnalyzer` is `mailstore_core::MimeAnalyzer` (see `parse.md`). The
 sync tests run on it, wrapped in a counter that checks it runs once per new digest.
