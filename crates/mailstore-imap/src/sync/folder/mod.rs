@@ -1,11 +1,13 @@
 use super::classify::Stage;
 use super::engine::SyncEngine;
-use super::events::{FolderResult, SkippedMessage, SyncEvent, SyncObserver};
+use super::events::{SkippedMessage, SyncEvent, SyncObserver};
 use super::halt::Halt;
 use super::sink::{ArchiveSink, Archived, FolderCursor, FolderKey};
 use super::uids::{UidPlan, UidWindow, plan_uids, resume_point};
 use super::watermark::Watermark;
 use crate::session::{Folder, FolderState, ReadOnlySession};
+
+mod commit;
 
 pub(super) struct FolderPosition {
     pub(super) index: usize,
@@ -150,36 +152,15 @@ impl<S: ArchiveSink, O: SyncObserver> SyncEngine<'_, S, O> {
                     uid,
                     reason,
                 });
+                self.emit(SyncEvent::MessageSkipped {
+                    path: walk.path.clone(),
+                    uid,
+                    reason,
+                });
                 walk.watermark.hold_at(uid);
             }
             Err(halt) => return Err(halt),
         }
-        Ok(())
-    }
-
-    fn commit_batch(&mut self, walk: &mut FolderWalk) -> Result<(), Halt> {
-        let committed = self.sink.commit_batch(walk.watermark.cursor());
-        self.sink_result(committed)?;
-        walk.watermark.batch_committed();
-        self.count_committed(walk);
-        Ok(())
-    }
-
-    fn count_committed(&mut self, walk: &mut FolderWalk) {
-        for archived in walk.uncommitted.drain(..) {
-            self.report.record(archived);
-        }
-    }
-
-    fn complete_folder(&mut self, walk: &mut FolderWalk) -> Result<(), Halt> {
-        let completed = self.sink.complete_folder(walk.watermark.cursor());
-        self.sink_result(completed)?;
-        self.count_committed(walk);
-        self.report.folders_completed += 1;
-        self.emit(SyncEvent::FolderFinished {
-            path: walk.path.clone(),
-            result: FolderResult::Completed,
-        });
         Ok(())
     }
 }

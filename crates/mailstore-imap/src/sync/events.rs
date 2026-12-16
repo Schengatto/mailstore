@@ -95,6 +95,15 @@ pub enum SyncEvent {
         done: usize,
         total: usize,
     },
+    BatchCommitted {
+        path: String,
+        messages: usize,
+    },
+    MessageSkipped {
+        path: String,
+        uid: u32,
+        reason: SkipReason,
+    },
     FolderFinished {
         path: String,
         result: FolderResult,

@@ -26,7 +26,7 @@ the blob store and the catalog. The engine uses one `ReadOnlySession`, so it sen
 
 ## Folder
 
-`sync_folder` (`folder.rs:44`):
+`sync_folder` (`folder/mod.rs:46`):
 
 1. `sink.folder_cursor(folder)` gives the stored `FolderCursor`. Then `EXAMINE`.
 2. The resume point `low` is the stored `uid_next` (at least 1) when the stored UIDVALIDITY
@@ -40,10 +40,10 @@ the blob store and the catalog. The engine uses one `ReadOnlySession`, so it sen
    runs. Each search keeps only the lowest UIDs it needs (`search_lowest_uids`), so a window
    holds at most `UID_WINDOW + 1` UIDs; the extra one shows that the window is full.
 4. Emit `FolderStarted` with the size of the first window. Fetch each UID, call
-   `sink.archive_message`, emit `MessageProgress` (`folder.rs:109-129`). `done` and `total`
+   `sink.archive_message`, emit `MessageProgress` (`folder/mod.rs:111-131`). `done` and `total`
    count across windows; `total` grows when a new window starts.
 5. When the window was full, commit the open batch, then plan the next window from the last
-   UID of this window plus 1 and repeat step 4, in the same run (`folder.rs:73-91`).
+   UID of this window plus 1 and repeat step 4, in the same run (`folder/mod.rs:75-93`).
 6. After the last window, the final mark: when `EXAMINE` reported `EXISTS` 0 and a `UIDNEXT`,
    it is `max(low, UIDNEXT)`, so an empty folder is not searched again next run. Otherwise it is
    the last UID found plus 1, or the window's `low` when none is found (`uids.rs:52-63`). Mail
@@ -57,7 +57,7 @@ before its tagged reply ends the run. In both cases the folder's mark does not m
 ## Watermark
 
 The cursor given to the sink starts at `uid_next = low` with the server UIDVALIDITY
-(`folder.rs:26-40`). `Watermark` (`watermark.rs`) moves it:
+(`folder/mod.rs:28-42`). `Watermark` (`watermark.rs`) moves it:
 
 - A processed UID (archived, known or tombstoned) sets `uid_next = uid + 1`
   (`watermark.rs:35-39`). A tombstoned message therefore never holds the watermark.
@@ -71,7 +71,7 @@ The cursor given to the sink starts at `uid_next = low` with the server UIDVALID
 - The engine calls `sink.commit_batch(cursor)` every `COMMIT_EVERY` = 50 processed UIDs
   (skipped ones count), once more when a full UID window ends, and once more when the walk
   stops early with unsaved work. On a normal end, `complete_folder` commits the tail
-  (`watermark.rs:41-47`, `folder.rs:73-107`, `folder.rs:123-125`, `mod.rs:22`).
+  (`watermark.rs:41-47`, `folder/mod.rs:75-109`, `folder/mod.rs:125-127`, `mod.rs:22`).
 - Rows and the cursor of one batch become visible together or not at all
   (`CatalogBatch::commit`, `crates/mailstore-store/src/catalog/writes/batch.rs:120`), so the
   stored cursor never passes a UID whose row is not stored.
@@ -130,10 +130,17 @@ without a body for the requested UID skips with `SkipReason::MissingBody`.
 
 ## Events and report
 
-`SyncObserver::on_event(&self, SyncEvent)` is called inline from the run (`events.rs:106`).
-Events: `Connecting`, `FoldersListed`, `FolderStarted`, `MessageProgress`, `FolderFinished`,
-`Finished` (`events.rs:82-103`). Events and errors carry folder paths and counts only: no
-credentials, no message bytes.
+`SyncObserver::on_event(&self, SyncEvent)` is called inline from the run (`events.rs:116`).
+Events: `Connecting`, `FoldersListed`, `FolderStarted`, `MessageProgress`, `BatchCommitted`,
+`MessageSkipped`, `FolderFinished`, `Finished` (`events.rs:82-113`). Events and errors carry
+folder paths, UIDs and counts only: no credentials, no message bytes.
+
+`BatchCommitted { path, messages }` is emitted from `count_committed` after every commit that
+folded at least one archived message into the report: each batch commit and the final commit in
+`complete_folder`. The `messages` values of one run add up to the committed message count of
+the report. `MessageSkipped { path, uid, reason }` is emitted for every skip, right after the
+report records it, including the skips past `MAX_LISTED_SKIPPED_MESSAGES` that the report only
+counts.
 
 A folder whose `EXAMINE` or first-window `UID SEARCH` fails gets `FolderFinished { Failed }`
 with no `FolderStarted` before it (`engine.rs:120-129`). A search that fails in a later window
@@ -148,7 +155,7 @@ placement but no message (`events.rs:67-70`). `skipped_messages` lists at most
 `skipped_messages_unlisted` (`events.rs:72-78`), so a server that fails every fetch cannot grow
 the report without bound. The two counts include only work whose batch was committed: results wait
 in the folder walk and are folded into the report by `commit_batch` and `complete_folder`
-(`folder.rs:160-172`). After `Failed(Archive)` they leave out the rolled-back batch.
+(`folder/commit.rs:8-39`). After `Failed(Archive)` they leave out the rolled-back batch.
 
 ## `ArchiveSink` contract
 
