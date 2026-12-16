@@ -73,13 +73,13 @@ impl fmt::Debug for SyncLease {
     }
 }
 
-impl<'a> LeaseGuard<'a> {
-    pub fn catalog(&self) -> Result<Catalog<'a>, CoreError> {
+impl LeaseGuard<'_> {
+    pub fn catalog(&self) -> Result<Catalog<'_>, CoreError> {
         let source = &self.lease.source;
         Ok(Catalog::open(&source.root, source.vault.catalog_key())?)
     }
 
-    pub fn blobs(&self) -> BlobStore<'a> {
+    pub fn blobs(&self) -> BlobStore<'_> {
         let source = &self.lease.source;
         BlobStore::new(&source.root, source.vault.blob_sealing())
     }

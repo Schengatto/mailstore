@@ -6,7 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use mailstore_core::accounts::{self, AccountInput, Security, ServerInput};
-use mailstore_core::{ArchiveAccess, CoreError, Protection, VaultSession, maintenance};
+use mailstore_core::{ArchiveAccess, CoreError, Protection, SyncLease, VaultSession, maintenance};
 use mailstore_providers::ProviderCatalog;
 use mailstore_store::{AccountId, FolderId};
 use secrecy::SecretString;
@@ -51,6 +51,14 @@ fn add_folder(session: &mut VaultSession<FakeClock>, account: AccountId) -> Fold
     let access = session.archive().unwrap();
     let catalog = access.catalog().unwrap();
     catalog.folder_record(account, "INBOX", "/").unwrap().id
+}
+
+#[cfg(test)]
+fn assert_send_and_static<T: Send + 'static>() {}
+
+#[test]
+fn sync_lease_can_move_into_a_spawned_task() {
+    assert_send_and_static::<SyncLease>();
 }
 
 #[test]
@@ -101,6 +109,19 @@ fn lock_revokes_lease() {
 
     assert!(matches!(lease.enter(), Err(CoreError::VaultLocked)));
     assert!(lease.cancel().is_cancelled());
+}
+
+#[test]
+fn guard_opens_catalog_and_blobs_while_it_lives() {
+    let (root, scratch) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let (mut session, account, _other) = plaintext_session_with_accounts(&root, &scratch);
+    let lease = session.begin_sync(account).unwrap();
+
+    let guard = lease.enter().unwrap();
+    let catalog = guard.catalog().unwrap();
+    let _blobs = guard.blobs();
+
+    assert_eq!(catalog.accounts().unwrap().len(), 2);
 }
 
 #[test]
