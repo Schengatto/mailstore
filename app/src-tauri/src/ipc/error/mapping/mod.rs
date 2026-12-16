@@ -1,4 +1,8 @@
-use mailstore_core::{CoreError, ImapFailure, InputField as CoreField};
+mod core;
+mod imap;
+mod oauth;
+
+use mailstore_core::InputField as CoreField;
 use mailstore_store::StoreError;
 use mailstore_vault::VaultError;
 
@@ -25,49 +29,6 @@ impl From<CoreField> for InputField {
             CoreField::Cursor => Self::Cursor,
             CoreField::FolderName => Self::FolderName,
             CoreField::Query => Self::Query,
-        }
-    }
-}
-
-impl From<CoreError> for IpcError {
-    fn from(error: CoreError) -> Self {
-        match error {
-            CoreError::VaultLocked => Self::VaultLocked,
-            CoreError::CredentialRequired => Self::CredentialRequired,
-            CoreError::InvalidAttachmentName => Self::InvalidAttachmentName,
-            CoreError::NoArchiveOpen => Self::NoArchiveOpen,
-            CoreError::InvalidInput(field) => Self::InvalidInput {
-                field: field.into(),
-            },
-            CoreError::ArchiveNotEmpty => Self::ArchiveNotEmpty,
-            CoreError::UnknownProvider => Self::UnknownProvider,
-            CoreError::AccountNotFound => Self::AccountNotFound,
-            CoreError::FolderNotFound => Self::FolderNotFound,
-            CoreError::MessageNotFound => Self::MessageNotFound,
-            CoreError::MessageUnparsable => Self::MessageUnparsable,
-            CoreError::Store(store_error) => Self::from(store_error),
-            CoreError::Vault(vault_error) => Self::from(vault_error),
-            CoreError::TempStorage(_) => Self::TempStorageFailed,
-            CoreError::ReauthorizationRequired => Self::ReauthorizationRequired,
-            CoreError::OAuth(_) => Self::OAuthFailed,
-            CoreError::OAuthRefreshTokenMissing => Self::OAuthRefreshTokenMissing,
-            CoreError::OAuthIdentityRejected => Self::OAuthIdentityRejected,
-            CoreError::SyncAlreadyRunning => Self::SyncAlreadyRunning,
-            CoreError::SyncInProgress => Self::SyncInProgress,
-            CoreError::Imap(failure) => Self::from(failure),
-        }
-    }
-}
-
-impl From<ImapFailure> for IpcError {
-    fn from(failure: ImapFailure) -> Self {
-        match failure {
-            ImapFailure::Connection => Self::ImapConnectionFailed,
-            ImapFailure::Tls => Self::ImapTlsFailed,
-            ImapFailure::Authentication => Self::ImapAuthenticationFailed,
-            ImapFailure::Timeout => Self::ImapTimeout,
-            ImapFailure::Protocol => Self::ImapProtocolError,
-            ImapFailure::Internal => Self::SyncInternal,
         }
     }
 }

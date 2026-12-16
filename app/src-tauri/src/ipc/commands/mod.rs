@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod archive;
 pub mod folders;
 pub mod messages;
+pub mod oauth;
 mod open;
 pub mod providers;
 mod runtime;

@@ -10,6 +10,9 @@ export const commands = {
 	archiveStats: (options?: InvokeOptions) => typedError<ArchiveStats, IpcError>(__TAURI_INVOKE("archive_stats", undefined, options)),
 	archiveIntegrity: (options?: InvokeOptions) => typedError<IntegrityReport, IpcError>(__TAURI_INVOKE("archive_integrity", undefined, options)),
 	archiveVacuum: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("archive_vacuum", undefined, options)),
+	archiveRebuildFts: (options?: InvokeOptions) => typedError<RebuildSummaryView, IpcError>(__TAURI_INVOKE("archive_rebuild_fts", undefined, options)),
+	accountsAuthorizeOauth: (request: OAuthAuthorizeInput, options?: InvokeOptions) => typedError<Account, IpcError>(__TAURI_INVOKE("accounts_authorize_oauth", { request }, options)),
+	messagesGetContent: (messageId: MessageKey, options?: InvokeOptions) => typedError<MessageContentView, IpcError>(__TAURI_INVOKE("messages_get_content", { messageId }, options)),
 	vaultStatus: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_status", undefined, options)),
 	vaultUnlock: (credential: CredentialInput, options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_unlock", { credential }, options)),
 	vaultLock: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_lock", undefined, options)),
@@ -83,6 +86,13 @@ export type ArchiveStats = {
 	blobBytes: number,
 };
 
+export type AttachmentView = {
+	index: number,
+	fileName: string,
+	contentType: string,
+	size: number,
+};
+
 export type AuthMethod = "password" | "app_password" | "oauth2";
 
 export type ConnectionSecurity = "tls" | "startTls";
@@ -117,13 +127,22 @@ export type IntegrityReport = {
 	problems: number,
 };
 
-export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "FolderNotFound" } | { code: "MessageNotFound" } | { code: "MessageUnparsable" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" } | { code: "ReauthorizationRequired" } | { code: "OAuthFailed" } | { code: "OAuthRefreshTokenMissing" } | { code: "OAuthIdentityRejected" } | { code: "SyncAlreadyRunning" } | { code: "SyncInProgress" } | { code: "ImapConnectionFailed" } | { code: "ImapTlsFailed" } | { code: "ImapAuthenticationFailed" } | { code: "ImapTimeout" } | { code: "ImapProtocolError" } | { code: "SyncInternal" };
+export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "FolderNotFound" } | { code: "MessageNotFound" } | { code: "MessageUnparsable" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" } | { code: "ReauthorizationRequired" } | { code: "OAuthFailed" } | { code: "OAuthCancelled" } | { code: "OAuthOffline" } | { code: "OAuthNotConfigured" } | { code: "OAuthRefreshTokenMissing" } | { code: "OAuthIdentityRejected" } | { code: "SyncAlreadyRunning" } | { code: "SyncInProgress" } | { code: "ImapConnectionFailed" } | { code: "ImapTlsFailed" } | { code: "ImapAuthenticationFailed" } | { code: "ImapTimeout" } | { code: "ImapProtocolError" } | { code: "SyncInternal" };
 
 export type LockHolderView = {
 	deviceId: string | null,
 	pid: number | null,
 	heartbeatAtMs: number,
 	readable: boolean,
+};
+
+export type MessageContentView = {
+	bodyText: string,
+	textTruncated: boolean,
+	bodyHtml: string | null,
+	htmlOmitted: boolean,
+	attachments: AttachmentView[],
+	attachmentsOmitted: number,
 };
 
 export type MessageCount = number;
@@ -158,6 +177,8 @@ export type MessageSummary = {
 	hasAttachments: boolean,
 };
 
+export type OAuthAuthorizeInput = { kind: "new"; providerId: string; displayName: string; username: string } | { kind: "existing"; accountId: AccountKey };
+
 export type Page<T, K> = {
 	items: T[],
 	next: K | null,
@@ -188,6 +209,12 @@ export type Provider_Serialize = {
 	imap: ImapServer | null,
 	authMethods: AuthMethod[],
 	helpUrl: string | null,
+};
+
+export type RebuildSummaryView = {
+	indexed: number,
+	fallbacks: number,
+	failures: number,
 };
 
 export type SearchCursor = {

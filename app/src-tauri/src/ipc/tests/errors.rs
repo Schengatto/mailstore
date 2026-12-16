@@ -2,7 +2,7 @@ use std::io;
 use std::path::Path;
 
 use mailstore_core::{CoreError, ImapFailure, InputField as CoreField, LockOwner};
-use mailstore_providers::OAuthError;
+use mailstore_providers::{OAuthClientKind, OAuthError};
 use mailstore_store::{ArchiveLock, DeviceId, StoreError, SystemWallClock};
 use mailstore_vault::VaultError;
 use serde_json::{Value, json};
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 33] = [
+const UNIT_ERRORS: [(IpcError, &str); 36] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -34,6 +34,9 @@ const UNIT_ERRORS: [(IpcError, &str); 33] = [
     (IpcError::SessionUnavailable, "SessionUnavailable"),
     (IpcError::ReauthorizationRequired, "ReauthorizationRequired"),
     (IpcError::OAuthFailed, "OAuthFailed"),
+    (IpcError::OAuthCancelled, "OAuthCancelled"),
+    (IpcError::OAuthOffline, "OAuthOffline"),
+    (IpcError::OAuthNotConfigured, "OAuthNotConfigured"),
     (
         IpcError::OAuthRefreshTokenMissing,
         "OAuthRefreshTokenMissing",
@@ -79,6 +82,9 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::SessionUnavailable => "SessionUnavailable",
         IpcError::ReauthorizationRequired => "ReauthorizationRequired",
         IpcError::OAuthFailed => "OAuthFailed",
+        IpcError::OAuthCancelled => "OAuthCancelled",
+        IpcError::OAuthOffline => "OAuthOffline",
+        IpcError::OAuthNotConfigured => "OAuthNotConfigured",
         IpcError::OAuthRefreshTokenMissing => "OAuthRefreshTokenMissing",
         IpcError::OAuthIdentityRejected => "OAuthIdentityRejected",
         IpcError::SyncAlreadyRunning => "SyncAlreadyRunning",
@@ -203,6 +209,30 @@ fn core_errors_map_to_ipc_codes() {
     assert_maps(CoreError::SyncAlreadyRunning, &IpcError::SyncAlreadyRunning);
     assert_maps(CoreError::SyncInProgress, &IpcError::SyncInProgress);
     assert_maps(CoreError::MessageUnparsable, &IpcError::MessageUnparsable);
+}
+
+#[test]
+fn oauth_errors_map_to_their_codes() {
+    let unreachable = || io::Error::from(io::ErrorKind::ConnectionRefused);
+    let cases = [
+        (OAuthError::AccessDenied, IpcError::OAuthCancelled),
+        (OAuthError::CallbackTimeout, IpcError::OAuthCancelled),
+        (
+            OAuthError::TokenEndpointUnreachable(unreachable()),
+            IpcError::OAuthOffline,
+        ),
+        (
+            OAuthError::ClientNotConfigured(OAuthClientKind::Google),
+            IpcError::OAuthNotConfigured,
+        ),
+        (OAuthError::TokenEndpointTimeout, IpcError::OAuthFailed),
+        (OAuthError::InvalidGrant, IpcError::OAuthFailed),
+        (OAuthError::StateMismatch, IpcError::OAuthFailed),
+    ];
+
+    for (error, expected) in cases {
+        assert_maps(CoreError::OAuth(error), &expected);
+    }
 }
 
 #[test]

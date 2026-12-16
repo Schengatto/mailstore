@@ -1,10 +1,11 @@
-use mailstore_core::{SharedSession, SystemClock, messages};
+use mailstore_core::{SharedSession, SystemClock, content, messages};
 use tauri::State;
 
 use super::runtime::with_archive;
 use crate::ipc::IpcError;
 use crate::ipc::dto::{
-    FolderKey, MessageCount, MessageCursor, MessageDetail, MessageKey, MessageSummary,
+    FolderKey, MessageContentView, MessageCount, MessageCursor, MessageDetail, MessageKey,
+    MessageSummary,
 };
 use crate::ipc::paging::{Page, PageRequest};
 
@@ -33,6 +34,20 @@ pub async fn messages_get(
     })
     .await?;
     Ok(detail.into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn messages_get_content(
+    session: State<'_, SharedSession<SystemClock>>,
+    message_id: MessageKey,
+) -> Result<MessageContentView, IpcError> {
+    let raw = with_archive(&session, move |access| {
+        content::read_message(access, message_id.message_id())
+    })
+    .await?;
+    let view = content::message_content(raw).await?;
+    Ok(view.into())
 }
 
 #[tauri::command]

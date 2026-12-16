@@ -1,10 +1,12 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use mailstore_core::{DeviceId, LockOwner};
+use mailstore_core::{CoreError, DeviceId, LockOwner, RemoteServices};
 use mailstore_providers::{CatalogError, ProviderCatalog};
 use mailstore_store::StoreError;
 use tauri::{App, Manager, Runtime};
+
+use crate::platform::PlatformServices;
 
 const DEVICE_ID_FILE: &str = "device-id";
 
@@ -18,18 +20,33 @@ pub enum StateError {
     DeviceIdentity(#[from] StoreError),
     #[error("the embedded provider catalog is invalid: {0}")]
     ProviderCatalog(#[from] CatalogError),
+    #[error("could not prepare the remote services: {0}")]
+    RemoteServices(#[from] CoreError),
 }
 
+pub type SharedPlatform = Arc<dyn PlatformServices + Send + Sync>;
+
+#[derive(Clone)]
 pub struct AppState {
-    providers: Arc<ProviderCatalog>,
-    owner: LockOwner,
+    pub providers: Arc<ProviderCatalog>,
+    pub owner: LockOwner,
+    pub remote: Arc<RemoteServices>,
+    pub platform: SharedPlatform,
 }
 
 impl AppState {
     pub fn install<R: Runtime>(self, manager: &impl Manager<R>) {
-        manager.manage(self.providers);
+        manager.manage(Arc::clone(&self.providers));
         manager.manage(self.owner);
+        manager.manage(self);
     }
+}
+
+#[cfg(windows)]
+fn platform_in(directory: &Path) -> SharedPlatform {
+    Arc::new(crate::platform::WindowsPlatform::new(
+        directory.to_path_buf(),
+    ))
 }
 
 pub fn app_state_in(directory: &Path) -> Result<AppState, StateError> {
@@ -38,6 +55,8 @@ pub fn app_state_in(directory: &Path) -> Result<AppState, StateError> {
     Ok(AppState {
         providers: Arc::new(ProviderCatalog::embedded()?),
         owner: LockOwner::current(device_id),
+        remote: Arc::new(RemoteServices::production()?),
+        platform: platform_in(directory),
     })
 }
 
