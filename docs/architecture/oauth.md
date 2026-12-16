@@ -5,9 +5,10 @@ flow with PKCE, in the system browser, with a loopback redirect. It stores the t
 archive catalog and hands a fresh access token to the IMAP layer, which presents it with
 XOAUTH2 (`Credentials::OAuth2Bearer` in `crates/mailstore-imap/src/credentials.rs`).
 
-This document is for a second implementer and for an auditor. Nothing in the UI calls this
-code yet: the protocol pieces, the token storage and the refresh service are proven end to
-end against a local fake authorization server with TLS.
+This document is for a second implementer and for an auditor. The protocol pieces, the token
+storage, the refresh service and the core sign-in (`authorize_oauth`, see
+[Sign-in in core](#sign-in-in-core)) are proven end to end against a local fake authorization
+server with TLS and the fake IMAP server.
 
 ## Flow
 
@@ -59,9 +60,9 @@ Callback validation (`validate_callback`) checks in this order:
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mailstore-providers`   | `[provider.oauth]` catalog data and validation, `oauth/` (PKCE, state, authorization URL, callback validation, loopback redirect, token client, `authorize`) |
 | `mailstore-store`       | `oauth_tokens` table access in the catalog: `OAuthTokenRecord`, `save_oauth_tokens`, `oauth_tokens`, `delete_oauth_tokens`                               |
-| `mailstore-core`        | `access_tokens/`: `AccessTokens`, `TokenVault`, `SessionTokenVault`, `REFRESH_MARGIN`; `CoreError::ReauthorizationRequired` and `CoreError::OAuth`         |
+| `mailstore-core`        | `access_tokens/`: `AccessTokens`, `TokenVault`, `SessionTokenVault`, `REFRESH_MARGIN`; `remote.rs`: `RemoteServices`; `oauth_login/`: `authorize_oauth`; `CoreError::ReauthorizationRequired`, `OAuth`, `OAuthRefreshTokenMissing`, `OAuthIdentityRejected` |
 | `mailstore-oauth-fake`  | Test-only fake authorization server with TLS, fake browser and scripted token endpoint. Never a runtime dependency.                                      |
-| `app/src-tauri`         | `PlatformServices::open_authorization_url`, with the Windows implementation; `IpcError::ReauthorizationRequired` and `IpcError::OAuthFailed`             |
+| `app/src-tauri`         | `PlatformServices::open_authorization_url`, with the Windows implementation; `IpcError::ReauthorizationRequired`, `OAuthFailed`, `OAuthRefreshTokenMissing`, `OAuthIdentityRejected` |
 
 `mailstore-core` depends on `mailstore-providers` (and on `mailstore-imap`, `mailstore-store`
 and `mailstore-vault`). `mailstore-providers` has no `mailstore-*` runtime dependency; the fake
@@ -270,6 +271,49 @@ When the vault locks during a refresh, the save fails with `VaultLocked` and the
 not returned. When the archive lock is lost before the save, the save fails with
 `ArchiveLockLost` and the new token is not returned either.
 
+## Sign-in in core
+
+`authorize_oauth(OAuthLogin { session, providers, remote, open_url }, request)` in
+`crates/mailstore-core/src/oauth_login/` signs an account in and returns it as
+`accounts::get` does (`AccountSummary`). The shell wraps it in the `accounts_authorize_oauth`
+command. An OAuth account is an account without a `credentials` row.
+
+`OAuthLoginRequest` is `New { provider_id, display_name, username }` or
+`Existing { account }`. The steps:
+
+1. **Validate** under the session mutex (`validate.rs`). The vault must be unlocked
+   (`VaultLocked`). `New`: the provider exists (`UnknownProvider`), lists `oauth2` and has
+   `[provider.oauth]` (`InvalidInput(AuthMethod)`), has an `[provider.imap]` server
+   (`InvalidInput(Server)`), and the display name and username follow the `accounts_create`
+   rules. `Existing`: the account exists (`AccountNotFound`), has no password row
+   (`InvalidInput(AuthMethod)`: converting a password account is out of scope), and its
+   provider offers OAuth.
+2. **Client**: `remote.clients.client_for(provider)`; a missing registration is
+   `OAuth(ClientNotConfigured)`.
+3. **Authorize** outside the mutex: `authorize(client, remote.tokens.token_client(),
+   LoopbackRedirect::bind(), open_url)`.
+4. **Refresh token**: a grant without one is `OAuthRefreshTokenMissing`. Nothing is saved:
+   the account could not sync once the access token expires.
+5. **Identity check** (`identity.rs`): `ReadOnlySession::open` with
+   `Credentials::OAuth2Bearer { username, access_token }`, then `logout`. Nothing else is sent,
+   so the server state is never changed. `AuthenticationFailed` is `OAuthIdentityRejected`:
+   the token belongs to another mailbox than the username. Any other IMAP error is
+   `CoreError::Imap(ImapFailure)`.
+6. **Save** under the session mutex, after `ensure_writable`. `New`: one transaction creates
+   the account row and the `oauth_tokens` row (`Catalog::create_oauth_account`). `Existing`:
+   `AccessTokens::save_authorized` through a `SessionTokenVault`, which waits for an in-flight
+   refresh and replaces the stored tokens.
+
+Tokens are persisted only after both the identity check and `ensure_writable` passed. The
+session mutex is never held across the browser consent or a network call: the future returned
+by `authorize_oauth` is `Send`, as Tauri async commands need. When the vault locks between
+consent and save, the save fails with `VaultLocked` and the tokens are dropped.
+
+The shell builds one `RemoteServices { clients, tokens, imap_trust }` at startup and shares it
+between sign-in and sync, so both use the same `AccessTokens` and its single refresh lock.
+Before each sync of an OAuth account, `run_sync` asks `AccessTokens::access_token` for a fresh
+token, which refreshes it when needed.
+
 ## Errors
 
 `OAuthError` (`mailstore-providers`) is `#[non_exhaustive]`. No variant holds a token, a code, a
@@ -300,9 +344,10 @@ URL or text sent by the server.
 | `MalformedTokenResponse`              | Invalid JSON or an empty access token                                |
 | `UnexpectedTokenType`                 | `token_type` is not bearer                                           |
 
-`CoreError` adds `ReauthorizationRequired` ("the account must be authorized again") and
-`OAuth(OAuthError)`. The IPC layer maps them to `IpcError` codes `ReauthorizationRequired` and
-`OAuthFailed` (every `OAuthError`). `VaultLocked`, `NoArchiveOpen` and `CoreError::Store` map
+`CoreError` adds `ReauthorizationRequired` ("the account must be authorized again"),
+`OAuth(OAuthError)`, `OAuthRefreshTokenMissing` and `OAuthIdentityRejected`. The IPC layer maps
+them to `IpcError` codes `ReauthorizationRequired`, `OAuthFailed` (every `OAuthError`),
+`OAuthRefreshTokenMissing` and `OAuthIdentityRejected`. `VaultLocked`, `NoArchiveOpen` and `CoreError::Store` map
 as for any other command (see `docs/architecture/ipc.md`). The UI sees only these codes, never
 the detail.
 
@@ -343,6 +388,8 @@ the detail.
 | No token bytes in the encrypted catalog file             | `oauth_tokens/tests/leak.rs` (`encrypted_catalog_file_has_no_token_bytes`; `plaintext_catalog_file_exposes_token_bytes` documents the plaintext mode) |
 | Refresh, margin, rotation, reauthorization               | `crates/mailstore-core/tests/access_tokens.rs`                                                                                                 |
 | One refresh for concurrent callers                       | `concurrent_callers_share_one_refresh`, `reauthorization_waits_for_an_inflight_refresh`                                                        |
+| Core sign-in, identity check, nothing saved on failure   | `crates/mailstore-core/tests/oauth_login.rs` (`consent_creates_oauth_account`, `deny_is_access_denied`, `missing_refresh_token_saves_nothing`, `identity_rejected_saves_nothing`, `existing_account_tokens_replaced`, `existing_password_account_rejected`, `password_only_provider_rejected`, `locked_before_save_is_vault_locked`) |
+| Sign-in futures are `Send`                               | `oauth_login.rs` (`sign_in_futures_are_send`: `authorize_oauth`, `authorize`, `access_token`)                                                  |
 | Locked vault                                             | `locked_vault_fails_without_a_request`                                                                                                         |
 | Browser opener                                           | `app/src-tauri/src/platform/windows.rs` (`refuses_non_https_url`, `refusal_message_never_contains_the_url`)                                    |
 

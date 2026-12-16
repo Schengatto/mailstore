@@ -26,6 +26,14 @@ impl<W: WallClock> AccessTokens<W> {
         }
     }
 
+    pub fn token_client(&self) -> &TokenClient {
+        &self.token_client
+    }
+
+    pub(crate) fn authorized_record(&self, tokens: &TokenSet) -> OAuthTokenRecord {
+        record_from(tokens, self.clock.now(), None)
+    }
+
     pub async fn save_authorized(
         &self,
         vault: &impl TokenVault,
@@ -33,7 +41,7 @@ impl<W: WallClock> AccessTokens<W> {
         tokens: &TokenSet,
     ) -> Result<(), CoreError> {
         let _refreshing = self.refresh_lock.lock().await;
-        vault.save(account, &record_from(tokens, self.clock.now(), None))
+        vault.save(account, &self.authorized_record(tokens))
     }
 
     pub async fn access_token(

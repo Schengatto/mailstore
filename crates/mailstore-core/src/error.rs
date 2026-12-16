@@ -39,6 +39,10 @@ pub enum CoreError {
     ReauthorizationRequired,
     #[error(transparent)]
     OAuth(#[from] mailstore_providers::OAuthError),
+    #[error("the provider granted no refresh token")]
+    OAuthRefreshTokenMissing,
+    #[error("the mail server rejected the authorized identity")]
+    OAuthIdentityRejected,
     #[error("the IMAP exchange failed: {0:?}")]
     Imap(ImapFailure),
 }

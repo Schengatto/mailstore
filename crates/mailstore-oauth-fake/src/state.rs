@@ -90,9 +90,14 @@ impl ServerState {
             return None;
         }
         let prefix = &self.script.token_prefix;
+        let access_token = inner.next_token(prefix, "access");
+        let refresh_token = self
+            .script
+            .grant_refresh_token
+            .then(|| inner.next_refresh_token(prefix));
         Some(IssuedTokens {
-            access_token: inner.next_token(prefix, "access"),
-            refresh_token: Some(inner.next_refresh_token(prefix)),
+            access_token,
+            refresh_token,
         })
     }
 

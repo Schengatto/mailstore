@@ -13,6 +13,7 @@ mod lock_heartbeat;
 pub mod maintenance;
 pub mod messages;
 mod mime_analyzer;
+mod oauth_login;
 mod open_archive;
 mod paging;
 mod remote;
@@ -46,6 +47,7 @@ pub use mailstore_store::{
     MessageSummaryRecord as MessageSummary,
 };
 pub use mime_analyzer::MimeAnalyzer;
+pub use oauth_login::{OAuthLogin, OAuthLoginRequest, authorize_oauth};
 pub use open_archive::{
     ArchiveAccess, OpenArchive, OpenCredential, OpenRequest, PreparedArchive, Protection,
     RememberedArchive, change_password,

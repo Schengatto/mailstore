@@ -50,6 +50,8 @@ impl From<CoreError> for IpcError {
             CoreError::TempStorage(_) => Self::TempStorageFailed,
             CoreError::ReauthorizationRequired => Self::ReauthorizationRequired,
             CoreError::OAuth(_) => Self::OAuthFailed,
+            CoreError::OAuthRefreshTokenMissing => Self::OAuthRefreshTokenMissing,
+            CoreError::OAuthIdentityRejected => Self::OAuthIdentityRejected,
             CoreError::SyncAlreadyRunning => Self::SyncAlreadyRunning,
             CoreError::SyncInProgress => Self::SyncInProgress,
             CoreError::Imap(failure) => Self::from(failure),

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 31] = [
+const UNIT_ERRORS: [(IpcError, &str); 33] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -34,6 +34,11 @@ const UNIT_ERRORS: [(IpcError, &str); 31] = [
     (IpcError::SessionUnavailable, "SessionUnavailable"),
     (IpcError::ReauthorizationRequired, "ReauthorizationRequired"),
     (IpcError::OAuthFailed, "OAuthFailed"),
+    (
+        IpcError::OAuthRefreshTokenMissing,
+        "OAuthRefreshTokenMissing",
+    ),
+    (IpcError::OAuthIdentityRejected, "OAuthIdentityRejected"),
     (IpcError::SyncAlreadyRunning, "SyncAlreadyRunning"),
     (IpcError::SyncInProgress, "SyncInProgress"),
     (IpcError::ImapConnectionFailed, "ImapConnectionFailed"),
@@ -74,6 +79,8 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::SessionUnavailable => "SessionUnavailable",
         IpcError::ReauthorizationRequired => "ReauthorizationRequired",
         IpcError::OAuthFailed => "OAuthFailed",
+        IpcError::OAuthRefreshTokenMissing => "OAuthRefreshTokenMissing",
+        IpcError::OAuthIdentityRejected => "OAuthIdentityRejected",
         IpcError::SyncAlreadyRunning => "SyncAlreadyRunning",
         IpcError::SyncInProgress => "SyncInProgress",
         IpcError::ImapConnectionFailed => "ImapConnectionFailed",
@@ -184,6 +191,14 @@ fn core_errors_map_to_ipc_codes() {
     assert_maps(
         CoreError::OAuth(OAuthError::InvalidGrant),
         &IpcError::OAuthFailed,
+    );
+    assert_maps(
+        CoreError::OAuthRefreshTokenMissing,
+        &IpcError::OAuthRefreshTokenMissing,
+    );
+    assert_maps(
+        CoreError::OAuthIdentityRejected,
+        &IpcError::OAuthIdentityRejected,
     );
     assert_maps(CoreError::SyncAlreadyRunning, &IpcError::SyncAlreadyRunning);
     assert_maps(CoreError::SyncInProgress, &IpcError::SyncInProgress);

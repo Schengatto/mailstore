@@ -10,6 +10,7 @@ mod input;
 mod view;
 
 pub use input::{AccountInput, AccountUpdate, Security, ServerInput};
+pub(crate) use input::{find_provider, require_names};
 pub use view::AccountSummary;
 
 pub(crate) fn find_record(
