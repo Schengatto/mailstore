@@ -1,3 +1,4 @@
+use crate::imap_failure::ImapFailure;
 use crate::input::InputField;
 
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +37,8 @@ pub enum CoreError {
     ReauthorizationRequired,
     #[error(transparent)]
     OAuth(#[from] mailstore_providers::OAuthError),
+    #[error("the IMAP exchange failed: {0:?}")]
+    Imap(ImapFailure),
 }
 
 impl CoreError {

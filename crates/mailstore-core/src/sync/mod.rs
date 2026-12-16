@@ -1,20 +1,18 @@
-#[allow(dead_code)]
 mod activity;
+mod credentials;
+mod job;
 mod lease;
-#[allow(dead_code)]
 mod leased_sink;
+mod prepare;
 mod registry;
+mod summary;
 #[cfg(test)]
 mod test_support;
-#[allow(dead_code)]
 mod throttle;
 
-#[allow(unused_imports)]
-pub(crate) use activity::ActivityObserver;
+pub use job::{SyncContext, SyncJob, run_sync};
 pub(crate) use lease::LeaseSource;
 pub use lease::{LeaseGuard, LeaseId, LeaseState, SyncLease};
-#[allow(unused_imports)]
-pub(crate) use leased_sink::LeasedSink;
+pub use prepare::{PreparedSync, SyncAccount, cancel_sync, prepare_sync};
 pub(crate) use registry::SyncRegistry;
-#[allow(unused_imports)]
-pub(crate) use throttle::ThrottledObserver;
+pub use summary::{CancelReason, SyncRunOutcome, SyncSummary};

@@ -83,4 +83,10 @@ pub enum IpcError {
     OAuthFailed,
     SyncAlreadyRunning,
     SyncInProgress,
+    ImapConnectionFailed,
+    ImapTlsFailed,
+    ImapAuthenticationFailed,
+    ImapTimeout,
+    ImapProtocolError,
+    SyncInternal,
 }

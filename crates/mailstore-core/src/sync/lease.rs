@@ -50,6 +50,10 @@ impl SyncLease {
         &self.cancel
     }
 
+    pub fn state(&self) -> LeaseState {
+        *self.gate.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn enter(&self) -> Result<LeaseGuard<'_>, CoreError> {
         let gate = self.gate.lock().unwrap_or_else(PoisonError::into_inner);
         if *gate == LeaseState::Revoked {
@@ -60,6 +64,21 @@ impl SyncLease {
             lease: self,
             _gate: gate,
         })
+    }
+
+    pub(crate) fn open_store(&self) -> Result<(Catalog<'_>, BlobStore<'_>), CoreError> {
+        let _guard = self.enter()?;
+        Ok((self.source.catalog()?, self.source.blobs()))
+    }
+}
+
+impl LeaseSource {
+    fn catalog(&self) -> Result<Catalog<'_>, CoreError> {
+        Ok(Catalog::open(&self.root, self.vault.catalog_key())?)
+    }
+
+    fn blobs(&self) -> BlobStore<'_> {
+        BlobStore::new(&self.root, self.vault.blob_sealing())
     }
 }
 
@@ -75,12 +94,10 @@ impl fmt::Debug for SyncLease {
 
 impl LeaseGuard<'_> {
     pub fn catalog(&self) -> Result<Catalog<'_>, CoreError> {
-        let source = &self.lease.source;
-        Ok(Catalog::open(&source.root, source.vault.catalog_key())?)
+        self.lease.source.catalog()
     }
 
     pub fn blobs(&self) -> BlobStore<'_> {
-        let source = &self.lease.source;
-        BlobStore::new(&source.root, source.vault.blob_sealing())
+        self.lease.source.blobs()
     }
 }

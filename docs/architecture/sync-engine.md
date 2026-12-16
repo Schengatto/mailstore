@@ -207,3 +207,52 @@ placement for a tombstoned digest written by the sink.
 
 The production `MessageAnalyzer` is `mailstore_core::MimeAnalyzer` (see `parse.md`). The
 sync tests run on it, wrapped in a counter that checks it runs once per new digest.
+
+## Running a sync from the app
+
+`crates/mailstore-core/src/sync/`: `prepare.rs`, `job.rs`, `credentials.rs`, `summary.rs`.
+
+1. `prepare_sync(&mut session, account)` reads the account record and its stored password,
+   then calls `begin_sync`, which registers a `SyncLease` for the account. It returns
+   `PreparedSync { lease, account }`. A second sync of the same account is refused while the
+   lease is held.
+2. The caller builds `SyncJob { lease, account, session }`, where `session` is the shared
+   `Arc<Mutex<VaultSession>>`, and calls `run_sync(job, SyncContext { remote, providers },
+   &observer)`. `RemoteServices` holds the OAuth client registry, `AccessTokens` and the IMAP
+   `TlsTrust`; `RemoteServices::production()` builds them with the web PKI roots.
+3. Credentials: a stored password gives `Credentials::Password`. Otherwise the provider's OAuth
+   client is resolved and `AccessTokens::access_token` returns a fresh token, refreshing it when
+   it is near expiry; no stored token gives `ReauthorizationRequired`.
+4. `SyncLease::open_store` opens a catalog connection and a blob store keyed by the lease, not by
+   the session, so the session mutex is not held during network time. The engine writes through
+   `LeasedSink(CatalogSink)`: every sink call first enters the lease gate and fails with
+   `VaultLocked` once the lease is revoked.
+5. The observer is wrapped in `ActivityObserver(ThrottledObserver(..))`: progress events are
+   thinned to one per 100 ms, `Finished` is dropped, and the session's idle timer is refreshed at
+   most every 30 s with a `try_lock` that never blocks.
+6. `end_sync` releases the lease before `run_sync` returns, whatever the outcome.
+
+### Lease and lock
+
+Locking the vault revokes every lease and cancels its `SyncCancel`. The next sink call is
+refused, so nothing is written after the lock returns; batches committed before it stay.
+
+### Outcome
+
+`SyncSummary { outcome, report }`, with `SyncRunOutcome`:
+
+- `Completed`.
+- `Cancelled(User)`: the run was cancelled by `cancel_sync`.
+- `Cancelled(VaultLocked)`: the lease was revoked during the run, or the vault was locked before
+  it started (credential lookup or `open_store` failed with `VaultLocked`).
+- `Failed(error)`: an engine `FailureCode` other than `Archive` maps to
+  `CoreError::Imap(ImapFailure)`; an `Archive` failure reports the error the sink kept; an error
+  before the run (unknown provider, `ReauthorizationRequired`, token endpoint) is reported as is.
+
+### Threading model
+
+The future returned by `run_sync` is not `Send`: the observers keep their state in `Cell`s. It
+must not be given to `tokio::spawn`. Each sync runs on its own blocking thread, which builds a
+current-thread runtime and drives the future with `block_on`. Two accounts sync in parallel on two
+such threads; each holds its own catalog connection, and `CatalogSink` keeps its write
+transactions short (see above).

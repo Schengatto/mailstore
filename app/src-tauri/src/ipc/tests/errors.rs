@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-use mailstore_core::{CoreError, InputField as CoreField, LockOwner};
+use mailstore_core::{CoreError, ImapFailure, InputField as CoreField, LockOwner};
 use mailstore_providers::OAuthError;
 use mailstore_store::{ArchiveLock, DeviceId, StoreError, SystemWallClock};
 use mailstore_vault::VaultError;
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 24] = [
+const UNIT_ERRORS: [(IpcError, &str); 30] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -35,6 +35,15 @@ const UNIT_ERRORS: [(IpcError, &str); 24] = [
     (IpcError::OAuthFailed, "OAuthFailed"),
     (IpcError::SyncAlreadyRunning, "SyncAlreadyRunning"),
     (IpcError::SyncInProgress, "SyncInProgress"),
+    (IpcError::ImapConnectionFailed, "ImapConnectionFailed"),
+    (IpcError::ImapTlsFailed, "ImapTlsFailed"),
+    (
+        IpcError::ImapAuthenticationFailed,
+        "ImapAuthenticationFailed",
+    ),
+    (IpcError::ImapTimeout, "ImapTimeout"),
+    (IpcError::ImapProtocolError, "ImapProtocolError"),
+    (IpcError::SyncInternal, "SyncInternal"),
 ];
 
 fn code_of(error: &IpcError) -> &'static str {
@@ -65,6 +74,12 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::OAuthFailed => "OAuthFailed",
         IpcError::SyncAlreadyRunning => "SyncAlreadyRunning",
         IpcError::SyncInProgress => "SyncInProgress",
+        IpcError::ImapConnectionFailed => "ImapConnectionFailed",
+        IpcError::ImapTlsFailed => "ImapTlsFailed",
+        IpcError::ImapAuthenticationFailed => "ImapAuthenticationFailed",
+        IpcError::ImapTimeout => "ImapTimeout",
+        IpcError::ImapProtocolError => "ImapProtocolError",
+        IpcError::SyncInternal => "SyncInternal",
     }
 }
 
@@ -170,6 +185,25 @@ fn core_errors_map_to_ipc_codes() {
     );
     assert_maps(CoreError::SyncAlreadyRunning, &IpcError::SyncAlreadyRunning);
     assert_maps(CoreError::SyncInProgress, &IpcError::SyncInProgress);
+}
+
+#[test]
+fn imap_failures_map_to_their_codes() {
+    let pairs = [
+        (ImapFailure::Connection, IpcError::ImapConnectionFailed),
+        (ImapFailure::Tls, IpcError::ImapTlsFailed),
+        (
+            ImapFailure::Authentication,
+            IpcError::ImapAuthenticationFailed,
+        ),
+        (ImapFailure::Timeout, IpcError::ImapTimeout),
+        (ImapFailure::Protocol, IpcError::ImapProtocolError),
+        (ImapFailure::Internal, IpcError::SyncInternal),
+    ];
+
+    for (failure, expected) in pairs {
+        assert_maps(CoreError::Imap(failure), &expected);
+    }
 }
 
 #[test]
