@@ -6,6 +6,7 @@ mod messages;
 mod oauth;
 mod secret;
 mod settings;
+mod sync;
 
 pub type Nullable<T> = Option<T>;
 
@@ -22,3 +23,4 @@ pub use messages::{MessageCursor, MessageDetail, MessageKey, MessageSummary, Sea
 pub use oauth::OAuthAuthorizeInput;
 pub use secret::{ParsedCredential, ParsedProtection, calibrated_params, secret};
 pub use settings::{SettingUpdateInput, SettingsView, ThemeView};
+pub use sync::{SyncProgress, SyncProgressEvent, finished_of, progress_of};

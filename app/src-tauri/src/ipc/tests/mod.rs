@@ -20,6 +20,9 @@ mod content;
 mod contract;
 mod errors;
 mod harness;
+mod oauth;
+mod sync;
+mod sync_mapping;
 
 fn app_with(session: &SharedSession<SystemClock>) -> App<MockRuntime> {
     mock_builder()

@@ -7,6 +7,7 @@ use mailstore_store::StoreError;
 use tauri::{App, Manager, Runtime};
 
 use crate::platform::{PlatformServices, platform_in};
+use crate::sync_events::SyncEventSink;
 
 const DEVICE_ID_FILE: &str = "device-id";
 
@@ -58,5 +59,6 @@ pub fn manage_app_state<R: Runtime>(app: &App<R>) -> Result<(), StateError> {
         .app_data_dir()
         .map_err(StateError::DataDirectoryUnknown)?;
     app_state_in(&directory)?.install(app);
+    app.manage(SyncEventSink::emitting(app.handle().clone()));
     Ok(())
 }

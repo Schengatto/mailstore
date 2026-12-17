@@ -32,7 +32,7 @@ pub(super) struct RunEnd {
 }
 
 impl SyncSummary {
-    pub(super) fn from_error(error: CoreError) -> Self {
+    pub fn from_error(error: CoreError) -> Self {
         Self {
             outcome: outcome_of_error(error),
             report: SyncReport::default(),

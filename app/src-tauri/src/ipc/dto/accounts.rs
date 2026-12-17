@@ -31,7 +31,7 @@ impl From<ConnectionSecurity> for Security {
     }
 }
 
-#[derive(Deserialize, Type)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(transparent)]
 pub struct AccountKey(#[specta(type = Number)] i64);
 

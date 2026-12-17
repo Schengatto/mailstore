@@ -7,17 +7,13 @@ use mailstore_store::{
 };
 use serde_json::{Value, json};
 
-use super::harness::Harness;
+use super::harness::{Harness, error_of};
 use crate::ipc::dto::{AttachmentView, MessageContentView};
 
 const RAW_MESSAGE: &[u8] = b"Subject: s\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
 --b\r\nContent-Type: text/plain\r\n\r\nhello-body\r\n\
 --b\r\nContent-Type: application/pdf\r\n\
 Content-Disposition: attachment; filename=\"report.pdf\"\r\n\r\npdf-bytes\r\n--b--\r\n";
-
-fn error_of(code: &str) -> Value {
-    json!({ "code": code })
-}
 
 fn seed_raw_message(root: &Path, account_id: i64, raw: &[u8]) -> i64 {
     let catalog = Catalog::open(root, CatalogKey::Plaintext).unwrap();
@@ -150,41 +146,6 @@ fn authorize_oauth_while_locked_is_vault_locked() {
     );
 
     assert_eq!(outcome, Err(error_of("VaultLocked")));
-}
-
-fn unlocked_harness() -> Harness {
-    let harness = Harness::new();
-    harness.create_plaintext_archive();
-    harness
-}
-
-#[test]
-fn authorize_oauth_for_a_new_account_with_an_unknown_provider_is_rejected() {
-    let harness = unlocked_harness();
-
-    let outcome = harness.call(
-        "accounts_authorize_oauth",
-        json!({ "request": {
-            "kind": "new",
-            "providerId": "no-such-provider",
-            "displayName": "Work",
-            "username": "me@example.test",
-        } }),
-    );
-
-    assert_eq!(outcome, Err(error_of("UnknownProvider")));
-}
-
-#[test]
-fn authorize_oauth_for_a_missing_existing_account_is_rejected() {
-    let harness = unlocked_harness();
-
-    let outcome = harness.call(
-        "accounts_authorize_oauth",
-        json!({ "request": { "kind": "existing", "accountId": 999 } }),
-    );
-
-    assert_eq!(outcome, Err(error_of("AccountNotFound")));
 }
 
 #[test]

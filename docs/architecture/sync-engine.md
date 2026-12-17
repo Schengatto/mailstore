@@ -252,7 +252,10 @@ refused, so nothing is written after the lock returns; batches committed before 
 ### Threading model
 
 The future returned by `run_sync` is not `Send`: the observers keep their state in `Cell`s. It
-must not be given to `tokio::spawn`. Each sync runs on its own blocking thread, which builds a
-current-thread runtime and drives the future with `block_on`. Two accounts sync in parallel on two
+must not be given to `tokio::spawn`. The app runs each sync on its own blocking thread with
+`tauri::async_runtime::spawn_blocking(move || tauri::async_runtime::block_on(run_sync(..)))`, so
+the future is driven on that thread while the IMAP I/O still runs on the shared Tauri tokio
+runtime. If the blocking task panics, the app ends the lease itself, because `run_sync` never
+reached its own `end_sync`, and reports an internal failure. Two accounts sync in parallel on two
 such threads; each holds its own catalog connection, and `CatalogSink` keeps its write
 transactions short (see above).

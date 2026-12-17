@@ -11,6 +11,7 @@ use tauri::RunEvent;
 pub mod ipc;
 pub mod platform;
 mod state;
+mod sync_events;
 
 const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 

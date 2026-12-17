@@ -2,6 +2,7 @@
 
 import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
@@ -36,6 +37,13 @@ export const commands = {
 	searchQuery: (query: string, page: PageRequest<SearchCursor>, options?: InvokeOptions) => typedError<Page<MessageSummary, SearchCursor>, IpcError>(__TAURI_INVOKE("search_query", { query, page }, options)),
 	settingsGet: (options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_get", undefined, options)),
 	settingsSet: (update: SettingUpdateInput, options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_set", { update }, options)),
+	syncStart: (accountId: AccountKey, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("sync_start", { accountId }, options)),
+	syncCancel: (accountId: AccountKey, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("sync_cancel", { accountId }, options)),
+};
+
+/** Events */
+export const events = {
+	syncProgressEvent: makeEvent<SyncProgressEvent, SyncProgressEvent>("sync-progress-event"),
 };
 
 /* Types */
@@ -102,6 +110,11 @@ export type CreatedArchive = {
 };
 
 export type CredentialInput = { kind: "none" } | { kind: "password"; password: string } | { kind: "recoveryCode"; code: string };
+
+export type FailedFolderView = {
+	path: string,
+	code: SyncFolderFailure,
+};
 
 export type Folder = {
 	id: FolderKey,
@@ -233,6 +246,27 @@ export type SettingsView = {
 	theme: ThemeView | null,
 };
 
+export type SkippedMessageView = {
+	path: string,
+	uid: number,
+	reason: SyncSkipReason,
+};
+
+export type SyncCancelReason = "User" | "VaultLocked";
+
+export type SyncFolderFailure = "Rejected" | "MissingUidValidity";
+
+export type SyncOutcomeView = { kind: "Completed" } | { kind: "Cancelled"; reason: SyncCancelReason } | { kind: "Failed"; error: IpcError };
+
+export type SyncProgress = { kind: "Connecting" } | { kind: "FoldersListed"; total: number } | { kind: "FolderStarted"; path: string; index: number; totalFolders: number; newMessages: number } | { kind: "MessageProgress"; path: string; done: number; total: number } | { kind: "BatchCommitted"; path: string; messages: number } | { kind: "MessageSkipped"; path: string; uid: number; reason: SyncSkipReason } | { kind: "FolderFinished"; path: string; failure: SyncFolderFailure | null } | { kind: "Finished"; outcome: SyncOutcomeView; messagesAdded: number; placementsAdded: number; foldersCompleted: number; foldersFailed: FailedFolderView[]; skipped: SkippedMessageView[]; skippedUnlisted: number };
+
+export type SyncProgressEvent = {
+	accountId: AccountKey,
+	progress: SyncProgress,
+};
+
+export type SyncSkipReason = "MissingBody" | "Rejected";
+
 export type ThemeView = "light" | "dark";
 
 export type TlsMode = "tls" | "starttls";
@@ -250,4 +284,29 @@ async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; dat
         if (e instanceof Error) throw e;
         return { status: "error", error: e as any };
     }
+}
+
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
 }

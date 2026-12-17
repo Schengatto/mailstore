@@ -8,4 +8,6 @@ pub mod providers;
 mod runtime;
 pub mod search;
 pub mod settings;
+pub mod sync;
+pub(in crate::ipc) mod sync_run;
 pub mod vault;
