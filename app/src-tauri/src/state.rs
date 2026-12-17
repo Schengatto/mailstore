@@ -6,7 +6,7 @@ use mailstore_providers::{CatalogError, ProviderCatalog};
 use mailstore_store::StoreError;
 use tauri::{App, Manager, Runtime};
 
-use crate::platform::PlatformServices;
+use crate::platform::{PlatformServices, platform_in};
 
 const DEVICE_ID_FILE: &str = "device-id";
 
@@ -26,7 +26,6 @@ pub enum StateError {
 
 pub type SharedPlatform = Arc<dyn PlatformServices + Send + Sync>;
 
-#[derive(Clone)]
 pub struct AppState {
     pub providers: Arc<ProviderCatalog>,
     pub owner: LockOwner,
@@ -40,13 +39,6 @@ impl AppState {
         manager.manage(self.owner);
         manager.manage(self);
     }
-}
-
-#[cfg(windows)]
-fn platform_in(directory: &Path) -> SharedPlatform {
-    Arc::new(crate::platform::WindowsPlatform::new(
-        directory.to_path_buf(),
-    ))
 }
 
 pub fn app_state_in(directory: &Path) -> Result<AppState, StateError> {
