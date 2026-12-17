@@ -11,10 +11,10 @@ and the code disagree, the code is the source of truth; report the difference.
 |---|---|
 | `ipc/mod.rs` | `contract_builder()` lists every command and event. `bindings_builder()` instantiates it for `Wry`. Errors use `ErrorHandlingMode::Result`. |
 | `ipc/commands/` | The command functions, one file per area (`archive`, `vault`, `providers`, `accounts`, `oauth`, `settings`, `folders`, `messages`, `search`, `sync`), plus `open` (two-phase open), `sync_run` (the background run behind `sync_start`) and `runtime` (`blocking`, `with_archive`, `lock_session`). |
-| `sync_events.rs` | `SyncEventSink`, the managed state that delivers `SyncProgressEvent` to the webview. Tests replace it with a recording sink. |
-| `state.rs` | `AppState`: `providers` (catalog), `owner` (lock owner), `remote` (one `Arc<RemoteServices>` that holds the single `AccessTokens`), `platform` (`PlatformServices`). |
+| `app/src-tauri/src/sync_events.rs` | `SyncEventSink`, the managed state that delivers `SyncProgressEvent` to the webview. Tests replace it with a recording sink. |
+| `app/src-tauri/src/state.rs` | `AppState`: `providers` (catalog), `owner` (lock owner), `remote` (one `Arc<RemoteServices>` that holds the single `AccessTokens`), `platform` (`PlatformServices`). |
 | `ipc/dto/` | Argument and result types shared with the UI. `Nullable<T>` is an alias of `Option<T>` that the generated TypeScript renders as `T \| null`. |
-| `ipc/error/` | `IpcError`, the only error type a command returns, and the core, store and vault mappings. |
+| `ipc/error/` | `IpcError`, the only error type a command returns, and the core, store, vault, oauth and imap mappings. |
 | `ipc/paging.rs` | Generic `PageRequest<K>` and `Page<T, K>` for the paging contract. |
 | `ipc/bindings.rs` | Renders and writes `bindings.ts` (`BINDINGS_RELATIVE_PATH`). |
 | `ipc/tests/` | Contract tests, including the staleness test, and error serialization tests. |
@@ -154,8 +154,7 @@ round trip through the generated bindings without a Tauri runtime.
   fileName, contentType, size }`. Caps: `bodyText` 2 MiB (cut on a UTF-8 boundary, then
   `textTruncated`), `bodyHtml` 16 MiB (above that `null` and `htmlOmitted`), 1 000
   attachments (the rest counted in `attachmentsOmitted`). The HTML and the file names are
-  not sanitized; the viewer must do it (MAIL-45). A message that cannot be parsed, or a
-  parser panic, gives `MessageUnparsable`.
+  not sanitized; the viewer must do it (MAIL-45). A parser panic gives `MessageUnparsable`.
 - `archive_rebuild_fts` rebuilds the full-text index from the stored messages and returns
   counts only. It holds the session mutex for the whole call, like `archive_vacuum`, and
   fails with `SyncInProgress` while any sync runs.

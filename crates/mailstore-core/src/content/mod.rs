@@ -42,7 +42,7 @@ pub fn read_message(access: &ArchiveAccess<'_>, id: MessageRowId) -> Result<Vec<
         .catalog()?
         .message_ref(id)?
         .ok_or(CoreError::MessageNotFound)?;
-    let mut raw = Vec::with_capacity(usize::try_from(message.length).unwrap_or(0));
+    let mut raw = Vec::new();
     access
         .blobs()
         .open(&message)?

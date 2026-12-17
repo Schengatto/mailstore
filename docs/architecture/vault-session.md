@@ -46,9 +46,10 @@ vault header, shared archive lock). The vault-only constructors `unlock_encrypte
   `unlock_encrypted`: it is derived into subkeys and dropped inside that function.
 - The temp attachment directory, with every file in it.
 
-Lock order: it revokes every sync lease first, then drops the session's keys, then releases
-the archive lock, then removes the temp directory, and returns the first error. The state is
-already Locked when it returns.
+Lock order: it drops the session's keys first, then revokes every sync lease, then releases
+the archive lock, then removes the temp directory, and returns the first error. Either order
+of the first two steps is safe because each lease keeps its own copy of the keys. The state
+is already Locked when it returns.
 
 ## Sync leases
 
