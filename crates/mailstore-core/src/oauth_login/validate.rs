@@ -1,6 +1,7 @@
 use mailstore_imap::ServerEndpoint;
 use mailstore_providers::{AuthMethod, Provider, ProviderCatalog};
 use mailstore_store::AccountId;
+use mailstore_vault::ArchiveId;
 
 use super::OAuthLoginRequest;
 use crate::accounts::{
@@ -17,6 +18,7 @@ pub(super) struct SignInPlan {
     pub(super) username: String,
     pub(super) endpoint: ServerEndpoint,
     pub(super) target: SaveTarget,
+    pub(super) archive_id: ArchiveId,
 }
 
 pub(super) enum SaveTarget {
@@ -38,7 +40,12 @@ pub(super) fn plan_sign_in<C: Clock>(
             username,
         } => {
             let provider = find_provider(providers, provider_id)?;
-            plan_new(provider, display_name, username)
+            plan_new(
+                provider,
+                display_name,
+                username,
+                *access.header().archive_id(),
+            )
         }
         OAuthLoginRequest::Existing { account } => plan_existing(&access, providers, *account),
     }
@@ -48,6 +55,7 @@ fn plan_new(
     provider: &Provider,
     display_name: &str,
     username: &str,
+    archive_id: ArchiveId,
 ) -> Result<SignInPlan, CoreError> {
     require_oauth_login(provider)?;
     let imap = provider
@@ -61,6 +69,7 @@ fn plan_new(
         username: draft.username.clone(),
         endpoint: draft.server_endpoint()?,
         target: SaveTarget::New(draft),
+        archive_id,
     })
 }
 
@@ -83,6 +92,7 @@ fn plan_existing(
         endpoint: server_endpoint(&record.host, record.port, record.use_tls)?,
         username: record.username.clone(),
         target: SaveTarget::Existing(AccountSummary::from(record)),
+        archive_id: *access.header().archive_id(),
     })
 }
 

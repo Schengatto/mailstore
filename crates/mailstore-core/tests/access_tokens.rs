@@ -4,8 +4,8 @@ mod support;
 use std::time::{Duration, Instant};
 
 use mailstore_core::{
-    AccessTokens, CoreError, REFRESH_MARGIN, SessionTokenVault, SharedSession, TokenVault,
-    lock_shared_session,
+    AccessTokens, CoreError, Protection, REFRESH_MARGIN, SessionTokenVault, SharedSession,
+    TokenVault, lock_shared_session,
 };
 use mailstore_oauth_fake::{
     BrowserBehaviour, FakeAuthorizationServer, FakeBrowser, TokenFault, TokenScript,
@@ -16,7 +16,9 @@ use mailstore_providers::{
 };
 use mailstore_store::{AccountId, OAuthTokenRecord, StoreError, WallClock};
 use secrecy::{ExposeSecret, SecretString};
-use support::archive::{FakeClock, LOCK_LOST_DEADLINE, POLL_STEP, now_ms, write_foreign_lock};
+use support::archive::{
+    FakeClock, LOCK_LOST_DEADLINE, POLL_STEP, create_archive, now_ms, write_foreign_lock,
+};
 use support::{ManualWallClock, encrypted_archive_with_account};
 use tempfile::TempDir;
 
@@ -61,7 +63,7 @@ impl Fixture {
             client,
             tokens: AccessTokens::new(clock.clone(), token_client),
             clock,
-            vault: SessionTokenVault::new(SharedSession::clone(&session)),
+            vault: SessionTokenVault::for_open_archive(SharedSession::clone(&session)).unwrap(),
             session,
             account,
             root,
@@ -378,6 +380,47 @@ async fn save_fails_when_the_archive_lock_is_lost() {
         Err(CoreError::Store(StoreError::ArchiveLockLost))
     ));
     assert!(fixture.vault.load(fixture.account).unwrap().is_none());
+}
+
+#[cfg(test)]
+fn switch_to_second_archive(fixture: &Fixture) -> TempDir {
+    let second_root = TempDir::new().unwrap();
+    let (prepared, _code) = create_archive(second_root.path(), Protection::Plaintext);
+    let mut session = fixture.session.lock().unwrap();
+    session.lock().unwrap();
+    session.install(prepared);
+    second_root
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn save_for_a_previous_archive_is_refused_after_another_one_is_opened() {
+    let fixture = Fixture::start(TokenScript::default()).await;
+    let _second_root = switch_to_second_archive(&fixture);
+    let record = OAuthTokenRecord::new(
+        SecretString::from(SEEDED_ACCESS_TOKEN),
+        None,
+        None,
+        "mail".to_owned(),
+    );
+
+    let outcome = fixture.vault.save(fixture.account, &record);
+
+    assert!(matches!(outcome, Err(CoreError::VaultLocked)));
+    let mut session = fixture.session.lock().unwrap();
+    let catalog = session.archive().unwrap().catalog().unwrap();
+    assert!(catalog.oauth_tokens(fixture.account).unwrap().is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn refresh_for_a_previous_archive_is_refused_after_another_one_is_opened() {
+    let fixture = Fixture::start(TokenScript::default()).await;
+    fixture.seed_with_server_refresh_token(Duration::from_secs(10));
+    let _second_root = switch_to_second_archive(&fixture);
+
+    let outcome = fixture.access_token().await;
+
+    assert!(matches!(outcome, Err(CoreError::VaultLocked)));
+    assert!(fixture.server.requests().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

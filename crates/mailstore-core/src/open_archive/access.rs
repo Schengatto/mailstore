@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use mailstore_store::{AccountId, BlobStore, Catalog};
-use mailstore_vault::VaultHeader;
+use mailstore_vault::{ArchiveId, VaultHeader};
 
 use super::OpenArchive;
 use crate::error::CoreError;
@@ -27,6 +27,13 @@ impl<'a> ArchiveAccess<'a> {
 
     pub fn ensure_writable(&self) -> Result<(), CoreError> {
         self.archive.ensure_held()
+    }
+
+    pub(crate) fn ensure_archive(&self, expected: &ArchiveId) -> Result<(), CoreError> {
+        if self.archive.header.archive_id() != expected {
+            return Err(CoreError::VaultLocked);
+        }
+        Ok(())
     }
 
     pub(crate) fn ensure_no_sync(&self) -> Result<(), CoreError> {

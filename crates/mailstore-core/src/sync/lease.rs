@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use mailstore_imap::SyncCancel;
 use mailstore_store::{AccountId, BlobStore, Catalog, SystemWallClock};
+use mailstore_vault::ArchiveId;
 
 use crate::error::CoreError;
 use crate::lock_heartbeat::{SharedArchiveLock, lock_recovering_poison};
@@ -44,6 +45,10 @@ impl SyncLease {
 
     pub fn account(&self) -> AccountId {
         self.account
+    }
+
+    pub(crate) fn archive_id(&self) -> ArchiveId {
+        *self.source.vault.archive_id()
     }
 
     pub fn cancel(&self) -> &SyncCancel {

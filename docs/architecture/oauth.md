@@ -230,9 +230,12 @@ The catalog is encrypted with the vault catalog key, so in encrypted mode the to
 encrypted at rest and no token byte is in the catalog file. A plaintext vault stores them in
 clear text: that is the cost of the plaintext mode (see `docs/architecture/catalog.md`).
 
-`SessionTokenVault` (`mailstore-core`) is the `TokenVault` over the vault session. Each call
-locks the shared session, takes `session.archive()` (`VaultLocked` first, then
-`NoArchiveOpen`), opens the catalog of the open archive, runs one statement and drops
+`SessionTokenVault` (`mailstore-core`) is the `TokenVault` over the vault session. It is bound
+to the `ArchiveId` it was created for: the sign-in plan records it when it reads the archive,
+and a sync lease supplies it for refresh saves. Each call locks the shared session, takes
+`session.archive()` (`VaultLocked` first, then `NoArchiveOpen`), fails with `VaultLocked` when
+the open archive has another id (the user locked and opened a different archive meanwhile),
+opens the catalog of the open archive, runs one statement and drops
 everything. No lock is held across an `.await`, and no request is sent while the session is
 locked by the call. `save` first calls `ArchiveAccess::ensure_writable`, like every other
 catalog write: once another device has taken the archive lock, it fails with

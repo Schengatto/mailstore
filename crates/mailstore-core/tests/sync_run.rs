@@ -449,7 +449,7 @@ async fn access_token_future_is_send() {
         .client_for(providers.by_id("fake").unwrap())
         .unwrap();
     let tokens = AccessTokens::new(SystemWallClock, TokenClient::web_pki().unwrap());
-    let vault = SessionTokenVault::new(Arc::clone(&fixture.session));
+    let vault = SessionTokenVault::for_open_archive(Arc::clone(&fixture.session)).unwrap();
 
     let future = tokens.access_token(&vault, account, &client);
 

@@ -50,8 +50,7 @@ async fn sync_account<C: Clock>(
     observer: &impl SyncObserver,
 ) -> Result<SyncSummary, CoreError> {
     let lease = &job.lease;
-    let credentials =
-        resolve_credentials(&job.account, lease.account(), &job.session, context).await?;
+    let credentials = resolve_credentials(&job.account, lease, &job.session, context).await?;
     let settings = ConnectionSettings {
         endpoint: job.account.endpoint.clone(),
         trust: context.remote.imap_trust.clone(),

@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use mailstore_imap::Credentials;
-use mailstore_store::AccountId;
 use secrecy::SecretString;
 
 use super::job::SyncContext;
+use super::lease::SyncLease;
 use super::prepare::SyncAccount;
 use crate::access_tokens::SessionTokenVault;
 use crate::clock::Clock;
@@ -13,7 +13,7 @@ use crate::watchdog::SharedSession;
 
 pub(super) async fn resolve_credentials<C: Clock>(
     account: &SyncAccount,
-    account_id: AccountId,
+    lease: &SyncLease,
     session: &SharedSession<C>,
     context: SyncContext<'_>,
 ) -> Result<Credentials, CoreError> {
@@ -24,7 +24,7 @@ pub(super) async fn resolve_credentials<C: Clock>(
             password: password.clone(),
         });
     }
-    let access_token = oauth_access_token(account, account_id, session, context).await?;
+    let access_token = oauth_access_token(account, lease, session, context).await?;
     Ok(Credentials::OAuth2Bearer {
         username,
         access_token,
@@ -33,7 +33,7 @@ pub(super) async fn resolve_credentials<C: Clock>(
 
 async fn oauth_access_token<C: Clock>(
     account: &SyncAccount,
-    account_id: AccountId,
+    lease: &SyncLease,
     session: &SharedSession<C>,
     context: SyncContext<'_>,
 ) -> Result<SecretString, CoreError> {
@@ -42,10 +42,10 @@ async fn oauth_access_token<C: Clock>(
         .by_id(&account.provider_id)
         .ok_or(CoreError::UnknownProvider)?;
     let client = context.remote.clients.client_for(provider)?;
-    let vault = SessionTokenVault::new(Arc::clone(session));
+    let vault = SessionTokenVault::new(Arc::clone(session), lease.archive_id());
     context
         .remote
         .tokens
-        .access_token(&vault, account_id, &client)
+        .access_token(&vault, lease.account(), &client)
         .await
 }

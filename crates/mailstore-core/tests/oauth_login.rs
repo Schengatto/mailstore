@@ -2,6 +2,7 @@
 mod support;
 
 use std::io;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use mailstore_core::accounts::AccountSummary;
@@ -18,7 +19,7 @@ use mailstore_providers::{
 use mailstore_store::{NewAccount, OAuthTokenRecord, SystemWallClock};
 use rusqlite::{Connection, OpenFlags};
 use secrecy::SecretString;
-use support::archive::{FakeClock, installed_session};
+use support::archive::{FakeClock, create_archive, installed_session};
 use support::{PASSWORD, USERNAME, start_server};
 use tempfile::TempDir;
 
@@ -115,11 +116,7 @@ impl Fixture {
     }
 
     fn count(&self, table: &str) -> i64 {
-        self.connection()
-            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                row.get(0)
-            })
-            .unwrap()
+        row_count(self.root.path(), table)
     }
 
     fn stored_tokens(&self, account: AccountId) -> (String, Option<String>) {
@@ -133,11 +130,7 @@ impl Fixture {
     }
 
     fn connection(&self) -> Connection {
-        Connection::open_with_flags(
-            self.root.path().join("catalog.db"),
-            OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .unwrap()
+        open_catalog(self.root.path())
     }
 
     fn assert_nothing_saved(&self) {
@@ -145,6 +138,20 @@ impl Fixture {
         assert_eq!(self.count("oauth_tokens"), 0);
         assert_eq!(self.count("credentials"), 0);
     }
+}
+
+#[cfg(test)]
+fn open_catalog(root: &Path) -> Connection {
+    Connection::open_with_flags(root.join("catalog.db"), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
+}
+
+#[cfg(test)]
+fn row_count(root: &Path, table: &str) -> i64 {
+    open_catalog(root)
+        .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })
+        .unwrap()
 }
 
 #[cfg(test)]
@@ -345,6 +352,63 @@ async fn locked_before_save_is_vault_locked() {
     fixture.assert_nothing_saved();
 }
 
+#[cfg(test)]
+fn switch_to_second_archive(session: &SharedSession<FakeClock>, second_root: &Path) {
+    let (prepared, _code) = create_archive(second_root, Protection::Plaintext);
+    let mut session = session.lock().unwrap();
+    session.lock().unwrap();
+    session.install(prepared);
+}
+
+#[cfg(test)]
+fn assert_archive_is_empty(root: &Path) {
+    for table in ["accounts", "oauth_tokens", "credentials"] {
+        assert_eq!(row_count(root, table), 0, "{table}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_account_is_not_created_in_an_archive_opened_during_sign_in() {
+    let fixture = Fixture::consenting().await;
+    let second_root = TempDir::new().unwrap();
+    let browser = FakeBrowser::new(&fixture.oauth, BrowserBehaviour::Consent);
+    let session = Arc::clone(&fixture.session);
+    let second_path = second_root.path().to_path_buf();
+    let open_url = move |url: &str| {
+        switch_to_second_archive(&session, &second_path);
+        browser.open(url)
+    };
+
+    let result = authorize_oauth(fixture.login(&open_url), new_request("fake")).await;
+
+    assert!(matches!(result, Err(CoreError::VaultLocked)));
+    assert_archive_is_empty(second_root.path());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tokens_are_not_replaced_in_an_archive_opened_during_sign_in() {
+    let fixture = Fixture::consenting().await;
+    let account = fixture.create_account("fake", None);
+    let second_root = TempDir::new().unwrap();
+    let browser = FakeBrowser::new(&fixture.oauth, BrowserBehaviour::Consent);
+    let session = Arc::clone(&fixture.session);
+    let second_path = second_root.path().to_path_buf();
+    let open_url = move |url: &str| {
+        switch_to_second_archive(&session, &second_path);
+        browser.open(url)
+    };
+
+    let result = authorize_oauth(
+        fixture.login(&open_url),
+        OAuthLoginRequest::Existing { account },
+    )
+    .await;
+
+    assert!(matches!(result, Err(CoreError::VaultLocked)));
+    assert_archive_is_empty(second_root.path());
+    assert_eq!(fixture.stored_tokens(account).0, "stale-access-token");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn sign_in_futures_are_send() {
     let fixture = Fixture::consenting().await;
@@ -361,7 +425,7 @@ async fn sign_in_futures_are_send() {
     assert_send(&authorization);
     drop(authorization);
 
-    let vault = SessionTokenVault::new(Arc::clone(&fixture.session));
+    let vault = SessionTokenVault::for_open_archive(Arc::clone(&fixture.session)).unwrap();
     let refresh = fixture
         .remote
         .tokens
