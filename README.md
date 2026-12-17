@@ -93,21 +93,21 @@ Found a weakness? Please read [SECURITY.md](SECURITY.md) and report it privately
 
 ## Project status
 
-| Area                                                     | Status                                     |
-| -------------------------------------------------------- | ------------------------------------------ |
-| Encrypted vault, passphrase, recovery code, auto-lock    | Done (backend)                             |
-| Encrypted catalog and deduplicated blob store            | Done (backend)                             |
-| Archive portability between Windows and Linux            | Done, tested in CI on every commit         |
-| Provider catalog (Gmail, Outlook, iCloud, Fastmail, ...) | Done (backend)                             |
-| Read-only IMAP sync engine                               | Done (backend), not yet exposed to the app |
-| OAuth sign-in for Google and Microsoft                   | Done (backend), not yet exposed to the app |
-| Accounts, folders, message list and full-text search API | Done (backend)                             |
-| Desktop user interface                                   | In progress                                |
-| MIME parsing, full-text extraction, attachment listing   | Done (backend)                             |
-| Message body, HTML and attachment viewer in the app      | Planned                                    |
-| Linux packages (AppImage, deb)                           | Planned (milestone M2)                     |
-| iOS app                                                  | Planned (milestone M3)                     |
-| Importer for archives of the legacy Electron app         | Planned                                    |
+| Area                                                     | Status                                 |
+| -------------------------------------------------------- | -------------------------------------- |
+| Encrypted vault, passphrase, recovery code, auto-lock    | Done (backend)                         |
+| Encrypted catalog and deduplicated blob store            | Done (backend)                         |
+| Archive portability between Windows and Linux            | Done, tested in CI on every commit     |
+| Provider catalog (Gmail, Outlook, iCloud, Fastmail, ...) | Done (backend)                         |
+| Read-only IMAP sync engine                               | Done (backend and commands), no UI yet |
+| OAuth sign-in for Google and Microsoft                   | Done (backend and commands), no UI yet |
+| Accounts, folders, message list and full-text search API | Done (backend)                         |
+| Desktop user interface                                   | In progress                            |
+| MIME parsing, full-text extraction, attachment listing   | Done (backend)                         |
+| Message body, HTML and attachment viewer in the app      | Backend command done, viewer planned   |
+| Linux packages (AppImage, deb)                           | Planned (milestone M2)                 |
+| iOS app                                                  | Planned (milestone M3)                 |
+| Importer for archives of the legacy Electron app         | Planned                                |
 
 Roadmap milestones: **M1** Windows, **M2** Linux, **M3** iOS. macOS is not a target for now.
 

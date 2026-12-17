@@ -10,7 +10,9 @@ and the code disagree, the code is the source of truth; report the difference.
 | File | Role |
 |---|---|
 | `ipc/mod.rs` | `contract_builder()` lists every command and event. `bindings_builder()` instantiates it for `Wry`. Errors use `ErrorHandlingMode::Result`. |
-| `ipc/commands/` | The command functions, one file per area (`archive`, `vault`, `providers`, `accounts`, `settings`, `folders`, `messages`, `search`), plus `open` (two-phase open) and `runtime` (`blocking`, `with_archive`, `lock_session`). |
+| `ipc/commands/` | The command functions, one file per area (`archive`, `vault`, `providers`, `accounts`, `oauth`, `settings`, `folders`, `messages`, `search`, `sync`), plus `open` (two-phase open), `sync_run` (the background run behind `sync_start`) and `runtime` (`blocking`, `with_archive`, `lock_session`). |
+| `sync_events.rs` | `SyncEventSink`, the managed state that delivers `SyncProgressEvent` to the webview. Tests replace it with a recording sink. |
+| `state.rs` | `AppState`: `providers` (catalog), `owner` (lock owner), `remote` (one `Arc<RemoteServices>` that holds the single `AccessTokens`), `platform` (`PlatformServices`). |
 | `ipc/dto/` | Argument and result types shared with the UI. `Nullable<T>` is an alias of `Option<T>` that the generated TypeScript renders as `T \| null`. |
 | `ipc/error/` | `IpcError`, the only error type a command returns, and the core, store and vault mappings. |
 | `ipc/paging.rs` | Generic `PageRequest<K>` and `Page<T, K>` for the paging contract. |
@@ -31,6 +33,34 @@ The UI calls `commands.<camelCaseName>()` from `app/ui/src/bindings.ts`.
 
 Add an event type that derives `tauri_specta::Event` to the `collect_events!` list in
 `contract_builder()`, then run `cargo bindings`.
+
+### `SyncProgressEvent`
+
+The only event. The UI listens with `events.syncProgressEvent.listen(...)` (wire name
+`sync-progress-event`). The payload is `{ accountId: AccountKey, progress: SyncProgress }`.
+`progress` is tagged by `kind`:
+
+| `kind` | Fields |
+|---|---|
+| `Connecting` | none |
+| `FoldersListed` | `total` |
+| `FolderStarted` | `path`, `index`, `totalFolders`, `newMessages` |
+| `MessageProgress` | `path`, `done`, `total` |
+| `BatchCommitted` | `path`, `messages` |
+| `MessageSkipped` | `path`, `uid`, `reason` (`MissingBody` or `Rejected`) |
+| `FolderFinished` | `path`, `failure` (`Rejected`, `MissingUidValidity` or `null`) |
+| `Finished` | `outcome`, `messagesAdded`, `placementsAdded`, `foldersCompleted`, `foldersFailed` (`{ path, code }[]`), `skipped` (`{ path, uid, reason }[]`), `skippedUnlisted` |
+
+- `outcome` is `{ kind: "Completed" }`, `{ kind: "Cancelled", reason: "User" | "VaultLocked" }`
+  or `{ kind: "Failed", error: IpcError }`.
+- Every count is a `u32` that saturates, so it is a `number` in TypeScript. Paths are server
+  folder names. No credential, message byte or error text crosses the boundary.
+- `Finished` is always the last event of a run and is emitted only after the lease is
+  released. The UI may call `sync_start` again from its handler without getting
+  `SyncAlreadyRunning`.
+- If the sync thread panics, the lease is still released and `Finished` carries
+  `Failed { error: { code: "SyncInternal" } }`.
+- Legacy `sync:progress` and `sync:status` both map to this one event.
 
 ## Errors
 
@@ -67,6 +97,7 @@ round trip through the generated bindings without a Tauri runtime.
 | `archive_stats` | none | `ArchiveStats` | async |
 | `archive_integrity` | none | `IntegrityReport` | async |
 | `archive_vacuum` | none | `null` | async |
+| `archive_rebuild_fts` | none | `RebuildSummaryView` (`indexed`, `fallbacks`, `failures`) | async |
 | `vault_status` | none | `VaultStatus` | async |
 | `vault_unlock` | `credential: CredentialInput` | `VaultStatus` | async |
 | `vault_lock` | none | `VaultStatus` | async |
@@ -79,6 +110,7 @@ round trip through the generated bindings without a Tauri runtime.
 | `accounts_create` | `input: AccountCreateInput` | `Account` | async |
 | `accounts_update` | `id: AccountKey`, `input: AccountUpdateInput` | `Account` | async |
 | `accounts_delete` | `id: AccountKey` | `null` | async |
+| `accounts_authorize_oauth` | `request: OAuthAuthorizeInput` | `Account` | async |
 | `settings_get` | none | `SettingsView` | async |
 | `settings_set` | `update: SettingUpdateInput` | `SettingsView` | async |
 | `folders_list` | `accountId: AccountKey` | `Folder[]` ordered by `path`, each with its computed `parentId` | async |
@@ -87,9 +119,12 @@ round trip through the generated bindings without a Tauri runtime.
 | `folders_delete` | `folderId: FolderKey` | `MessageCount` (messages removed) | async |
 | `messages_list` | `folderId: FolderKey`, `page: PageRequest<MessageCursor>` | `Page<MessageSummary, MessageCursor>` | async |
 | `messages_get` | `messageId: MessageKey` | `MessageDetail` | async |
+| `messages_get_content` | `messageId: MessageKey` | `MessageContentView` | async |
 | `messages_delete` | `messageId: MessageKey` | `null` | async |
 | `messages_delete_folder` | `folderId: FolderKey` | `MessageCount` (messages removed) | async |
 | `search_query` | `query: string`, `page: PageRequest<SearchCursor>` | `Page<MessageSummary, SearchCursor>` | async |
+| `sync_start` | `accountId: AccountKey` | `null` | async |
+| `sync_cancel` | `accountId: AccountKey` | `null` | async |
 
 - `CredentialInput` is `{ kind: "none" } | { kind: "password", password } | { kind: "recoveryCode", code }`.
 - `ProtectionInput` is `{ kind: "password", password } | { kind: "plaintext" }`.
@@ -109,6 +144,33 @@ round trip through the generated bindings without a Tauri runtime.
 - `search_query` returns an empty page, not an error, for a query with no searchable word.
 - `SettingUpdateInput` is `{ key: "theme", value }`.
 - `vault_lock` is not a data command. It works while locked and is idempotent.
+- `OAuthAuthorizeInput` is `{ kind: "new", providerId, displayName, username }` or
+  `{ kind: "existing", accountId }`. `new` creates an OAuth account (an account without a
+  password row) and `existing` re-authorizes one. The command opens the system browser through
+  `PlatformServices`, waits for the loopback redirect and checks the identity with one IMAP
+  login before it saves anything. Tokens never cross IPC.
+- `MessageContentView` is `{ bodyText, textTruncated, bodyHtml: string | null, htmlOmitted,
+  attachments: AttachmentView[], attachmentsOmitted }`. `AttachmentView` is `{ index,
+  fileName, contentType, size }`. Caps: `bodyText` 2 MiB (cut on a UTF-8 boundary, then
+  `textTruncated`), `bodyHtml` 16 MiB (above that `null` and `htmlOmitted`), 1 000
+  attachments (the rest counted in `attachmentsOmitted`). The HTML and the file names are
+  not sanitized; the viewer must do it (MAIL-45). A message that cannot be parsed, or a
+  parser panic, gives `MessageUnparsable`.
+- `archive_rebuild_fts` rebuilds the full-text index from the stored messages and returns
+  counts only. It holds the session mutex for the whole call, like `archive_vacuum`, and
+  fails with `SyncInProgress` while any sync runs.
+- `sync_start` returns after one short mutex section, before any network work. Its only
+  synchronous errors are `VaultLocked`, `NoArchiveOpen`, `AccountNotFound` and
+  `SyncAlreadyRunning`. The run itself happens on `tauri::async_runtime::spawn_blocking`
+  plus `block_on`. Everything later (IMAP failures, `ReauthorizationRequired`, `OAuthOffline`)
+  arrives as `Finished { outcome: Failed { error } }`.
+- `sync_cancel` is idempotent: without a running sync it does nothing. It fails with
+  `VaultLocked` while locked. A running sync stops at its next cancellation point, commits
+  the open batch first and ends with `Finished { outcome: Cancelled { reason: "User" } }`.
+- OAuth rejection rule. A bearer token that IMAP rejects during sync surfaces as
+  `ImapAuthenticationFailed`, never as a re-authorization prompt. `ReauthorizationRequired`
+  is returned only when the account has no token record (or no refresh token), or when the
+  provider rejects the refresh token (`invalid_grant`).
 
 ## Legacy parity
 
@@ -129,13 +191,13 @@ behalf of another task.
 - [x] 11. `folders:delete` -> `folders_delete` (MAIL-65)
 - [x] 12. `messages:list-by-folder` -> `messages_list` (MAIL-65; paginated, see "Pagination contract")
 - [x] 13. `messages:get` -> `messages_get` (MAIL-65)
-- [ ] 14. `messages:get-content` -> MAIL-66
-- [ ] 15. `messages:get-attachment` -> MAIL-66
+- [x] 14. `messages:get-content` -> `messages_get_content` (MAIL-66)
+- [ ] 15. `messages:get-attachment` -> MAIL-78 (the content view lists attachments; the bytes are not served yet)
 - [x] 16. `messages:delete` -> `messages_delete` (MAIL-65)
 - [x] 17. `messages:delete-folder` -> `messages_delete_folder` (MAIL-65)
 - [x] 18. `search:query` -> `search_query` (MAIL-65; paginated, offset cursor)
-- [ ] 19. `sync:start` -> MAIL-66
-- [ ] 20. `sync:cancel` -> MAIL-66
+- [x] 19. `sync:start` -> `sync_start` (MAIL-66)
+- [x] 20. `sync:cancel` -> `sync_cancel` (MAIL-66)
 - [ ] 21. `credentials:is-encrypted` -> `vault_status` (`archive.encrypted`) (MAIL-41)
 - [ ] 22. `credentials:unlock` -> `vault_unlock` and `archive_open` (MAIL-41)
 - [ ] 23. `credentials:set-master` -> MAIL-25 (enable encryption)
@@ -144,7 +206,7 @@ behalf of another task.
 - [ ] 26. `archive:stats` -> `archive_stats` (MAIL-41)
 - [ ] 27. `archive:integrity-check` -> `archive_integrity` (MAIL-41)
 - [ ] 28. `archive:vacuum` -> `archive_vacuum` (MAIL-41)
-- [ ] 29. `archive:rebuild-fts` -> MAIL-66 (the `Catalog` rebuild exists in the store)
+- [x] 29. `archive:rebuild-fts` -> `archive_rebuild_fts` (MAIL-66)
 - [ ] 30. `settings:get` -> `settings_get` (MAIL-41)
 - [ ] 31. `settings:set` -> `settings_set` (MAIL-41)
 - [ ] 32. `app:quit` -> MAIL-42 (window close; `RunEvent::Exit` locks)
@@ -155,11 +217,11 @@ behalf of another task.
 - [ ] 37. `preview:open-window` -> MAIL-45
 - [ ] 38. `preview:close-all-windows` -> MAIL-45
 - [ ] 39. event `error:show` -> superseded by typed `IpcError` results (MAIL-42 renders them)
-- [ ] 40. event `sync:progress` -> MAIL-66
-- [ ] 41. event `sync:status` -> MAIL-66
+- [x] 40. event `sync:progress` -> `SyncProgressEvent` (MAIL-66)
+- [x] 41. event `sync:status` -> `SyncProgressEvent` (MAIL-66; `Finished` carries the status)
 
 New commands without a legacy channel: `archive_create`, `archive_open`, `vault_lock`,
-`providers_resolve`.
+`providers_resolve`, `accounts_authorize_oauth`.
 
 ## Error codes
 
@@ -189,8 +251,22 @@ New commands without a legacy channel: `archive_create`, `archive_open`, `vault_
 | `FolderNotFound` | `CoreError::FolderNotFound` |
 | `MessageNotFound` | `CoreError::MessageNotFound` |
 | `SessionUnavailable` | a poisoned session mutex, a failed `spawn_blocking` join |
-| `ReauthorizationRequired` | `CoreError::ReauthorizationRequired` |
-| `OAuthFailed` | `CoreError::OAuth` |
+| `MessageUnparsable` | `CoreError::MessageUnparsable` |
+| `ReauthorizationRequired` | `CoreError::ReauthorizationRequired`: no stored token record, no refresh token, or the provider rejected the refresh token (`invalid_grant`) |
+| `OAuthFailed` | every `CoreError::OAuth` not listed below, including `TokenEndpointTimeout` and `BrowserLaunchFailed` |
+| `OAuthCancelled` | `OAuthError::AccessDenied`, `OAuthError::CallbackTimeout` |
+| `OAuthOffline` | `OAuthError::TokenEndpointUnreachable` |
+| `OAuthNotConfigured` | `OAuthError::ClientNotConfigured` |
+| `OAuthRefreshTokenMissing` | `CoreError::OAuthRefreshTokenMissing` |
+| `OAuthIdentityRejected` | `CoreError::OAuthIdentityRejected` |
+| `SyncAlreadyRunning` | `CoreError::SyncAlreadyRunning` |
+| `SyncInProgress` | `CoreError::SyncInProgress` (destructive operation while a sync runs) |
+| `ImapConnectionFailed` | `ImapFailure::Connection` |
+| `ImapTlsFailed` | `ImapFailure::Tls` |
+| `ImapAuthenticationFailed` | `ImapFailure::Authentication`, also for an OAuth bearer token that IMAP rejects |
+| `ImapTimeout` | `ImapFailure::Timeout` |
+| `ImapProtocolError` | `ImapFailure::Protocol` |
+| `SyncInternal` | `ImapFailure::Internal`, for example a panic of the sync thread |
 
 - `StoreError::Vault` and `CoreError::Vault` map through the `VaultError` rows.
 - `InvalidInput.field` serializes as the PascalCase variant name, for example
@@ -268,9 +344,38 @@ this contract for catalog lists. MAIL-41 ships only the shared pieces.
   `VaultLocked` while locked) and runs the closure with that access. The mutex is held for
   the whole call, VACUUM included.
 - `vault_lock` takes the same mutex, so it always waits for an in-flight data call. Keys
-  never outlive the session state.
+  outlive the session state only inside a running sync (see "Sync leases").
 - A poisoned mutex or a failed join maps to `SessionUnavailable`.
 - `archive_create` and `archive_open` do the slow file work outside the mutex (a prepare
   phase) and take it only to begin the open and to install the prepared archive.
-- MAIL-66 sync must not hold the mutex for a whole sync. It needs its own scheme, for
-  example a snapshot plus cancellation on lock.
+- `accounts_authorize_oauth` takes the mutex only to validate the request and to save the
+  result. The browser round trip and the identity check run outside it. If the vault locks
+  in between, the save fails with `VaultLocked` and the tokens are dropped.
+
+## Sync leases
+
+A sync never holds the session mutex for its whole run.
+
+- `sync_start` takes the mutex once. `begin_sync` checks that the account exists and has no
+  running sync, then returns a `SyncLease`. The lease carries a clone of the unlocked vault,
+  the archive root, the shared archive lock, the cancellation token and a gate with the
+  state `Live` or `Revoked`. A second `begin_sync` for the same account fails with
+  `SyncAlreadyRunning`. Different accounts sync in parallel, one lease each.
+- The sync thread writes through the lease. Each write takes the gate, fails with
+  `VaultLocked` when the lease is `Revoked`, and checks that the archive lock is still held.
+- `end_sync` removes the lease by id, so a late call from an old lease is a no-op after a
+  lock and a new unlock. It runs before `Finished` is emitted, and also when the thread
+  panics.
+- `sync_cancel` cancels the lease of one account. It stops at the next cancellation point
+  and commits the open batch first.
+- Locking the vault (`vault_lock`, idle timeout, exit, a new archive open) revokes every
+  lease first: it cancels the token, takes the gate and sets it `Revoked`, and only then
+  releases the archive lock. The sync ends with `Cancelled { reason: "VaultLocked" }`.
+- Lock order: the session mutex, then a gate. Never a gate, then the session mutex.
+- Destructive operations fail with `SyncInProgress` while a sync runs. `accounts_delete`,
+  `folders_delete` and `messages_delete_folder` are refused only when the account that owns
+  the target is syncing. `archive_rebuild_fts` and `archive_vacuum` are refused while any
+  account syncs. `messages_delete` is not guarded.
+- Relaxed key lifetime. After a lock the sync thread still holds the subkeys and a keyed
+  catalog connection until it unwinds. It cannot write, because its lease is revoked, and
+  its IMAP future is dropped at the next cancellation point, so the window is short.
