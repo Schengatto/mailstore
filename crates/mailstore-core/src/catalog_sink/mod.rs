@@ -1,4 +1,5 @@
 mod archiver;
+mod pending;
 
 use mailstore_imap::{
     ArchiveSink, Archived, FetchedMessage, Folder, FolderCursor, FolderKey, SinkError,
@@ -10,6 +11,7 @@ use mailstore_store::{
 use thiserror::Error;
 
 use self::archiver::{Archiver, PlacementTarget, unix_seconds};
+use self::pending::PendingWrites;
 
 #[derive(Debug, Error)]
 enum CatalogSinkError {
@@ -31,7 +33,7 @@ pub struct CatalogSink<'a, 'vault, A, C> {
     clock: &'a C,
     account: AccountId,
     folder: Option<FolderRecord>,
-    batch: Option<CatalogBatch<'a>>,
+    pending: PendingWrites,
 }
 
 impl<'a, 'vault, A: MessageAnalyzer, C: WallClock> CatalogSink<'a, 'vault, A, C> {
@@ -47,15 +49,30 @@ impl<'a, 'vault, A: MessageAnalyzer, C: WallClock> CatalogSink<'a, 'vault, A, C>
             clock,
             account,
             folder: None,
-            batch: None,
+            pending: PendingWrites::default(),
         }
     }
 
-    fn batch_or_begin(&mut self) -> Result<CatalogBatch<'a>, SinkError> {
-        match self.batch.take() {
-            Some(batch) => Ok(batch),
-            None => self.archive.catalog.begin_batch().map_err(SinkError::new),
+    fn begin_write(
+        &mut self,
+        cursor: &FolderCursor,
+    ) -> Result<(FolderRecord, CatalogBatch<'a>), SinkError> {
+        let folder = self.open_folder_or_drop_pending(cursor)?;
+        let catalog = self.archive.catalog;
+        let batch = catalog.begin_batch().map_err(SinkError::new)?;
+        self.pending.write_to(&batch).map_err(SinkError::new)?;
+        Ok((folder, batch))
+    }
+
+    fn open_folder_or_drop_pending(
+        &mut self,
+        cursor: &FolderCursor,
+    ) -> Result<FolderRecord, SinkError> {
+        let opened = self.open_folder(cursor);
+        if opened.is_err() {
+            self.pending.clear();
         }
+        opened
     }
 
     fn open_folder(&self, cursor: &FolderCursor) -> Result<FolderRecord, SinkError> {
@@ -78,7 +95,7 @@ fn mark_of(cursor: &FolderCursor) -> FolderMark {
 
 impl<A: MessageAnalyzer, C: WallClock> ArchiveSink for CatalogSink<'_, '_, A, C> {
     fn folder_cursor(&mut self, folder: &Folder) -> Result<FolderCursor, SinkError> {
-        self.batch = None;
+        self.pending.clear();
         let delimiter = folder.delimiter.as_deref().unwrap_or_default();
         let record = self
             .archive
@@ -98,9 +115,9 @@ impl<A: MessageAnalyzer, C: WallClock> ArchiveSink for CatalogSink<'_, '_, A, C>
         cursor: &FolderCursor,
         message: &FetchedMessage,
     ) -> Result<Archived, SinkError> {
-        let batch = self.batch_or_begin()?;
-        let folder = self.open_folder(cursor)?;
+        let folder = self.open_folder_or_drop_pending(cursor)?;
         let archiver = Archiver {
+            catalog: self.archive.catalog,
             blobs: self.archive.blobs,
             analyzer: self.analyzer,
             clock: self.clock,
@@ -109,24 +126,20 @@ impl<A: MessageAnalyzer, C: WallClock> ArchiveSink for CatalogSink<'_, '_, A, C>
             folder: folder.id,
             uid_validity: cursor.uid_validity,
         };
-        let archived = archiver
-            .archive(&batch, target, message)
-            .map_err(SinkError::new)?;
-        self.batch = Some(batch);
-        Ok(archived)
+        archiver
+            .archive(&mut self.pending, target, message)
+            .map_err(SinkError::new)
     }
 
     fn commit_batch(&mut self, cursor: &FolderCursor) -> Result<(), SinkError> {
-        let batch = self.batch_or_begin()?;
-        let folder = self.open_folder(cursor)?;
+        let (folder, batch) = self.begin_write(cursor)?;
         batch
             .commit(folder.id, mark_of(cursor))
             .map_err(SinkError::new)
     }
 
     fn complete_folder(&mut self, cursor: &FolderCursor) -> Result<(), SinkError> {
-        let batch = self.batch_or_begin()?;
-        let folder = self.open_folder(cursor)?;
+        let (folder, batch) = self.begin_write(cursor)?;
         batch
             .complete(folder.id, mark_of(cursor))
             .map_err(SinkError::new)

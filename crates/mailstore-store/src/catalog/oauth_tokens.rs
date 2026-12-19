@@ -3,7 +3,7 @@ use secrecy::{ExposeSecret, SecretString};
 
 use super::Catalog;
 use super::migrations::catalog_error;
-use super::writes::AccountId;
+use super::writes::{AccountId, NewAccount};
 use crate::error::StoreError;
 
 #[cfg(test)]
@@ -35,6 +35,21 @@ impl OAuthTokenRecord {
 }
 
 impl Catalog<'_> {
+    pub fn create_oauth_account(
+        &self,
+        account: &NewAccount<'_>,
+        tokens: &OAuthTokenRecord,
+    ) -> Result<AccountId, StoreError> {
+        let transaction = self
+            .connection()
+            .unchecked_transaction()
+            .map_err(catalog_error)?;
+        let id = self.add_account(account)?;
+        self.save_oauth_tokens(id, tokens)?;
+        transaction.commit().map_err(catalog_error)?;
+        Ok(id)
+    }
+
     pub fn save_oauth_tokens(
         &self,
         account: AccountId,

@@ -1,4 +1,4 @@
-use mailstore_core::maintenance::{self, IntegrityReport as CoreIntegrityReport};
+use mailstore_core::maintenance::{self, IntegrityReport as CoreIntegrityReport, RebuildSummary};
 use mailstore_core::{Clock, VaultSession};
 use mailstore_vault::VaultMode;
 use serde::{Deserialize, Serialize};
@@ -95,6 +95,24 @@ impl From<maintenance::ArchiveStats> for ArchiveStats {
 pub struct IntegrityReport {
     pub ok: bool,
     pub problems: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RebuildSummaryView {
+    pub indexed: u32,
+    pub fallbacks: u32,
+    pub failures: u32,
+}
+
+impl From<RebuildSummary> for RebuildSummaryView {
+    fn from(summary: RebuildSummary) -> Self {
+        Self {
+            indexed: summary.indexed,
+            fallbacks: summary.fallbacks,
+            failures: summary.failures,
+        }
+    }
 }
 
 impl From<CoreIntegrityReport> for IntegrityReport {

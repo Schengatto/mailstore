@@ -11,6 +11,7 @@ pub use bindings::{
     BINDINGS_RELATIVE_PATH, BindingsError, bindings_path, export_bindings, render_bindings,
 };
 pub use commands::vault::vault_status;
+use dto::SyncProgressEvent;
 pub use dto::VaultStatus;
 pub use error::IpcError;
 
@@ -25,6 +26,9 @@ fn contract_builder<R: Runtime>() -> Builder<R> {
             commands::archive::archive_stats,
             commands::archive::archive_integrity,
             commands::archive::archive_vacuum,
+            commands::archive::archive_rebuild_fts,
+            commands::oauth::accounts_authorize_oauth,
+            commands::messages::messages_get_content,
             commands::vault::vault_status,
             commands::vault::vault_unlock,
             commands::vault::vault_lock,
@@ -48,8 +52,10 @@ fn contract_builder<R: Runtime>() -> Builder<R> {
             commands::search::search_query,
             commands::settings::settings_get,
             commands::settings::settings_set,
+            commands::sync::sync_start,
+            commands::sync::sync_cancel,
         ])
-        .events(collect_events![])
+        .events(collect_events![SyncProgressEvent])
         .error_handling(ErrorHandlingMode::Result)
 }
 

@@ -219,3 +219,15 @@ fn tombstoned_message_gets_no_placement_and_mark_still_commits() {
         mark
     );
 }
+
+#[test]
+fn busy_timeout_is_5000() {
+    let (_root, catalog) = new_catalog();
+
+    let timeout: i64 = catalog
+        .connection()
+        .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+        .unwrap();
+
+    assert_eq!(timeout, 5000);
+}

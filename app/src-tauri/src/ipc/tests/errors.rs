@@ -1,8 +1,8 @@
 use std::io;
 use std::path::Path;
 
-use mailstore_core::{CoreError, InputField as CoreField, LockOwner};
-use mailstore_providers::OAuthError;
+use mailstore_core::{CoreError, ImapFailure, InputField as CoreField, LockOwner};
+use mailstore_providers::{OAuthClientKind, OAuthError};
 use mailstore_store::{ArchiveLock, DeviceId, StoreError, SystemWallClock};
 use mailstore_vault::VaultError;
 use serde_json::{Value, json};
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 22] = [
+const UNIT_ERRORS: [(IpcError, &str); 36] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -21,6 +21,7 @@ const UNIT_ERRORS: [(IpcError, &str); 22] = [
     (IpcError::AccountNotFound, "AccountNotFound"),
     (IpcError::FolderNotFound, "FolderNotFound"),
     (IpcError::MessageNotFound, "MessageNotFound"),
+    (IpcError::MessageUnparsable, "MessageUnparsable"),
     (IpcError::ArchiveUnavailable, "ArchiveUnavailable"),
     (IpcError::ArchiveNotEmpty, "ArchiveNotEmpty"),
     (IpcError::ArchiveNotFound, "ArchiveNotFound"),
@@ -33,6 +34,25 @@ const UNIT_ERRORS: [(IpcError, &str); 22] = [
     (IpcError::SessionUnavailable, "SessionUnavailable"),
     (IpcError::ReauthorizationRequired, "ReauthorizationRequired"),
     (IpcError::OAuthFailed, "OAuthFailed"),
+    (IpcError::OAuthCancelled, "OAuthCancelled"),
+    (IpcError::OAuthOffline, "OAuthOffline"),
+    (IpcError::OAuthNotConfigured, "OAuthNotConfigured"),
+    (
+        IpcError::OAuthRefreshTokenMissing,
+        "OAuthRefreshTokenMissing",
+    ),
+    (IpcError::OAuthIdentityRejected, "OAuthIdentityRejected"),
+    (IpcError::SyncAlreadyRunning, "SyncAlreadyRunning"),
+    (IpcError::SyncInProgress, "SyncInProgress"),
+    (IpcError::ImapConnectionFailed, "ImapConnectionFailed"),
+    (IpcError::ImapTlsFailed, "ImapTlsFailed"),
+    (
+        IpcError::ImapAuthenticationFailed,
+        "ImapAuthenticationFailed",
+    ),
+    (IpcError::ImapTimeout, "ImapTimeout"),
+    (IpcError::ImapProtocolError, "ImapProtocolError"),
+    (IpcError::SyncInternal, "SyncInternal"),
 ];
 
 fn code_of(error: &IpcError) -> &'static str {
@@ -48,6 +68,7 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::AccountNotFound => "AccountNotFound",
         IpcError::FolderNotFound => "FolderNotFound",
         IpcError::MessageNotFound => "MessageNotFound",
+        IpcError::MessageUnparsable => "MessageUnparsable",
         IpcError::ArchiveUnavailable => "ArchiveUnavailable",
         IpcError::ArchiveNotEmpty => "ArchiveNotEmpty",
         IpcError::ArchiveNotFound => "ArchiveNotFound",
@@ -61,6 +82,19 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::SessionUnavailable => "SessionUnavailable",
         IpcError::ReauthorizationRequired => "ReauthorizationRequired",
         IpcError::OAuthFailed => "OAuthFailed",
+        IpcError::OAuthCancelled => "OAuthCancelled",
+        IpcError::OAuthOffline => "OAuthOffline",
+        IpcError::OAuthNotConfigured => "OAuthNotConfigured",
+        IpcError::OAuthRefreshTokenMissing => "OAuthRefreshTokenMissing",
+        IpcError::OAuthIdentityRejected => "OAuthIdentityRejected",
+        IpcError::SyncAlreadyRunning => "SyncAlreadyRunning",
+        IpcError::SyncInProgress => "SyncInProgress",
+        IpcError::ImapConnectionFailed => "ImapConnectionFailed",
+        IpcError::ImapTlsFailed => "ImapTlsFailed",
+        IpcError::ImapAuthenticationFailed => "ImapAuthenticationFailed",
+        IpcError::ImapTimeout => "ImapTimeout",
+        IpcError::ImapProtocolError => "ImapProtocolError",
+        IpcError::SyncInternal => "SyncInternal",
     }
 }
 
@@ -164,6 +198,60 @@ fn core_errors_map_to_ipc_codes() {
         CoreError::OAuth(OAuthError::InvalidGrant),
         &IpcError::OAuthFailed,
     );
+    assert_maps(
+        CoreError::OAuthRefreshTokenMissing,
+        &IpcError::OAuthRefreshTokenMissing,
+    );
+    assert_maps(
+        CoreError::OAuthIdentityRejected,
+        &IpcError::OAuthIdentityRejected,
+    );
+    assert_maps(CoreError::SyncAlreadyRunning, &IpcError::SyncAlreadyRunning);
+    assert_maps(CoreError::SyncInProgress, &IpcError::SyncInProgress);
+    assert_maps(CoreError::MessageUnparsable, &IpcError::MessageUnparsable);
+}
+
+#[test]
+fn oauth_errors_map_to_their_codes() {
+    let unreachable = || io::Error::from(io::ErrorKind::ConnectionRefused);
+    let cases = [
+        (OAuthError::AccessDenied, IpcError::OAuthCancelled),
+        (OAuthError::CallbackTimeout, IpcError::OAuthCancelled),
+        (
+            OAuthError::TokenEndpointUnreachable(unreachable()),
+            IpcError::OAuthOffline,
+        ),
+        (
+            OAuthError::ClientNotConfigured(OAuthClientKind::Google),
+            IpcError::OAuthNotConfigured,
+        ),
+        (OAuthError::TokenEndpointTimeout, IpcError::OAuthFailed),
+        (OAuthError::InvalidGrant, IpcError::OAuthFailed),
+        (OAuthError::StateMismatch, IpcError::OAuthFailed),
+    ];
+
+    for (error, expected) in cases {
+        assert_maps(CoreError::OAuth(error), &expected);
+    }
+}
+
+#[test]
+fn imap_failures_map_to_their_codes() {
+    let pairs = [
+        (ImapFailure::Connection, IpcError::ImapConnectionFailed),
+        (ImapFailure::Tls, IpcError::ImapTlsFailed),
+        (
+            ImapFailure::Authentication,
+            IpcError::ImapAuthenticationFailed,
+        ),
+        (ImapFailure::Timeout, IpcError::ImapTimeout),
+        (ImapFailure::Protocol, IpcError::ImapProtocolError),
+        (ImapFailure::Internal, IpcError::SyncInternal),
+    ];
+
+    for (failure, expected) in pairs {
+        assert_maps(CoreError::Imap(failure), &expected);
+    }
 }
 
 #[test]

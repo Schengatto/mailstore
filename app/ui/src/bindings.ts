@@ -2,6 +2,7 @@
 
 import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
@@ -10,6 +11,9 @@ export const commands = {
 	archiveStats: (options?: InvokeOptions) => typedError<ArchiveStats, IpcError>(__TAURI_INVOKE("archive_stats", undefined, options)),
 	archiveIntegrity: (options?: InvokeOptions) => typedError<IntegrityReport, IpcError>(__TAURI_INVOKE("archive_integrity", undefined, options)),
 	archiveVacuum: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("archive_vacuum", undefined, options)),
+	archiveRebuildFts: (options?: InvokeOptions) => typedError<RebuildSummaryView, IpcError>(__TAURI_INVOKE("archive_rebuild_fts", undefined, options)),
+	accountsAuthorizeOauth: (request: OAuthAuthorizeInput, options?: InvokeOptions) => typedError<Account, IpcError>(__TAURI_INVOKE("accounts_authorize_oauth", { request }, options)),
+	messagesGetContent: (messageId: MessageKey, options?: InvokeOptions) => typedError<MessageContentView, IpcError>(__TAURI_INVOKE("messages_get_content", { messageId }, options)),
 	vaultStatus: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_status", undefined, options)),
 	vaultUnlock: (credential: CredentialInput, options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_unlock", { credential }, options)),
 	vaultLock: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_lock", undefined, options)),
@@ -33,6 +37,13 @@ export const commands = {
 	searchQuery: (query: string, page: PageRequest<SearchCursor>, options?: InvokeOptions) => typedError<Page<MessageSummary, SearchCursor>, IpcError>(__TAURI_INVOKE("search_query", { query, page }, options)),
 	settingsGet: (options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_get", undefined, options)),
 	settingsSet: (update: SettingUpdateInput, options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_set", { update }, options)),
+	syncStart: (accountId: AccountKey, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("sync_start", { accountId }, options)),
+	syncCancel: (accountId: AccountKey, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("sync_cancel", { accountId }, options)),
+};
+
+/** Events */
+export const events = {
+	syncProgressEvent: makeEvent<SyncProgressEvent, SyncProgressEvent>("sync-progress-event"),
 };
 
 /* Types */
@@ -83,6 +94,13 @@ export type ArchiveStats = {
 	blobBytes: number,
 };
 
+export type AttachmentView = {
+	index: number,
+	fileName: string,
+	contentType: string,
+	size: number,
+};
+
 export type AuthMethod = "password" | "app_password" | "oauth2";
 
 export type ConnectionSecurity = "tls" | "startTls";
@@ -92,6 +110,11 @@ export type CreatedArchive = {
 };
 
 export type CredentialInput = { kind: "none" } | { kind: "password"; password: string } | { kind: "recoveryCode"; code: string };
+
+export type FailedFolderView = {
+	path: string,
+	code: SyncFolderFailure,
+};
 
 export type Folder = {
 	id: FolderKey,
@@ -117,13 +140,22 @@ export type IntegrityReport = {
 	problems: number,
 };
 
-export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "FolderNotFound" } | { code: "MessageNotFound" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" } | { code: "ReauthorizationRequired" } | { code: "OAuthFailed" };
+export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "FolderNotFound" } | { code: "MessageNotFound" } | { code: "MessageUnparsable" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" } | { code: "ReauthorizationRequired" } | { code: "OAuthFailed" } | { code: "OAuthCancelled" } | { code: "OAuthOffline" } | { code: "OAuthNotConfigured" } | { code: "OAuthRefreshTokenMissing" } | { code: "OAuthIdentityRejected" } | { code: "SyncAlreadyRunning" } | { code: "SyncInProgress" } | { code: "ImapConnectionFailed" } | { code: "ImapTlsFailed" } | { code: "ImapAuthenticationFailed" } | { code: "ImapTimeout" } | { code: "ImapProtocolError" } | { code: "SyncInternal" };
 
 export type LockHolderView = {
 	deviceId: string | null,
 	pid: number | null,
 	heartbeatAtMs: number,
 	readable: boolean,
+};
+
+export type MessageContentView = {
+	bodyText: string,
+	textTruncated: boolean,
+	bodyHtml: string | null,
+	htmlOmitted: boolean,
+	attachments: AttachmentView[],
+	attachmentsOmitted: number,
 };
 
 export type MessageCount = number;
@@ -158,6 +190,8 @@ export type MessageSummary = {
 	hasAttachments: boolean,
 };
 
+export type OAuthAuthorizeInput = { kind: "new"; providerId: string; displayName: string; username: string } | { kind: "existing"; accountId: AccountKey };
+
 export type Page<T, K> = {
 	items: T[],
 	next: K | null,
@@ -190,6 +224,12 @@ export type Provider_Serialize = {
 	helpUrl: string | null,
 };
 
+export type RebuildSummaryView = {
+	indexed: number,
+	fallbacks: number,
+	failures: number,
+};
+
 export type SearchCursor = {
 	offset: number,
 };
@@ -205,6 +245,27 @@ export type SettingUpdateInput = { key: "theme"; value: ThemeView };
 export type SettingsView = {
 	theme: ThemeView | null,
 };
+
+export type SkippedMessageView = {
+	path: string,
+	uid: number,
+	reason: SyncSkipReason,
+};
+
+export type SyncCancelReason = "User" | "VaultLocked";
+
+export type SyncFolderFailure = "Rejected" | "MissingUidValidity";
+
+export type SyncOutcomeView = { kind: "Completed" } | { kind: "Cancelled"; reason: SyncCancelReason } | { kind: "Failed"; error: IpcError };
+
+export type SyncProgress = { kind: "Connecting" } | { kind: "FoldersListed"; total: number } | { kind: "FolderStarted"; path: string; index: number; totalFolders: number; newMessages: number } | { kind: "MessageProgress"; path: string; done: number; total: number } | { kind: "BatchCommitted"; path: string; messages: number } | { kind: "MessageSkipped"; path: string; uid: number; reason: SyncSkipReason } | { kind: "FolderFinished"; path: string; failure: SyncFolderFailure | null } | { kind: "Finished"; outcome: SyncOutcomeView; messagesAdded: number; placementsAdded: number; foldersCompleted: number; foldersFailed: FailedFolderView[]; skipped: SkippedMessageView[]; skippedUnlisted: number };
+
+export type SyncProgressEvent = {
+	accountId: AccountKey,
+	progress: SyncProgress,
+};
+
+export type SyncSkipReason = "MissingBody" | "Rejected";
 
 export type ThemeView = "light" | "dark";
 
@@ -223,4 +284,29 @@ async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; dat
         if (e instanceof Error) throw e;
         return { status: "error", error: e as any };
     }
+}
+
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
 }

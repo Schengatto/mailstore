@@ -1,9 +1,9 @@
-use mailstore_parse::{MessageSummary, ParsedMail};
+use mailstore_parse::{MailSummary, ParsedMail};
 
 const SIMPLE_PLAIN: &[u8] = include_bytes!("fixtures/simple_plain.eml");
 const MULTIPART_ALTERNATIVE: &[u8] = include_bytes!("fixtures/multipart_alternative.eml");
 
-fn summarize(raw: &[u8]) -> MessageSummary {
+fn summarize(raw: &[u8]) -> MailSummary {
     ParsedMail::parse(raw).summary()
 }
 

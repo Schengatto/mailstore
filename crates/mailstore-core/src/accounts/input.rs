@@ -55,6 +55,29 @@ pub struct AccountUpdate<'a> {
     pub server: Option<ServerInput<'a>>,
 }
 
+pub(crate) fn find_provider<'a>(
+    providers: &'a ProviderCatalog,
+    provider_id: &str,
+) -> Result<&'a Provider, CoreError> {
+    let provider_id = require_text(InputField::ProviderId, provider_id, MAX_PROVIDER_ID_BYTES)?;
+    providers
+        .by_id(provider_id)
+        .ok_or(CoreError::UnknownProvider)
+}
+
+pub(crate) fn require_names<'a>(
+    display_name: &'a str,
+    username: &'a str,
+) -> Result<(&'a str, &'a str), CoreError> {
+    let display_name = require_text(
+        InputField::DisplayName,
+        display_name,
+        MAX_DISPLAY_NAME_BYTES,
+    )?;
+    let username = require_text(InputField::Username, username, MAX_USERNAME_BYTES)?;
+    Ok((display_name, username))
+}
+
 fn require_password_login(provider: &Provider) -> Result<(), CoreError> {
     let accepts_password = provider
         .auth_methods
@@ -72,14 +95,7 @@ impl AccountInput<'_> {
         &self,
         providers: &ProviderCatalog,
     ) -> Result<NewAccountDraft, CoreError> {
-        let provider_id = require_text(
-            InputField::ProviderId,
-            self.provider_id,
-            MAX_PROVIDER_ID_BYTES,
-        )?;
-        let provider = providers
-            .by_id(provider_id)
-            .ok_or(CoreError::UnknownProvider)?;
+        let provider = find_provider(providers, self.provider_id)?;
         require_password_login(provider)?;
         let endpoint = match (&provider.imap, self.server) {
             (Some(imap), None) => Endpoint::of_provider(imap),
@@ -87,18 +103,13 @@ impl AccountInput<'_> {
             _ => return Err(CoreError::InvalidInput(InputField::Server)),
         };
         require_secret(InputField::Password, self.password, MAX_PASSWORD_BYTES)?;
-        let display_name = require_text(
-            InputField::DisplayName,
-            self.display_name,
-            MAX_DISPLAY_NAME_BYTES,
-        )?;
-        let username = require_text(InputField::Username, self.username, MAX_USERNAME_BYTES)?;
-        Ok(NewAccountDraft {
-            provider_id: provider.id.clone(),
-            display_name: display_name.to_owned(),
-            username: username.to_owned(),
+        let (display_name, username) = require_names(self.display_name, self.username)?;
+        Ok(NewAccountDraft::new(
+            provider,
             endpoint,
-        })
+            display_name,
+            username,
+        ))
     }
 }
 
@@ -108,12 +119,7 @@ impl AccountUpdate<'_> {
         current: &AccountRecord,
         server_is_editable: bool,
     ) -> Result<AccountChangesDraft, CoreError> {
-        let display_name = require_text(
-            InputField::DisplayName,
-            self.display_name,
-            MAX_DISPLAY_NAME_BYTES,
-        )?;
-        let username = require_text(InputField::Username, self.username, MAX_USERNAME_BYTES)?;
+        let (display_name, username) = require_names(self.display_name, self.username)?;
         if let Some(password) = self.password {
             require_secret(InputField::Password, password, MAX_PASSWORD_BYTES)?;
         }

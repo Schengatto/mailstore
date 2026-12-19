@@ -16,9 +16,13 @@ use crate::new_shared_session;
 mod browsing;
 mod browsing_dto;
 mod browsing_seed;
+mod content;
 mod contract;
 mod errors;
 mod harness;
+mod oauth;
+mod sync;
+mod sync_mapping;
 
 fn app_with(session: &SharedSession<SystemClock>) -> App<MockRuntime> {
     mock_builder()

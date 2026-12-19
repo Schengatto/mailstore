@@ -10,7 +10,8 @@ use super::open::{OpenAttempt, open_and_install};
 use super::runtime::{blocking, lock_session, with_archive};
 use crate::ipc::IpcError;
 use crate::ipc::dto::{
-    ArchiveOpenInput, ArchiveStats, CreatedArchive, IntegrityReport, ProtectionInput, VaultStatus,
+    ArchiveOpenInput, ArchiveStats, CreatedArchive, IntegrityReport, ProtectionInput,
+    RebuildSummaryView, VaultStatus,
 };
 
 #[tauri::command]
@@ -86,4 +87,14 @@ pub async fn archive_vacuum(
     session: State<'_, SharedSession<SystemClock>>,
 ) -> Result<(), IpcError> {
     with_archive(&session, maintenance::vacuum).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn archive_rebuild_fts(
+    session: State<'_, SharedSession<SystemClock>>,
+) -> Result<RebuildSummaryView, IpcError> {
+    with_archive(&session, maintenance::rebuild_search)
+        .await
+        .map(RebuildSummaryView::from)
 }

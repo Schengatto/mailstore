@@ -16,6 +16,7 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 mailstore-core = { path = "../../crates/mailstore-core" }
+mailstore-imap = { path = "../../crates/mailstore-imap" }
 mailstore-providers = { path = "../../crates/mailstore-providers", features = ["ipc"] }
 mailstore-store = { path = "../../crates/mailstore-store" }
 mailstore-vault = { path = "../../crates/mailstore-vault" }

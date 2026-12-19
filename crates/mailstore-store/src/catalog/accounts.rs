@@ -1,4 +1,5 @@
 use rusqlite::{OptionalExtension, params};
+use secrecy::SecretString;
 
 use self::record::{ACCOUNT_COLUMNS, account_from_row};
 use super::Catalog;
@@ -34,6 +35,18 @@ impl Catalog<'_> {
             .map_err(catalog_error)?;
         transaction.commit().map_err(catalog_error)?;
         Ok(id)
+    }
+
+    pub fn credential(&self, id: AccountId) -> Result<Option<SecretString>, StoreError> {
+        self.connection()
+            .query_row(
+                "SELECT password FROM credentials WHERE account_id = ?1",
+                [id.get()],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map(|password| password.map(SecretString::from))
+            .map_err(catalog_error)
     }
 
     pub fn account(&self, id: AccountId) -> Result<Option<AccountRecord>, StoreError> {

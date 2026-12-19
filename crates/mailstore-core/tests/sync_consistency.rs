@@ -2,9 +2,11 @@
 mod support;
 
 use std::io::Read;
+use std::time::{Duration, Instant};
 
 use mailstore_imap::{ArchiveSink, FetchedMessage, Folder, FolderCursor, FolderKey, SyncOutcome};
 use mailstore_imap_fake::read_only_violations;
+use mailstore_store::{Catalog, FolderId, FolderMark};
 use support::{
     Archive, account_with, inbox_with_messages, numbered_message, plaintext_session,
     run_cancelling_at, run_sync, start_server,
@@ -152,6 +154,40 @@ fn cursor_of_another_folder_is_rejected_and_drops_the_open_batch() {
     assert!(committed.is_ok());
     assert_eq!(archive.count("SELECT count(*) FROM placements"), 0);
     assert_eq!(archive.count("SELECT count(*) FROM messages"), 0);
+}
+
+#[test]
+fn no_write_lock_held_between_batches() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let mut session = plaintext_session(scratch.path());
+    let vault = session.unlocked().unwrap();
+    let archive = Archive::create(root.path(), vault);
+    let mut sink = archive.sink();
+    let cursor = sink.folder_cursor(&inbox_folder()).unwrap();
+    let message = FetchedMessage {
+        uid: 1,
+        flags: Vec::new(),
+        raw: numbered_message(1),
+    };
+    sink.archive_message(&cursor, &message).unwrap();
+    let other_connection = Catalog::open(root.path(), vault.catalog_key()).unwrap();
+
+    let started = Instant::now();
+    let batch = other_connection.begin_batch().unwrap();
+    batch
+        .commit(
+            FolderId::new(cursor.folder.0),
+            FolderMark {
+                uid_validity: 9,
+                uid_next: 9,
+            },
+        )
+        .unwrap();
+
+    assert!(started.elapsed() < Duration::from_millis(100));
+    sink.commit_batch(&cursor).unwrap();
+    assert_eq!(archive.count("SELECT count(*) FROM messages"), 1);
 }
 
 #[test]

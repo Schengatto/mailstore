@@ -1,3 +1,4 @@
+use crate::imap_failure::ImapFailure;
 use crate::input::InputField;
 
 #[derive(Debug, thiserror::Error)]
@@ -22,6 +23,12 @@ pub enum CoreError {
     FolderNotFound,
     #[error("message not found")]
     MessageNotFound,
+    #[error("the message could not be parsed")]
+    MessageUnparsable,
+    #[error("a sync is already running for this account")]
+    SyncAlreadyRunning,
+    #[error("the operation is not allowed while a sync is running")]
+    SyncInProgress,
     #[error(transparent)]
     Store(#[from] mailstore_store::StoreError),
     #[error(transparent)]
@@ -32,6 +39,12 @@ pub enum CoreError {
     ReauthorizationRequired,
     #[error(transparent)]
     OAuth(#[from] mailstore_providers::OAuthError),
+    #[error("the provider granted no refresh token")]
+    OAuthRefreshTokenMissing,
+    #[error("the mail server rejected the authorized identity")]
+    OAuthIdentityRejected,
+    #[error("the IMAP exchange failed: {0:?}")]
+    Imap(ImapFailure),
 }
 
 impl CoreError {

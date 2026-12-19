@@ -1,3 +1,4 @@
+use crate::mime_analyzer::MimeAnalyzer;
 use mailstore_store::archive_usage;
 use mailstore_vault::VaultMode;
 
@@ -43,7 +44,33 @@ pub fn integrity(access: &ArchiveAccess<'_>) -> Result<IntegrityReport, CoreErro
 }
 
 pub fn vacuum(access: &ArchiveAccess<'_>) -> Result<(), CoreError> {
+    access.ensure_no_sync()?;
     access.ensure_writable()?;
     access.catalog()?.vacuum()?;
     Ok(())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RebuildSummary {
+    pub indexed: u32,
+    pub fallbacks: u32,
+    pub failures: u32,
+}
+
+pub fn rebuild_search(access: &ArchiveAccess<'_>) -> Result<RebuildSummary, CoreError> {
+    access.ensure_no_sync()?;
+    access.ensure_writable()?;
+    let report = access
+        .catalog()?
+        .search()
+        .rebuild(&access.blobs(), &MimeAnalyzer)?;
+    Ok(RebuildSummary {
+        indexed: saturating_count(report.indexed),
+        fallbacks: saturating_count(report.fallbacks),
+        failures: saturating_count(report.failures.len()),
+    })
+}
+
+fn saturating_count(count: usize) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
 }

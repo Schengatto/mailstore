@@ -15,6 +15,7 @@ pub struct TokenScript {
     pub token_prefix: String,
     pub expires_in: u64,
     pub rotate_refresh_token: bool,
+    pub grant_refresh_token: bool,
     pub fault: Option<TokenFault>,
 }
 
@@ -24,6 +25,7 @@ impl Default for TokenScript {
             token_prefix: "fake".to_owned(),
             expires_in: 3600,
             rotate_refresh_token: false,
+            grant_refresh_token: true,
             fault: None,
         }
     }
@@ -42,6 +44,11 @@ impl TokenScript {
 
     pub fn with_rotating_refresh_token(mut self) -> Self {
         self.rotate_refresh_token = true;
+        self
+    }
+
+    pub fn without_refresh_token(mut self) -> Self {
+        self.grant_refresh_token = false;
         self
     }
 

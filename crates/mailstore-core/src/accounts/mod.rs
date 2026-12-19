@@ -9,7 +9,9 @@ mod draft;
 mod input;
 mod view;
 
+pub(crate) use draft::{NewAccountDraft, server_endpoint};
 pub use input::{AccountInput, AccountUpdate, Security, ServerInput};
+pub(crate) use input::{find_provider, require_names};
 pub use view::AccountSummary;
 
 pub(crate) fn find_record(
@@ -61,6 +63,7 @@ pub fn update(
 pub fn delete(access: &ArchiveAccess<'_>, id: AccountId) -> Result<(), CoreError> {
     let catalog = access.catalog()?;
     find_record(&catalog, id)?;
+    access.ensure_account_idle(id)?;
     access.ensure_writable()?;
     catalog.delete_account(id)?;
     Ok(())

@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use super::{
     FolderId, FolderMark, MessageRowId, NewMessage, NewPlacement, PlacementOutcome, RecordedMessage,
@@ -38,7 +38,8 @@ fn value_error(error: impl Error + Send + Sync + 'static) -> StoreError {
 
 impl<'catalog> CatalogBatch<'catalog> {
     pub(super) fn begin(connection: &'catalog Connection) -> Result<Self, StoreError> {
-        let transaction = connection.unchecked_transaction().map_err(catalog_error)?;
+        let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)
+            .map_err(catalog_error)?;
         Ok(Self { transaction })
     }
 
