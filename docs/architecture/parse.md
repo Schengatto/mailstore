@@ -6,10 +6,13 @@ contract of both.
 
 ## Purpose and dependency rule
 
-- `mailstore-parse` is pure: bytes in, values out. It reads no files, opens no sockets and
-  holds no state.
-- It depends on `mail-parser` (with `full_encoding`), `encoding_rs` and `base64`. It depends
-  on no other workspace crate.
+- `mailstore-parse` is pure: bytes in, values out. It reads no files and opens no sockets.
+  Its only state is the counter of abandoned extraction workers (see "Attachment text
+  extraction").
+- MIME parsing depends on `mail-parser` (with `full_encoding`), `encoding_rs` and `base64`.
+- Attachment text extraction also depends on `zip` (deflate only) and `quick-xml` for docx,
+  and on `pdf-extract` (which re-exports `lopdf`) and `flate2` for pdf.
+- It depends on no other workspace crate.
 - `mailstore-core` depends on `mailstore-parse` and `mailstore-store`. `MimeAnalyzer` lives in
   `mailstore-core`, so `mailstore-store` still does not parse MIME.
 - Callers never write parsed values (body text, HTML, attachment bytes, names) outside the
@@ -29,7 +32,9 @@ impl<'raw> ParsedMail<'raw> {
 }
 
 pub fn decode_text(bytes: &[u8], declared_charset: Option<&str>) -> String;
+pub fn extract_attachment_text(file_name: &str, content_type: &str, bytes: &[u8]) -> String;
 
+pub const MAX_ATTACHMENT_BYTES: usize;
 pub const MAX_BODY_TEXT_BYTES: usize;
 pub const MAX_INLINED_BYTES: usize;
 ```
@@ -48,8 +53,9 @@ pub const MAX_INLINED_BYTES: usize;
 - `attachment_bytes` returns the transfer-decoded bytes of one listed attachment, or `None`
   for an index out of range. The `Cow` borrows from the `ParsedMail`, because `mail-parser`
   ties decoded bytes to the message borrow. Copy them if they must outlive it.
-- `decode_text` is the single charset routine. Bodies use it, and so will the MAIL-39 text
-  attachments.
+- `decode_text` is the single charset routine. Bodies and text attachments use it.
+- `extract_attachment_text` returns the searchable text of one attachment, or an empty string.
+  It never fails. See "Attachment text extraction".
 
 ## Charset rule
 
@@ -82,7 +88,7 @@ and `MessageText`.
 | `sent_at`                      | `Date` as a Unix timestamp                                                       | `None` when absent or invalid. There is no fallback to `Received`.                     |
 | `has_attachments`              | at least one listed attachment                                                   | An inline part with a `Content-ID` and no `attachment` disposition is not listed.      |
 | `body_text`                    | every text body part in order, joined with `\n`, capped at `MAX_BODY_TEXT_BYTES` | `text/plain` as decoded. `text/html` goes through `html_to_text`. Media parts skipped. |
-| `attachments_text`             | always `""`                                                                      | Filled by MAIL-39.                                                                     |
+| `attachments_text`             | always `""`                                                                      | Not filled yet: MAIL-78 wires `extract_attachment_text` in.                            |
 
 An HTML-only message gets searchable `body_text` from its HTML. The cap truncates at a char
 boundary.
@@ -130,6 +136,62 @@ and nothing it produces is stored.
   keeps its original `cid:` text.
 - Remote content (`http:` and `https:`) is left untouched.
 
+## Attachment text extraction
+
+`extract_attachment_text(file_name, content_type, bytes)` takes the transfer-decoded bytes of
+one attachment and returns its text. Nothing calls it yet (MAIL-78).
+
+### Types
+
+The content type decides, ignoring case and parameters. A content type outside this table
+falls back to the file name extension. Anything else gives no text.
+
+| Content type                                                              | Extension     | Extraction                                               |
+| ------------------------------------------------------------------------- | ------------- | -------------------------------------------------------- |
+| `text/plain`                                                              | `txt`         | `decode_text` with the `charset` parameter, if any       |
+| `text/html`                                                               | `html`, `htm` | `decode_text`, then `html_to_text`                       |
+| `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | `docx`        | text runs of `word/document.xml`, one line per paragraph |
+| `application/pdf`                                                         | `pdf`         | `pdf-extract`, empty password for encrypted files        |
+
+`AttachmentInfo::content_type` carries no parameters, so a caller that passes it gets the
+UTF-8 and windows-1252 rule of `decode_text`.
+
+Only the docx main part is read: headers, footers, footnotes and comments are not indexed.
+
+### Infallibility
+
+Unsupported type, oversize input, corrupted input, timeout, a panic in a third-party library
+and a refused document all give an empty string. Two cases keep a partial text: the output
+cap, and a docx main part cut at its decompression cap.
+
+### Worker
+
+- html, docx and pdf run on a dedicated thread named `attachment-text`, with a 16 MiB stack.
+  Plain text is decoded on the calling thread. The bytes are copied into the worker.
+- The caller waits 30 seconds. A thread cannot be killed, so on timeout the worker is
+  abandoned: it keeps running and its result is dropped.
+- While 4 abandoned workers are still alive, html, docx and pdf are skipped. A worker leaves
+  the count when it ends.
+- A panic ends the worker only. It relies on no Cargo profile setting `panic = "abort"`.
+- The call blocks. Async callers run it on a blocking thread.
+
+### Bounds
+
+| Limit                          | Value   | Effect                                                   |
+| ------------------------------ | ------- | -------------------------------------------------------- |
+| `MAX_ATTACHMENT_BYTES`         | 100 MiB | Larger decoded attachments are skipped.                  |
+| `MAX_BODY_TEXT_BYTES`          | 16 MiB  | Cuts the text of one attachment on a char boundary.      |
+| docx main part, decompressed   | 64 MiB  | Reading stops there (zip bombs). One entry is read.      |
+| pdf streams, decompressed      | 256 MiB | Summed over all flate streams. Above it, no text.        |
+| pdf form object nesting        | 16      | A deeper or self-invoking form refuses the document.     |
+| pdf content streams per file   | 100 000 | More refuses the document.                               |
+| pdf page tree ancestors        | 64      | A longer or cyclic `Parent` chain refuses the document.  |
+
+A stack overflow aborts the process and cannot be caught. `pdf-extract` follows form objects
+and `Parent` chains without a depth limit, so both are walked and checked before extraction.
+
+No temporary files are written: attachment plaintext stays in memory.
+
 ## Security
 
 - The input is untrusted. It is bounded by the `mail-parser` limits, the body text cap, the
@@ -137,13 +199,22 @@ and nothing it produces is stored.
 - `body_html` is untrusted and not sanitised. The only rewriting is the `cid:` to `data:`
   step above. The UI must run it through its sanitiser and CSP (MAIL-42, MAIL-45) and never
   render it raw.
+- Attachment text extraction feeds untrusted files to `zip`, `quick-xml`, `lopdf` and
+  `pdf-extract`. The bounds above contain loops, panics, recursion and decompression bombs.
+- Residual pdf risk: the decompression check reads plain flate streams only. LZW, chained
+  filters and encrypted streams are not measured, and `lopdf` has no limit of its own, so
+  such a file can still exhaust memory and end the process. Closing this needs an extraction
+  process instead of a thread.
+- `pdf-extract` and `lopdf` log through the `log` facade, and messages can quote document
+  content. The application installs no `log` backend. Adding one must silence these two
+  crates, or attachment plaintext could reach a log file.
 - Attachment names are untrusted (path separators, reserved names) until MAIL-40. Every
   file-system use of a name goes through MAIL-40.
 - The parse crate has no `catch_unwind`, so tests see real panics. `MimeAnalyzer::analyze`
   wraps parse and summary in `std::panic::catch_unwind` and falls back to
   `(MessageMetadata::default(), MessageText::default())`. This only works while no Cargo
   profile sets `panic = "abort"`. None does. Do not add one without changing the analyzer.
-- Callers of `content()`, `attachments()` and `attachment_bytes()` (MAIL-66, MAIL-39) must
+- Callers of `content()`, `attachments()` and `attachment_bytes()` (MAIL-66, MAIL-78) must
   contain panics themselves, through `std::panic::catch_unwind` or the `JoinError` of
   `tokio::task::spawn_blocking`.
 
@@ -153,7 +224,7 @@ and nothing it produces is stored.
 `TextExtractor`.
 
 - `analyze(raw)` parses, builds the summary and splits it. `attachments_text` is always `""`
-  until MAIL-39.
+  until MAIL-78.
 - `extract(reader)` reads the whole reader into memory, then returns the text half of
   `analyze`. A read error propagates unchanged, as the `TextExtractor` contract requires.
 - The sync tests run on this analyzer, with a counting wrapper that checks it runs once per
