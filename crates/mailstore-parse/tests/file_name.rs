@@ -136,7 +136,7 @@ fn cut_names_end_without_dots_or_spaces() {
 }
 
 #[test]
-fn sanitising_twice_gives_the_same_name() {
+fn sanitizing_twice_gives_the_same_name() {
     let long_name = format!("{}.pdf", "ü".repeat(300));
     let samples = [
         "report.pdf",

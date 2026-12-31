@@ -115,6 +115,7 @@ reparsed
 replacen
 replayable
 reserializes
+rfind
 rlib
 rocketmail
 rolldown
