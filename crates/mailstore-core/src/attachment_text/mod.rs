@@ -1,8 +1,9 @@
+use std::borrow::Cow;
 use std::time::{Duration, Instant};
 
 use mailstore_parse::{
-    AttachmentInfo, MAX_ATTACHMENT_BYTES, MAX_BODY_TEXT_BYTES, ParsedMail, extract_attachment_text,
-    is_extractable,
+    AttachmentInfo, MAX_ATTACHMENT_BYTES, MAX_BODY_TEXT_BYTES, ParsedMail,
+    extract_attachment_text_within, is_extractable,
 };
 
 #[cfg(test)]
@@ -24,42 +25,53 @@ const LIMITS: Limits = Limits {
 };
 
 pub(crate) fn attachment_text(mail: &ParsedMail<'_>) -> String {
-    collect_text(mail, LIMITS, |info, bytes| {
-        extract_attachment_text(&info.file_name, &info.content_type, bytes)
-    })
+    collect_text(
+        mail.attachments(),
+        LIMITS,
+        |index| mail.attachment_bytes(index).map(Cow::into_owned),
+        |info, bytes, time_left| {
+            extract_attachment_text_within(time_left, &info.file_name, &info.content_type, bytes)
+        },
+    )
 }
 
 fn collect_text(
-    mail: &ParsedMail<'_>,
+    attachments: Vec<AttachmentInfo>,
     limits: Limits,
-    mut extract: impl FnMut(&AttachmentInfo, Vec<u8>) -> String,
+    mut decode: impl FnMut(usize) -> Option<Vec<u8>>,
+    mut extract: impl FnMut(&AttachmentInfo, Vec<u8>, Duration) -> String,
 ) -> String {
     let started = Instant::now();
     let mut remaining_bytes = limits.input_bytes;
     let mut text = String::new();
-    let candidates = mail
-        .attachments()
+    let candidates = attachments
         .into_iter()
         .filter(|info| is_extractable(&info.file_name, &info.content_type))
         .take(limits.attachments);
     for info in candidates {
-        if text.len() >= limits.text_bytes || started.elapsed() >= limits.time {
+        let time_left = limits.time.saturating_sub(started.elapsed());
+        if text.len() >= limits.text_bytes || time_left.is_zero() {
             break;
         }
-        let Some(bytes) = mail
-            .attachment_bytes(info.index)
-            .filter(|bytes| bytes.len() <= remaining_bytes)
-        else {
+        let Some(bytes) = decode_fitting(&info, remaining_bytes, &mut decode) else {
             continue;
         };
         remaining_bytes -= bytes.len();
-        append_line(
-            &mut text,
-            &extract(&info, bytes.into_owned()),
-            limits.text_bytes,
-        );
+        let extracted = extract(&info, bytes, time_left);
+        append_line(&mut text, &extracted, limits.text_bytes);
     }
     text
+}
+
+fn decode_fitting(
+    info: &AttachmentInfo,
+    max_bytes: usize,
+    decode: &mut impl FnMut(usize) -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
+    if !usize::try_from(info.size).is_ok_and(|size| size <= max_bytes) {
+        return None;
+    }
+    decode(info.index).filter(|bytes| bytes.len() <= max_bytes)
 }
 
 fn append_line(text: &mut String, addition: &str, max_bytes: usize) {

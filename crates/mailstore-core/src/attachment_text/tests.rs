@@ -1,9 +1,11 @@
+use std::borrow::Cow;
 use std::time::Duration;
 
 use mailstore_parse::ParsedMail;
 
 use super::{LIMITS, Limits, attachment_text, collect_text};
 
+#[cfg(test)]
 fn message_with(attachments: &[(&str, &str)]) -> Vec<u8> {
     let mut raw = String::from(
         "Subject: s\r\nContent-Type: multipart/mixed; boundary=\"b\"\r\n\r\n\
@@ -19,10 +21,32 @@ fn message_with(attachments: &[(&str, &str)]) -> Vec<u8> {
     raw.into_bytes()
 }
 
+#[cfg(test)]
+fn run(
+    raw: &[u8],
+    limits: Limits,
+    mut extract: impl FnMut(Vec<u8>, Duration) -> String,
+) -> (String, Vec<usize>) {
+    let mail = ParsedMail::parse(raw);
+    let mut decoded = Vec::new();
+    let text = collect_text(
+        mail.attachments(),
+        limits,
+        |index| {
+            decoded.push(index);
+            mail.attachment_bytes(index).map(Cow::into_owned)
+        },
+        |_, bytes, time_left| extract(bytes, time_left),
+    );
+    (text, decoded)
+}
+
+#[cfg(test)]
 fn collected(raw: &[u8], limits: Limits) -> String {
-    collect_text(&ParsedMail::parse(raw), limits, |_, bytes| {
+    run(raw, limits, |bytes, _| {
         String::from_utf8_lossy(&bytes).into_owned()
     })
+    .0
 }
 
 #[test]
@@ -82,7 +106,7 @@ fn a_full_text_stops_further_extraction() {
     };
     let mut calls = 0;
 
-    collect_text(&ParsedMail::parse(&raw), limits, |_, _| {
+    run(&raw, limits, |_, _| {
         calls += 1;
         "abc".to_owned()
     });
@@ -99,4 +123,35 @@ fn nothing_new_is_started_once_the_time_budget_is_spent() {
     };
 
     assert_eq!(collected(&raw, limits), "");
+}
+
+#[test]
+fn an_attachment_over_the_remaining_input_budget_is_never_decoded() {
+    let raw = message_with(&[("a.txt", "1234"), ("b.txt", "56789"), ("c.txt", "ab")]);
+    let limits = Limits {
+        input_bytes: 6,
+        ..LIMITS
+    };
+
+    let (_, decoded) = run(&raw, limits, |_, _| String::new());
+
+    assert_eq!(decoded, [0, 2]);
+}
+
+#[test]
+fn each_extraction_receives_what_is_left_of_the_time_budget() {
+    let raw = message_with(&[("a.txt", "one"), ("b.txt", "two")]);
+    let mut granted = Vec::new();
+
+    run(&raw, LIMITS, |_, time_left| {
+        granted.push(time_left);
+        std::thread::sleep(Duration::from_millis(20));
+        String::new()
+    });
+
+    assert!(granted[0] <= LIMITS.time, "{granted:?}");
+    assert!(
+        granted[1] <= LIMITS.time - Duration::from_millis(20),
+        "{granted:?}"
+    );
 }
