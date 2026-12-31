@@ -29,6 +29,7 @@ impl<'raw> ParsedMail<'raw> {
 }
 
 pub fn decode_text(bytes: &[u8], declared_charset: Option<&str>) -> String;
+pub fn safe_file_name(untrusted: &str) -> String;
 
 pub const MAX_BODY_TEXT_BYTES: usize;
 pub const MAX_INLINED_BYTES: usize;
@@ -137,8 +138,27 @@ and nothing it produces is stored.
 - `body_html` is untrusted and not sanitised. The only rewriting is the `cid:` to `data:`
   step above. The UI must run it through its sanitiser and CSP (MAIL-42, MAIL-45) and never
   render it raw.
-- Attachment names are untrusted (path separators, reserved names) until MAIL-40. Every
-  file-system use of a name goes through MAIL-40.
+- `AttachmentInfo::file_name` is untrusted and stays as the sender wrote it, for display
+  only. Every file-system use of a name goes through `safe_file_name`.
+
+## Safe file names
+
+`safe_file_name` turns an untrusted name into one that is safe to save or open on Windows,
+Linux, macOS and iOS. The rules are the same on every target. They apply in this order:
+
+1. Keep only the last component after `/` or `\`.
+2. Replace `:`, `*`, `?`, `"`, `<`, `>`, `|`, control characters and bidirectional controls
+   (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) with `_`.
+3. Strip trailing dots and spaces. A name with nothing left (`""`, `.`, `..`) becomes
+   `unnamed`.
+4. Prefix `_` to a Windows device name: `CON`, `PRN`, `AUX`, `NUL`, `COM0` to `COM9` and
+   `LPT0` to `LPT9`. The test ignores case and looks at the part before the first dot, so
+   `con.txt` is covered.
+5. Limit the name to 255 bytes of UTF-8, cutting the stem on a character boundary. The last
+   extension is kept when it is at most 32 bytes. Then strip trailing dots and spaces again.
+
+The function is idempotent. It does not resolve name collisions in a target folder: that is
+the caller's job (MAIL-78, MAIL-45).
 - The parse crate has no `catch_unwind`, so tests see real panics. `MimeAnalyzer::analyze`
   wraps parse and summary in `std::panic::catch_unwind` and falls back to
   `(MessageMetadata::default(), MessageText::default())`. This only works while no Cargo
