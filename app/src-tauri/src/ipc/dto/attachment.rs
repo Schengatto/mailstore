@@ -1,4 +1,5 @@
 use std::fmt;
+use std::io;
 
 use mailstore_core::AttachmentFile;
 use serde::Serialize;
@@ -49,15 +50,38 @@ impl IpcResponse for AttachmentPayload {
             file_name,
             content_type,
         })?;
-        Ok(InvokeResponseBody::Raw(frame(&header, &bytes)))
+        Ok(InvokeResponseBody::Raw(frame(&header, bytes)?))
     }
 }
 
-fn frame(header: &[u8], bytes: &[u8]) -> Vec<u8> {
-    let header_length = u32::try_from(header.len()).unwrap_or(u32::MAX);
-    let mut framed = Vec::with_capacity(LENGTH_PREFIX_BYTES + header.len() + bytes.len());
-    framed.extend_from_slice(&header_length.to_le_bytes());
-    framed.extend_from_slice(header);
-    framed.extend_from_slice(bytes);
-    framed
+fn frame(header: &[u8], mut bytes: Vec<u8>) -> io::Result<Vec<u8>> {
+    let prefix = length_prefix(header.len())?;
+    bytes.reserve_exact(LENGTH_PREFIX_BYTES + header.len());
+    bytes.splice(0..0, prefix.into_iter().chain(header.iter().copied()));
+    Ok(bytes)
+}
+
+fn length_prefix(header_length: usize) -> io::Result<[u8; LENGTH_PREFIX_BYTES]> {
+    u32::try_from(header_length)
+        .map(u32::to_le_bytes)
+        .map_err(io::Error::other)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{frame, length_prefix};
+
+    #[test]
+    fn frame_is_length_header_and_bytes() {
+        let framed = frame(b"{}", vec![7, 8]).unwrap();
+
+        assert_eq!(framed, [2, 0, 0, 0, b'{', b'}', 7, 8]);
+    }
+
+    #[test]
+    fn a_header_longer_than_the_prefix_can_tell_is_an_error() {
+        let too_long = usize::try_from(u64::from(u32::MAX) + 1).unwrap();
+
+        assert!(length_prefix(too_long).is_err());
+    }
 }
