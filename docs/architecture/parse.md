@@ -33,6 +33,7 @@ impl<'raw> ParsedMail<'raw> {
 
 pub fn decode_text(bytes: &[u8], declared_charset: Option<&str>) -> String;
 pub fn extract_attachment_text(file_name: &str, content_type: &str, bytes: Vec<u8>) -> String;
+pub fn is_extractable(file_name: &str, content_type: &str) -> bool;
 pub fn safe_file_name(untrusted: &str) -> String;
 
 pub const MAX_ATTACHMENT_BYTES: usize;
@@ -57,6 +58,7 @@ pub const MAX_INLINED_BYTES: usize;
 - `decode_text` is the single charset routine. Bodies and text attachments use it.
 - `extract_attachment_text` returns the searchable text of one attachment, or an empty string.
   It never fails. See "Attachment text extraction".
+- `is_extractable` tells whether that function knows the type, without reading any byte.
 
 ## Charset rule
 
@@ -89,13 +91,13 @@ and `MessageText`.
 | `sent_at`                      | `Date` as a Unix timestamp                                                       | `None` when absent or invalid. There is no fallback to `Received`.                     |
 | `has_attachments`              | at least one listed attachment                                                   | An inline part with a `Content-ID` and no `attachment` disposition is not listed.      |
 | `body_text`                    | every text body part in order, joined with `\n`, capped at `MAX_BODY_TEXT_BYTES` | `text/plain` as decoded. `text/html` goes through `html_to_text`. Media parts skipped. |
-| `attachments_text`             | always `""`                                                                      | Not filled yet: MAIL-78 wires `extract_attachment_text` in.                            |
+| `attachments_text`             | text of the listed attachments, joined with `\n`                                 | Not part of `MailSummary`: `MimeAnalyzer` fills it. See "`MimeAnalyzer`".              |
 
 An HTML-only message gets searchable `body_text` from its HTML. The cap truncates at a char
 boundary.
 
-Attachment bodies are never decoded or read on the analyzer path, so peak memory is the raw
-message plus the text bodies.
+`summary` never reads attachment bodies. `MimeAnalyzer` reads the extractable ones, one at
+a time, so peak memory adds one decoded attachment, its extraction and the collected text.
 
 ## Limits
 
@@ -141,7 +143,7 @@ and nothing it produces is stored.
 
 `extract_attachment_text(file_name, content_type, bytes)` takes the transfer-decoded bytes of
 one attachment and returns its text. It takes ownership, so the bytes move into the worker
-without a second copy. Nothing calls it yet (MAIL-78).
+without a second copy. `MimeAnalyzer` calls it for the search index.
 
 ### Types
 
@@ -229,6 +231,13 @@ No temporary files are written: attachment plaintext stays in memory.
   crates, or attachment plaintext could reach a log file.
 - `AttachmentInfo::file_name` is untrusted and stays as the sender wrote it, for display
   only. Every file-system use of a name goes through `safe_file_name`.
+- The parse crate has no `catch_unwind`, so tests see real panics. `MimeAnalyzer::analyze`
+  wraps parse and summary in `std::panic::catch_unwind` and falls back to
+  `(MessageMetadata::default(), MessageText::default())`. This only works while no Cargo
+  profile sets `panic = "abort"`. None does. Do not add one without changing the analyzer.
+- Callers of `content()`, `attachments()` and `attachment_bytes()` (MAIL-66, MAIL-78) must
+  contain panics themselves, through `std::panic::catch_unwind` or the `JoinError` of
+  `tokio::task::spawn_blocking`.
 
 ## Safe file names
 
@@ -247,22 +256,25 @@ Linux, macOS and iOS. The rules are the same on every target. They apply in this
    extension is kept when it is at most 32 bytes. Then strip trailing dots and spaces again.
 
 The function is idempotent. It does not resolve name collisions in a target folder: that is
-the caller's job (MAIL-78, MAIL-45).
-- The parse crate has no `catch_unwind`, so tests see real panics. `MimeAnalyzer::analyze`
-  wraps parse and summary in `std::panic::catch_unwind` and falls back to
-  `(MessageMetadata::default(), MessageText::default())`. This only works while no Cargo
-  profile sets `panic = "abort"`. None does. Do not add one without changing the analyzer.
-- Callers of `content()`, `attachments()` and `attachment_bytes()` (MAIL-66, MAIL-78) must
-  contain panics themselves, through `std::panic::catch_unwind` or the `JoinError` of
-  `tokio::task::spawn_blocking`.
+the caller's job (MAIL-45).
 
 ## `MimeAnalyzer`
 
 `mailstore_core::MimeAnalyzer` is a unit struct. It implements `MessageAnalyzer` and
 `TextExtractor`.
 
-- `analyze(raw)` parses, builds the summary and splits it. `attachments_text` is always `""`
-  until MAIL-78.
+- `analyze(raw)` parses, builds the summary, splits it and fills `attachments_text`.
+- Attachment text is the output of `extract_attachment_text` for each listed attachment that
+  `is_extractable`, in order, joined with `\n`. Empty results (unsupported, corrupted, timed
+  out, panicked) are skipped, so an attachment never fails a sync or a rebuild.
+- Bounds per message: at most 20 extractable attachments; at most 100 MiB of decoded bytes
+  handed to the extractor (an attachment larger than the remaining budget is skipped);
+  `MAX_BODY_TEXT_BYTES` of joined text, cut on a character boundary; no new extraction once
+  30 seconds have passed. With the 30 second timeout of one extraction, one message costs
+  less than about a minute of waiting. The time bound can leave later attachments of a slow
+  message unindexed.
+- A sync archives the message under the lease gate, so a vault lock can wait for that long.
+  A rebuild pays this cost for every message while it holds the session mutex.
 - `extract(reader)` reads the whole reader into memory, then returns the text half of
   `analyze`. A read error propagates unchanged, as the `TextExtractor` contract requires.
 - The sync tests run on this analyzer, with a counting wrapper that checks it runs once per
@@ -274,6 +286,10 @@ the caller's job (MAIL-78, MAIL-45).
 
 - `read_message(access, id)` reads the blob of a message row into memory. An unknown row is
   `MessageNotFound`. It runs under the session mutex.
+- `message_attachment(raw, index)` returns one listed attachment as `AttachmentFile`
+  (`file_name` through `safe_file_name`, `content_type`, `bytes`), also through `contained`.
+  An index out of range is `AttachmentNotFound`, and more than `MAX_ATTACHMENT_BYTES` is
+  `AttachmentTooLarge`.
 - `message_content(raw)` runs `ParsedMail::parse(..).content()` through
   `mailstore_core::contained`, outside the mutex, then applies the caps below.
 - `contained` runs a closure on `tokio::task::spawn_blocking`. A panic surfaces as
