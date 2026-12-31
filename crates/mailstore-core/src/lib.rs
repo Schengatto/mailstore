@@ -17,6 +17,7 @@ mod mime_analyzer;
 mod oauth_login;
 mod open_archive;
 mod paging;
+mod rebuild_extractor;
 mod remote;
 pub mod search;
 mod session;

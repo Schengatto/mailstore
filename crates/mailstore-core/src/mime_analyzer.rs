@@ -11,8 +11,7 @@ pub struct MimeAnalyzer;
 
 impl MessageAnalyzer for MimeAnalyzer {
     fn analyze(&self, raw: &[u8]) -> (MessageMetadata, MessageText) {
-        catch_unwind(AssertUnwindSafe(|| analyze_parsed(&ParsedMail::parse(raw))))
-            .unwrap_or_default()
+        analyze_with(raw, attachment_text)
     }
 }
 
@@ -24,10 +23,17 @@ impl TextExtractor for MimeAnalyzer {
     }
 }
 
-fn analyze_parsed(mail: &ParsedMail<'_>) -> (MessageMetadata, MessageText) {
-    let (metadata, mut text) = split(mail.summary());
-    text.attachments_text = attachment_text(mail);
-    (metadata, text)
+pub(crate) fn analyze_with(
+    raw: &[u8],
+    attachments: impl FnOnce(&ParsedMail<'_>) -> String,
+) -> (MessageMetadata, MessageText) {
+    catch_unwind(AssertUnwindSafe(|| {
+        let mail = ParsedMail::parse(raw);
+        let (metadata, mut text) = split(mail.summary());
+        text.attachments_text = attachments(&mail);
+        (metadata, text)
+    }))
+    .unwrap_or_default()
 }
 
 fn split(summary: MailSummary) -> (MessageMetadata, MessageText) {

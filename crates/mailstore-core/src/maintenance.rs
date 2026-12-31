@@ -1,9 +1,9 @@
-use crate::mime_analyzer::MimeAnalyzer;
 use mailstore_store::archive_usage;
 use mailstore_vault::VaultMode;
 
 use crate::error::CoreError;
 use crate::open_archive::ArchiveAccess;
+use crate::rebuild_extractor::{REBUILD_ALLOWANCE, RebuildExtractor};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArchiveStats {
@@ -60,10 +60,11 @@ pub struct RebuildSummary {
 pub fn rebuild_search(access: &ArchiveAccess<'_>) -> Result<RebuildSummary, CoreError> {
     access.ensure_no_sync()?;
     access.ensure_writable()?;
+    let extractor = RebuildExtractor::new(REBUILD_ALLOWANCE);
     let report = access
         .catalog()?
         .search()
-        .rebuild(&access.blobs(), &MimeAnalyzer)?;
+        .rebuild(&access.blobs(), &extractor)?;
     Ok(RebuildSummary {
         indexed: saturating_count(report.indexed),
         fallbacks: saturating_count(report.fallbacks),
