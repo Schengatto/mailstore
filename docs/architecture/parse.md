@@ -7,7 +7,7 @@ contract of both.
 ## Purpose and dependency rule
 
 - `mailstore-parse` is pure: bytes in, values out. It reads no files and opens no sockets.
-  Its only state is the counter of abandoned extraction workers (see "Attachment text
+  Its only state is the counter of live extraction workers (see "Attachment text
   extraction").
 - MIME parsing depends on `mail-parser` (with `full_encoding`), `encoding_rs` and `base64`.
 - Attachment text extraction also depends on `zip` (deflate only) and `quick-xml` for docx,
@@ -32,7 +32,7 @@ impl<'raw> ParsedMail<'raw> {
 }
 
 pub fn decode_text(bytes: &[u8], declared_charset: Option<&str>) -> String;
-pub fn extract_attachment_text(file_name: &str, content_type: &str, bytes: &[u8]) -> String;
+pub fn extract_attachment_text(file_name: &str, content_type: &str, bytes: Vec<u8>) -> String;
 
 pub const MAX_ATTACHMENT_BYTES: usize;
 pub const MAX_BODY_TEXT_BYTES: usize;
@@ -139,7 +139,8 @@ and nothing it produces is stored.
 ## Attachment text extraction
 
 `extract_attachment_text(file_name, content_type, bytes)` takes the transfer-decoded bytes of
-one attachment and returns its text. Nothing calls it yet (MAIL-78).
+one attachment and returns its text. It takes ownership, so the bytes move into the worker
+without a second copy. Nothing calls it yet (MAIL-78).
 
 ### Types
 
@@ -167,25 +168,40 @@ cap, and a docx main part cut at its decompression cap.
 ### Worker
 
 - html, docx and pdf run on a dedicated thread named `attachment-text`, with a 16 MiB stack.
-  Plain text is decoded on the calling thread. The bytes are copied into the worker.
+  Plain text is decoded on the calling thread. The input moves into the worker.
 - The caller waits 30 seconds. A thread cannot be killed, so on timeout the worker is
-  abandoned: it keeps running and its result is dropped.
-- While 4 abandoned workers are still alive, html, docx and pdf are skipped. A worker leaves
-  the count when it ends.
+  abandoned and its cancel flag is set. The flag is checked on every text write, in the
+  docx read loop, in the pdf stream scan and in the pdf form walk, so the worker ends there
+  and its result is dropped. A loop inside a third-party library that writes no text does
+  not see the flag.
+- At most 16 workers are alive at once, abandoned ones included. A seat is claimed with one
+  atomic update before the thread is spawned and freed when the worker ends. While all seats
+  are taken, html, docx and pdf give no text.
 - A panic ends the worker only. It relies on no Cargo profile setting `panic = "abort"`.
 - The call blocks. Async callers run it on a blocking thread.
 
 ### Bounds
 
-| Limit                          | Value   | Effect                                                   |
-| ------------------------------ | ------- | -------------------------------------------------------- |
-| `MAX_ATTACHMENT_BYTES`         | 100 MiB | Larger decoded attachments are skipped.                  |
-| `MAX_BODY_TEXT_BYTES`          | 16 MiB  | Cuts the text of one attachment on a char boundary.      |
-| docx main part, decompressed   | 64 MiB  | Reading stops there (zip bombs). One entry is read.      |
-| pdf streams, decompressed      | 256 MiB | Summed over all flate streams. Above it, no text.        |
-| pdf form object nesting        | 16      | A deeper or self-invoking form refuses the document.     |
-| pdf content streams per file   | 100 000 | More refuses the document.                               |
-| pdf page tree ancestors        | 64      | A longer or cyclic `Parent` chain refuses the document.  |
+| Limit                        | Value   | Effect                                                             |
+| ---------------------------- | ------- | ------------------------------------------------------------------ |
+| `MAX_ATTACHMENT_BYTES`       | 100 MiB | Larger decoded attachments are skipped.                            |
+| `MAX_BODY_TEXT_BYTES`        | 16 MiB  | Cuts the text of one attachment on a char boundary.                |
+| docx input                   | 25 MiB  | A larger archive is not opened.                                    |
+| docx archive entries         | 4 096   | More refuses the document, checked right after the archive opens.  |
+| docx main part, decompressed | 64 MiB  | Reading stops there (zip bombs). One entry is read.                |
+| pdf flate streams, inflated  | 256 MiB | Summed once per stream in the file, before parsing.                |
+| pdf one content stream       | 32 MiB  | A larger page content, form or invoked image refuses the document. |
+| pdf content processed        | 256 MiB | Charged per use, see below. Above it, no text.                     |
+| pdf form object nesting      | 16      | A deeper or self-invoking form refuses the document.               |
+| pdf content streams per file | 100 000 | More refuses the document.                                         |
+| pdf page tree ancestors      | 64      | A longer or cyclic `Parent` chain refuses the document.            |
+
+The inflation scan reads every `stream` keyword followed by optional spaces or tabs and a
+CR LF, LF or CR line end, as `lopdf` does.
+
+Before extraction, a walk follows what `pdf-extract` will read: each page content, then each
+form or image at every invocation. It charges the decompressed length of each, plus 32 bytes
+per decoded operation, so content reused many times counts every time.
 
 A stack overflow aborts the process and cannot be caught. `pdf-extract` follows form objects
 and `Parent` chains without a depth limit, so both are walked and checked before extraction.
@@ -201,10 +217,12 @@ No temporary files are written: attachment plaintext stays in memory.
   render it raw.
 - Attachment text extraction feeds untrusted files to `zip`, `quick-xml`, `lopdf` and
   `pdf-extract`. The bounds above contain loops, panics, recursion and decompression bombs.
-- Residual pdf risk: the decompression check reads plain flate streams only. LZW, chained
-  filters and encrypted streams are not measured, and `lopdf` has no limit of its own, so
-  such a file can still exhaust memory and end the process. Closing this needs an extraction
-  process instead of a thread.
+- Residual pdf risk: the inflation scan reads plain flate streams only. LZW, chained filters
+  and encrypted streams are not measured by it, and `lopdf` has no limit of its own. The walk
+  charges page content, forms and images only after decompressing them, so one such stream can
+  still exhaust memory and end the process. Fonts and character maps are not charged at all,
+  and `pdf-extract` reads them again on every page. Closing this needs an extraction process
+  instead of a thread.
 - `pdf-extract` and `lopdf` log through the `log` facade, and messages can quote document
   content. The application installs no `log` backend. Adding one must silence these two
   crates, or attachment plaintext could reach a log file.
