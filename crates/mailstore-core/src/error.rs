@@ -25,6 +25,10 @@ pub enum CoreError {
     MessageNotFound,
     #[error("the message could not be parsed")]
     MessageUnparsable,
+    #[error("attachment not found")]
+    AttachmentNotFound,
+    #[error("the attachment is too large")]
+    AttachmentTooLarge,
     #[error("a sync is already running for this account")]
     SyncAlreadyRunning,
     #[error("the operation is not allowed while a sync is running")]
