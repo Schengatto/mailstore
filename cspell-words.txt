@@ -41,6 +41,7 @@ eprintln
 fastmail
 ffee
 fffd
+flate
 foreignkey
 fsync
 getrandom
@@ -67,6 +68,7 @@ libc
 librsvg
 libwebkit
 logindisabled
+lopdf
 mailstore
 manifestdependency
 metacharacters
@@ -74,7 +76,10 @@ mkfifo
 mklink
 msbe
 msvc
+msword
 multibyte
+nendobj
+nendstream
 newattachment
 newbody
 newsender
@@ -93,11 +98,13 @@ nsis
 ntfs
 ntlm
 nvmrc
+officedocument
 oldattachment
 oldbody
 oldsender
 oldsubject
 onedrive
+openxmlformats
 patchelf
 peekable
 perché
@@ -138,6 +145,7 @@ slint
 specta
 sqlcipher
 starttls
+startxref
 staticlib
 stdlib
 subjectword
@@ -162,6 +170,7 @@ virgilio
 vitest
 vshu
 webpki
+wordprocessingml
 worktrees
 wsrl
 xchacha
