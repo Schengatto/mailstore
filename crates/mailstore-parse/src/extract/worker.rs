@@ -34,8 +34,14 @@ impl Sandbox {
         }
     }
 
-    pub(super) fn run(
+    #[cfg(test)]
+    fn run(&'static self, job: impl FnOnce(CancelFlag) -> String + Send + 'static) -> String {
+        self.run_within(self.timeout, job)
+    }
+
+    pub(super) fn run_within(
         &'static self,
+        time_limit: Duration,
         job: impl FnOnce(CancelFlag) -> String + Send + 'static,
     ) -> String {
         let Some(seat) = self.claim_seat() else {
@@ -56,7 +62,7 @@ impl Sandbox {
         if spawned.is_err() {
             return String::new();
         }
-        let received = receiver.recv_timeout(self.timeout);
+        let received = receiver.recv_timeout(self.timeout.min(time_limit));
         if received == Err(RecvTimeoutError::Timeout) {
             cancel.cancel();
         }
@@ -138,6 +144,19 @@ mod tests {
         release.send(()).unwrap();
         wait_until_idle(&SANDBOX);
         assert_eq!(SANDBOX.run(|_| "resumed".to_owned()), "resumed");
+    }
+
+    #[test]
+    fn a_caller_can_wait_less_than_the_sandbox_timeout() {
+        static SANDBOX: Sandbox = Sandbox::new(PATIENT, 1);
+        let (release, job) = blocked_job();
+        let started = Instant::now();
+
+        assert_eq!(SANDBOX.run_within(SHORT, job), "");
+
+        assert!(started.elapsed() < PATIENT);
+        release.send(()).unwrap();
+        wait_until_idle(&SANDBOX);
     }
 
     #[test]
