@@ -2,18 +2,22 @@ use std::fmt;
 
 use pdf_extract::ConvertToFmt;
 
+use super::worker::CancelFlag;
+
 pub(super) struct CappedText {
     text: String,
     max_bytes: usize,
     is_full: bool,
+    cancel: CancelFlag,
 }
 
 impl CappedText {
-    pub(super) const fn new(max_bytes: usize) -> Self {
+    pub(super) const fn new(max_bytes: usize, cancel: CancelFlag) -> Self {
         Self {
             text: String::new(),
             max_bytes,
             is_full: false,
+            cancel,
         }
     }
 
@@ -28,6 +32,9 @@ impl CappedText {
 
 impl fmt::Write for CappedText {
     fn write_str(&mut self, piece: &str) -> fmt::Result {
+        if self.cancel.is_cancelled() {
+            return Err(fmt::Error);
+        }
         let room = self.max_bytes - self.text.len();
         if piece.len() <= room {
             self.text.push_str(piece);
@@ -52,11 +59,15 @@ impl<'a> ConvertToFmt for &'a mut CappedText {
 mod tests {
     use std::fmt::Write;
 
-    use super::CappedText;
+    use super::{CancelFlag, CappedText};
+
+    fn capped_at_four_bytes() -> CappedText {
+        CappedText::new(4, CancelFlag::default())
+    }
 
     #[test]
     fn text_is_cut_on_a_char_boundary_and_reports_full() {
-        let mut text = CappedText::new(4);
+        let mut text = capped_at_four_bytes();
         assert!(text.write_str("ab").is_ok());
         assert!(text.write_str("cè").is_err());
         assert!(text.is_full());
@@ -65,9 +76,19 @@ mod tests {
 
     #[test]
     fn text_within_the_cap_is_kept_whole() {
-        let mut text = CappedText::new(4);
+        let mut text = capped_at_four_bytes();
         assert!(text.write_str("note").is_ok());
         assert!(!text.is_full());
         assert_eq!(text.into_string(), "note");
+    }
+
+    #[test]
+    fn a_cancelled_text_refuses_further_writes() {
+        let cancel = CancelFlag::default();
+        let mut text = CappedText::new(4, cancel.clone());
+        cancel.cancel();
+        assert!(text.write_str("no").is_err());
+        assert!(!text.is_full());
+        assert_eq!(text.into_string(), "");
     }
 }

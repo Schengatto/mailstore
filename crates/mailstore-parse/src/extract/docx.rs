@@ -7,20 +7,30 @@ use quick_xml::events::{BytesRef, Event};
 use zip::ZipArchive;
 
 use super::capped::CappedText;
+use super::worker::CancelFlag;
 use crate::limits::{MAX_BODY_TEXT_BYTES, MAX_DOCX_XML_BYTES};
 
 const MAIN_PART: &str = "word/document.xml";
+const MAX_INPUT_BYTES: usize = 25 * 1024 * 1024;
+const MAX_ENTRIES: usize = 4096;
 
-pub(super) fn extract(bytes: &[u8]) -> String {
-    read_main_part(bytes, MAX_DOCX_XML_BYTES).unwrap_or_default()
+pub(super) fn extract(bytes: &[u8], cancel: &CancelFlag) -> String {
+    if bytes.len() > MAX_INPUT_BYTES {
+        return String::new();
+    }
+    read_main_part(bytes, MAX_DOCX_XML_BYTES, cancel).unwrap_or_default()
 }
 
-fn read_main_part(bytes: &[u8], max_xml_bytes: u64) -> Option<String> {
+fn read_main_part(bytes: &[u8], max_xml_bytes: u64, cancel: &CancelFlag) -> Option<String> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).ok()?;
+    if archive.len() > MAX_ENTRIES {
+        return None;
+    }
     let entry = archive.by_name(MAIN_PART).ok()?;
     let mut reader = Reader::from_reader(BufReader::new(entry.take(max_xml_bytes)));
     let mut runs = RunCollector {
-        text: CappedText::new(MAX_BODY_TEXT_BYTES),
+        text: CappedText::new(MAX_BODY_TEXT_BYTES, cancel.clone()),
+        cancel,
         is_inside_run_text: false,
     };
     let outcome = runs.collect(&mut reader);
@@ -28,21 +38,23 @@ fn read_main_part(bytes: &[u8], max_xml_bytes: u64) -> Option<String> {
     (outcome.is_ok() || was_cut).then(|| runs.text.into_string())
 }
 
-struct RunCollector {
+struct RunCollector<'a> {
     text: CappedText,
+    cancel: &'a CancelFlag,
     is_inside_run_text: bool,
 }
 
-impl RunCollector {
+impl RunCollector<'_> {
     fn collect(&mut self, reader: &mut Reader<impl std::io::BufRead>) -> quick_xml::Result<()> {
         let mut event_buffer = Vec::new();
-        loop {
+        while !self.cancel.is_cancelled() {
             let event = reader.read_event_into(&mut event_buffer)?;
             if matches!(event, Event::Eof) || self.accept(&event).is_err() {
                 return Ok(());
             }
             event_buffer.clear();
         }
+        Ok(())
     }
 
     fn accept(&mut self, event: &Event<'_>) -> fmt::Result {
@@ -95,18 +107,32 @@ impl RunCollector {
 mod tests {
     use std::io::{Cursor, Write};
 
-    use zip::ZipWriter;
     use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipWriter};
 
-    use super::{MAIN_PART, read_main_part};
+    use super::{CancelFlag, MAIN_PART, MAX_ENTRIES, MAX_INPUT_BYTES, extract, read_main_part};
+
+    const WORD_XML: &str = "<w:document><w:t>word</w:t></w:document>";
 
     fn docx(document_xml: &str) -> Vec<u8> {
+        docx_with(document_xml, 0, 0)
+    }
+
+    fn docx_with(document_xml: &str, extra_entries: usize, extra_bytes: usize) -> Vec<u8> {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-        writer
-            .start_file(MAIN_PART, SimpleFileOptions::default())
-            .unwrap();
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        for index in 0..extra_entries {
+            writer.start_file(format!("e{index}"), stored).unwrap();
+        }
+        writer.start_file("media.bin", stored).unwrap();
+        writer.write_all(&vec![0; extra_bytes]).unwrap();
+        writer.start_file(MAIN_PART, stored).unwrap();
         writer.write_all(document_xml.as_bytes()).unwrap();
         writer.finish().unwrap().into_inner()
+    }
+
+    fn read(document_xml: &str, max_xml_bytes: u64) -> Option<String> {
+        read_main_part(&docx(document_xml), max_xml_bytes, &CancelFlag::default())
     }
 
     #[test]
@@ -114,20 +140,40 @@ mod tests {
         let xml = "<w:document><w:p><w:r><w:t>caff&#xE8; &amp; t</w:t></w:r><w:r><w:t>ea</w:t>\
                    <w:tab/><w:t>milk</w:t><w:br/></w:r></w:p><w:instrText>HIDDEN</w:instrText>\
                    </w:document>";
-        let text = read_main_part(&docx(xml), 1024);
-        assert_eq!(text.as_deref(), Some("caffè & tea\tmilk\n\n"));
+        assert_eq!(read(xml, 1024).as_deref(), Some("caffè & tea\tmilk\n\n"));
     }
 
     #[test]
     fn xml_read_stops_at_the_byte_cap_and_keeps_the_text_read() {
         let xml = format!("<w:document>{}", "<w:t>word </w:t>".repeat(100));
-        let text = read_main_part(&docx(&xml), 36).unwrap();
-        assert_eq!(text, "word wor");
+        assert_eq!(read(&xml, 36).as_deref(), Some("word wor"));
     }
 
     #[test]
     fn damaged_xml_gives_nothing() {
         let xml = "<w:document><w:t>word</w:t></w:wrong>";
-        assert_eq!(read_main_part(&docx(xml), 1024), None);
+        assert_eq!(read(xml, 1024), None);
+    }
+
+    #[test]
+    fn a_cancelled_read_stops_before_the_text() {
+        let cancel = CancelFlag::default();
+        cancel.cancel();
+        assert_eq!(extract(&docx(WORD_XML), &cancel), "");
+    }
+
+    #[test]
+    fn an_archive_with_too_many_entries_is_refused() {
+        let cancel = CancelFlag::default();
+        let allowed = docx_with(WORD_XML, MAX_ENTRIES - 2, 0);
+        let crowded = docx_with(WORD_XML, MAX_ENTRIES - 1, 0);
+        assert_eq!(extract(&allowed, &cancel), "word");
+        assert_eq!(extract(&crowded, &cancel), "");
+    }
+
+    #[test]
+    fn an_oversized_archive_is_not_opened() {
+        let bulky = docx_with(WORD_XML, 0, MAX_INPUT_BYTES);
+        assert_eq!(extract(&bulky, &CancelFlag::default()), "");
     }
 }

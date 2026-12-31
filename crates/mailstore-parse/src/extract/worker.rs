@@ -6,66 +6,80 @@ use std::time::Duration;
 
 const WORKER_STACK_BYTES: usize = 16 * 1024 * 1024;
 
+#[derive(Clone, Default)]
+pub(super) struct CancelFlag(Arc<AtomicBool>);
+
+impl CancelFlag {
+    pub(super) fn cancel(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 pub(super) struct Sandbox {
-    abandoned: AtomicUsize,
-    max_abandoned: usize,
+    workers: AtomicUsize,
+    max_workers: usize,
     timeout: Duration,
 }
 
 impl Sandbox {
-    pub(super) const fn new(timeout: Duration, max_abandoned: usize) -> Self {
+    pub(super) const fn new(timeout: Duration, max_workers: usize) -> Self {
         Self {
-            abandoned: AtomicUsize::new(0),
-            max_abandoned,
+            workers: AtomicUsize::new(0),
+            max_workers,
             timeout,
         }
     }
 
-    pub(super) fn run(&'static self, job: impl FnOnce() -> String + Send + 'static) -> String {
-        if self.abandoned.load(Ordering::SeqCst) >= self.max_abandoned {
+    pub(super) fn run(
+        &'static self,
+        job: impl FnOnce(CancelFlag) -> String + Send + 'static,
+    ) -> String {
+        let Some(seat) = self.claim_seat() else {
             return String::new();
-        }
-        let settled = Arc::new(AtomicBool::new(false));
-        let departure = Departure {
-            sandbox: self,
-            settled: Arc::clone(&settled),
         };
+        let cancel = CancelFlag::default();
+        let watched = cancel.clone();
         let (sender, receiver) = mpsc::sync_channel(1);
         let spawned = thread::Builder::new()
             .name("attachment-text".to_owned())
             .stack_size(WORKER_STACK_BYTES)
             .spawn(move || {
-                let _departure = departure;
-                sender.send(job())
+                let held_seat = seat;
+                let text = job(watched);
+                drop(held_seat);
+                sender.send(text)
             });
         if spawned.is_err() {
             return String::new();
         }
         let received = receiver.recv_timeout(self.timeout);
         if received == Err(RecvTimeoutError::Timeout) {
-            self.abandon(&settled);
+            cancel.cancel();
         }
         received.unwrap_or_default()
     }
 
-    fn abandon(&self, settled: &AtomicBool) {
-        self.abandoned.fetch_add(1, Ordering::SeqCst);
-        if settled.swap(true, Ordering::SeqCst) {
-            self.abandoned.fetch_sub(1, Ordering::SeqCst);
-        }
+    fn claim_seat(&'static self) -> Option<Seat> {
+        self.workers
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |workers| {
+                (workers < self.max_workers).then_some(workers + 1)
+            })
+            .ok()
+            .map(|_| Seat { sandbox: self })
     }
 }
 
-struct Departure {
+struct Seat {
     sandbox: &'static Sandbox,
-    settled: Arc<AtomicBool>,
 }
 
-impl Drop for Departure {
+impl Drop for Seat {
     fn drop(&mut self) {
-        if self.settled.swap(true, Ordering::SeqCst) {
-            self.sandbox.abandoned.fetch_sub(1, Ordering::SeqCst);
-        }
+        self.sandbox.workers.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -76,60 +90,79 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::Sandbox;
+    use super::{CancelFlag, Sandbox};
 
     const SHORT: Duration = Duration::from_millis(50);
     const PATIENT: Duration = Duration::from_secs(10);
 
-    fn blocked_job() -> (mpsc::Sender<()>, impl FnOnce() -> String + Send + 'static) {
+    fn blocked_job() -> (
+        mpsc::Sender<()>,
+        impl FnOnce(CancelFlag) -> String + Send + 'static,
+    ) {
         let (release, gate) = mpsc::channel::<()>();
-        let job = move || {
+        let job = move |_: CancelFlag| {
             let _ = gate.recv();
             "late".to_owned()
         };
         (release, job)
     }
 
-    fn wait_until_no_worker_is_abandoned(sandbox: &Sandbox) {
+    fn wait_until_idle(sandbox: &Sandbox) {
         let deadline = Instant::now() + PATIENT;
-        while sandbox.abandoned.load(Ordering::SeqCst) > 0 {
-            assert!(Instant::now() < deadline, "abandoned worker never left");
+        while sandbox.workers.load(Ordering::SeqCst) > 0 {
+            assert!(Instant::now() < deadline, "worker never left");
             thread::sleep(Duration::from_millis(10));
         }
     }
 
     #[test]
-    fn a_finished_job_returns_its_text() {
+    fn a_finished_job_returns_its_text_and_frees_its_seat() {
         static SANDBOX: Sandbox = Sandbox::new(PATIENT, 1);
-        assert_eq!(SANDBOX.run(|| "done".to_owned()), "done");
-        assert_eq!(SANDBOX.abandoned.load(Ordering::SeqCst), 0);
+        assert_eq!(SANDBOX.run(|_| "done".to_owned()), "done");
+        assert_eq!(SANDBOX.workers.load(Ordering::SeqCst), 0);
     }
 
     #[test]
-    fn a_panicking_job_gives_empty_text_and_is_not_abandoned() {
+    fn a_panicking_job_gives_empty_text_and_frees_its_seat() {
         static SANDBOX: Sandbox = Sandbox::new(PATIENT, 1);
-        assert_eq!(SANDBOX.run(|| panic!("hostile input")), "");
-        assert_eq!(SANDBOX.abandoned.load(Ordering::SeqCst), 0);
+        assert_eq!(SANDBOX.run(|_| panic!("hostile input")), "");
+        assert_eq!(SANDBOX.workers.load(Ordering::SeqCst), 0);
     }
 
     #[test]
-    fn a_slow_job_times_out_and_is_released_when_it_ends() {
+    fn a_timed_out_job_keeps_its_seat_until_it_ends() {
         static SANDBOX: Sandbox = Sandbox::new(SHORT, 1);
         let (release, job) = blocked_job();
         assert_eq!(SANDBOX.run(job), "");
-        assert_eq!(SANDBOX.abandoned.load(Ordering::SeqCst), 1);
+        assert_eq!(SANDBOX.run(|_| "skipped".to_owned()), "");
         release.send(()).unwrap();
-        wait_until_no_worker_is_abandoned(&SANDBOX);
+        wait_until_idle(&SANDBOX);
+        assert_eq!(SANDBOX.run(|_| "resumed".to_owned()), "resumed");
     }
 
     #[test]
-    fn jobs_are_skipped_while_too_many_workers_are_abandoned() {
+    fn a_timed_out_job_is_told_to_stop() {
         static SANDBOX: Sandbox = Sandbox::new(SHORT, 1);
+        let text = SANDBOX.run(|cancel| {
+            while !cancel.is_cancelled() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            "stopped".to_owned()
+        });
+        assert_eq!(text, "");
+        wait_until_idle(&SANDBOX);
+    }
+
+    #[test]
+    fn running_workers_count_against_the_limit() {
+        static SANDBOX: Sandbox = Sandbox::new(PATIENT, 1);
         let (release, job) = blocked_job();
-        assert_eq!(SANDBOX.run(job), "");
-        assert_eq!(SANDBOX.run(|| "skipped".to_owned()), "");
+        let first = thread::spawn(|| SANDBOX.run(job));
+        while SANDBOX.workers.load(Ordering::SeqCst) == 0 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(SANDBOX.run(|_| "skipped".to_owned()), "");
         release.send(()).unwrap();
-        wait_until_no_worker_is_abandoned(&SANDBOX);
-        assert_eq!(SANDBOX.run(|| "resumed".to_owned()), "resumed");
+        assert_eq!(first.join().unwrap(), "late");
     }
 }
