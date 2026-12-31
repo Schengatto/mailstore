@@ -1,5 +1,6 @@
 mod accounts;
 mod archive;
+mod attachment;
 mod content;
 mod folders;
 mod messages;
@@ -17,6 +18,7 @@ pub use archive::{
     ArchiveInfo, ArchiveOpenInput, ArchiveStats, CreatedArchive, CredentialInput, IntegrityReport,
     ProtectionInput, RebuildSummaryView, VaultStatus,
 };
+pub use attachment::{AttachmentHeader, AttachmentPayload};
 pub use content::{AttachmentView, MessageContentView};
 pub use folders::{Folder, FolderKey, MessageCount};
 pub use messages::{MessageCursor, MessageDetail, MessageKey, MessageSummary, SearchCursor};

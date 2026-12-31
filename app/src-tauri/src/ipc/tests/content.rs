@@ -15,7 +15,7 @@ const RAW_MESSAGE: &[u8] = b"Subject: s\r\nContent-Type: multipart/mixed; bounda
 --b\r\nContent-Type: application/pdf\r\n\
 Content-Disposition: attachment; filename=\"report.pdf\"\r\n\r\npdf-bytes\r\n--b--\r\n";
 
-fn seed_raw_message(root: &Path, account_id: i64, raw: &[u8]) -> i64 {
+pub(super) fn seed_raw_message(root: &Path, account_id: i64, raw: &[u8]) -> i64 {
     let catalog = Catalog::open(root, CatalogKey::Plaintext).unwrap();
     let stored = BlobStore::new(root, BlobSealing::Plaintext)
         .put(raw, &catalog.tombstones())
@@ -51,7 +51,7 @@ fn seed_raw_message(root: &Path, account_id: i64, raw: &[u8]) -> i64 {
     recorded.id.get()
 }
 
-fn seeded_message() -> (Harness, i64) {
+pub(super) fn seeded_message() -> (Harness, i64) {
     let harness = Harness::new();
     harness.create_plaintext_archive();
     let account_id = harness.create_account();

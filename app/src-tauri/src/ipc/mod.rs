@@ -11,8 +11,8 @@ pub use bindings::{
     BINDINGS_RELATIVE_PATH, BindingsError, bindings_path, export_bindings, render_bindings,
 };
 pub use commands::vault::vault_status;
-use dto::SyncProgressEvent;
 pub use dto::VaultStatus;
+use dto::{AttachmentHeader, SyncProgressEvent};
 pub use error::IpcError;
 
 use tauri::{Runtime, Wry};
@@ -29,6 +29,7 @@ fn contract_builder<R: Runtime>() -> Builder<R> {
             commands::archive::archive_rebuild_fts,
             commands::oauth::accounts_authorize_oauth,
             commands::messages::messages_get_content,
+            commands::messages::messages_get_attachment,
             commands::vault::vault_status,
             commands::vault::vault_unlock,
             commands::vault::vault_lock,
@@ -56,6 +57,7 @@ fn contract_builder<R: Runtime>() -> Builder<R> {
             commands::sync::sync_cancel,
         ])
         .events(collect_events![SyncProgressEvent])
+        .typ::<AttachmentHeader>()
         .error_handling(ErrorHandlingMode::Result)
 }
 

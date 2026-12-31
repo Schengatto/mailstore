@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 36] = [
+const UNIT_ERRORS: [(IpcError, &str); 38] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -22,6 +22,8 @@ const UNIT_ERRORS: [(IpcError, &str); 36] = [
     (IpcError::FolderNotFound, "FolderNotFound"),
     (IpcError::MessageNotFound, "MessageNotFound"),
     (IpcError::MessageUnparsable, "MessageUnparsable"),
+    (IpcError::AttachmentNotFound, "AttachmentNotFound"),
+    (IpcError::AttachmentTooLarge, "AttachmentTooLarge"),
     (IpcError::ArchiveUnavailable, "ArchiveUnavailable"),
     (IpcError::ArchiveNotEmpty, "ArchiveNotEmpty"),
     (IpcError::ArchiveNotFound, "ArchiveNotFound"),
@@ -69,6 +71,8 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::FolderNotFound => "FolderNotFound",
         IpcError::MessageNotFound => "MessageNotFound",
         IpcError::MessageUnparsable => "MessageUnparsable",
+        IpcError::AttachmentNotFound => "AttachmentNotFound",
+        IpcError::AttachmentTooLarge => "AttachmentTooLarge",
         IpcError::ArchiveUnavailable => "ArchiveUnavailable",
         IpcError::ArchiveNotEmpty => "ArchiveNotEmpty",
         IpcError::ArchiveNotFound => "ArchiveNotFound",
@@ -209,6 +213,8 @@ fn core_errors_map_to_ipc_codes() {
     assert_maps(CoreError::SyncAlreadyRunning, &IpcError::SyncAlreadyRunning);
     assert_maps(CoreError::SyncInProgress, &IpcError::SyncInProgress);
     assert_maps(CoreError::MessageUnparsable, &IpcError::MessageUnparsable);
+    assert_maps(CoreError::AttachmentNotFound, &IpcError::AttachmentNotFound);
+    assert_maps(CoreError::AttachmentTooLarge, &IpcError::AttachmentTooLarge);
 }
 
 #[test]
