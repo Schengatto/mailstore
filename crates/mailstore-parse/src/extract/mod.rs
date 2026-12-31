@@ -20,6 +20,10 @@ const MAX_WORKERS: usize = 16;
 
 static SANDBOX: Sandbox = Sandbox::new(EXTRACTION_TIMEOUT, MAX_WORKERS);
 
+pub fn is_extractable(file_name: &str, content_type: &str) -> bool {
+    Format::detect(file_name, content_type).is_some()
+}
+
 pub fn extract_attachment_text(file_name: &str, content_type: &str, bytes: Vec<u8>) -> String {
     extract_within(MAX_ATTACHMENT_BYTES, file_name, content_type, bytes)
 }
@@ -52,11 +56,18 @@ fn extract_html(content_type: &str, bytes: Vec<u8>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::extract_within;
+    use super::{extract_within, is_extractable};
 
     fn extract_up_to(max_input_bytes: usize) -> String {
         let bytes = b"words".to_vec();
         extract_within(max_input_bytes, "note.txt", "text/plain", bytes)
+    }
+
+    #[test]
+    fn only_known_types_are_extractable() {
+        assert!(is_extractable("note", "text/plain"));
+        assert!(is_extractable("scan.pdf", "application/octet-stream"));
+        assert!(!is_extractable("photo.png", "image/png"));
     }
 
     #[test]
