@@ -143,7 +143,8 @@ and nothing it produces is stored.
 
 `extract_attachment_text(file_name, content_type, bytes)` takes the transfer-decoded bytes of
 one attachment and returns its text. It takes ownership, so the bytes move into the worker
-without a second copy. `MimeAnalyzer` calls it for the search index.
+without a second copy. `extract_attachment_text_within(time_limit, ..)` does the same and
+waits for a worker no longer than `time_limit`; `MimeAnalyzer` calls it for the search index.
 
 ### Types
 
@@ -171,8 +172,9 @@ cap, and a docx main part cut at its decompression cap.
 ### Worker
 
 - html, docx and pdf run on a dedicated thread named `attachment-text`, with a 16 MiB stack.
-  Plain text is decoded on the calling thread. The input moves into the worker.
-- The caller waits 30 seconds. A thread cannot be killed, so on timeout the worker is
+  Plain text is decoded on the calling thread, where no time limit applies; its cost is linear
+  in the input. The input moves into the worker.
+- The caller waits 30 seconds, or `time_limit` when that is shorter. A thread cannot be killed, so on timeout the worker is
   abandoned and its cancel flag is set. The flag is checked on every text write, in the
   docx read loop, in the pdf stream scan and in the pdf form walk, so the worker ends there
   and its result is dropped. A loop inside a third-party library that writes no text does
@@ -267,14 +269,16 @@ the caller's job (MAIL-45).
 - Attachment text is the output of `extract_attachment_text` for each listed attachment that
   `is_extractable`, in order, joined with `\n`. Empty results (unsupported, corrupted, timed
   out, panicked) are skipped, so an attachment never fails a sync or a rebuild.
-- Bounds per message: at most 20 extractable attachments; at most 100 MiB of decoded bytes
-  handed to the extractor (an attachment larger than the remaining budget is skipped);
-  `MAX_BODY_TEXT_BYTES` of joined text, cut on a character boundary; no new extraction once
-  30 seconds have passed. With the 30 second timeout of one extraction, one message costs
-  less than about a minute of waiting. The time bound can leave later attachments of a slow
-  message unindexed.
+- Bounds per message: at most 20 extractable attachments; at most 100 MiB of decoded bytes,
+  checked against `AttachmentInfo::size` before an attachment is decoded and again after it
+  (an attachment larger than the remaining budget is skipped); `MAX_BODY_TEXT_BYTES` of joined
+  text, cut on a character boundary; 30 seconds of extraction, after which nothing new starts.
+  Each extraction gets only what is left of those 30 seconds. The time bound can leave later
+  attachments of a slow message unindexed.
+- Plain text has no time limit, so its decoding is bounded by the byte budget alone: at most
+  the 100 MiB left for the message. Transfer decoding is outside the time limit too. One
+  message therefore costs about 30 seconds of waiting, plus that linear decoding.
 - A sync archives the message under the lease gate, so a vault lock can wait for that long.
-  A rebuild pays this cost for every message while it holds the session mutex.
 - `extract(reader)` reads the whole reader into memory, then returns the text half of
   `analyze`. A read error propagates unchanged, as the `TextExtractor` contract requires.
 - The sync tests run on this analyzer, with a counting wrapper that checks it runs once per
@@ -289,7 +293,11 @@ the caller's job (MAIL-45).
 - `message_attachment(raw, index)` returns one listed attachment as `AttachmentFile`
   (`file_name` through `safe_file_name`, `content_type`, `bytes`), also through `contained`.
   An index out of range is `AttachmentNotFound`, and more than `MAX_ATTACHMENT_BYTES` is
-  `AttachmentTooLarge`.
+  `AttachmentTooLarge`, decided from `AttachmentInfo::size` before decoding. The content type
+  is kept only as `type/subtype` of RFC 2045 token characters, up to 255 bytes; anything else
+  becomes `application/octet-stream`. Measuring a base64 part with characters outside the
+  alphabet decodes it, so that size check costs at most one decoded copy of a part that is
+  already in memory.
 - `message_content(raw)` runs `ParsedMail::parse(..).content()` through
   `mailstore_core::contained`, outside the mutex, then applies the caps below.
 - `contained` runs a closure on `tokio::task::spawn_blocking`. A panic surfaces as
@@ -297,8 +305,10 @@ the caller's job (MAIL-45).
 - Caps: `MAX_VIEW_TEXT_BYTES` is 2 MiB and the text is cut on a UTF-8 character boundary
   (`text_truncated`). `MAX_VIEW_HTML_BYTES` is 16 MiB: a larger HTML body becomes `None` with
   `html_omitted`. `MAX_VIEW_ATTACHMENTS` is 1 000 and `attachments_omitted` counts the rest.
-- `maintenance::rebuild_search` rebuilds the full-text index with `MimeAnalyzer`. It fails
-  with `SyncInProgress` while a sync lease exists.
+- `maintenance::rebuild_search` rebuilds the full-text index with the analysis of
+  `MimeAnalyzer` under a rebuild-wide allowance: the extraction time of a message above one
+  second is added up, and once it reaches 10 minutes the remaining messages are indexed
+  without attachment text. It fails with `SyncInProgress` while a sync lease exists.
 
 ## Follow-ups
 

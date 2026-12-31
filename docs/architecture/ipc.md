@@ -159,8 +159,10 @@ round trip through the generated bindings without a Tauri runtime.
 - `messages_get_attachment` returns the attachment at `index`, the `AttachmentView.index` of
   the content view, as one raw frame: a little-endian `u32` with the length of the header,
   the header as UTF-8 JSON (`AttachmentHeader`: `{ fileName, contentType }`, the name already
-  passed through `safe_file_name`), then the decoded bytes. `decodeAttachmentPayload` in
-  `app/ui/src/ipc/attachmentPayload.ts` reads it. An unknown index is `AttachmentNotFound`,
+  passed through `safe_file_name` and the type reduced to a plain `type/subtype` or
+  `application/octet-stream`), then the decoded bytes. `decodeAttachmentPayload` in
+  `app/ui/src/ipc/attachmentPayload.ts` reads it and throws `AttachmentPayloadError` for a
+  truncated or malformed frame. An unknown index is `AttachmentNotFound`,
   and more than `MAX_ATTACHMENT_BYTES` (100 MiB) is `AttachmentTooLarge`. The command writes
   nothing to disk.
 - Raw transport choice. A `Vec<u8>` field would cross IPC as a JSON number array, several
@@ -173,6 +175,13 @@ round trip through the generated bindings without a Tauri runtime.
 - `archive_rebuild_fts` rebuilds the full-text index from the stored messages and returns
   counts only. It holds the session mutex for the whole call, like `archive_vacuum`, and
   fails with `SyncInProgress` while any sync runs.
+- A rebuild is an administrative one-off and can be long. While it runs, every data command
+  and the vault lock (idle timeout included) wait for the session mutex. Each message can
+  spend about 30 seconds in attachment extraction, so hostile or very slow attachments are
+  limited for the whole call: time above one second per message is added up, and after
+  10 minutes of it the remaining messages are indexed without attachment text (running it
+  again stops at the same place). The worst case is about 10 minutes, plus one second of
+  extraction per message, plus reading, parsing and decoding.
 - `sync_start` returns after one short mutex section, before any network work. Its only
   synchronous errors are `VaultLocked`, `NoArchiveOpen`, `AccountNotFound` and
   `SyncAlreadyRunning`. The run itself happens on `tauri::async_runtime::spawn_blocking`
