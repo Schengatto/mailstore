@@ -1,7 +1,7 @@
 use mail_parser::{Message, MessagePart, PartKind, html_to_text};
 
 use crate::charset::{decode_text, part_charset};
-use crate::limits::MAX_BODY_TEXT_BYTES;
+use crate::limits::{MAX_BODY_TEXT_BYTES, truncate_at_char_boundary};
 
 pub(crate) fn body_text(message: &Message<'_>) -> String {
     let parts: Vec<String> = message
@@ -30,11 +30,4 @@ fn part_text(part: &MessagePart<'_>) -> Option<String> {
         PartKind::Html => Some(html_to_text(&text)),
         _ => Some(text),
     }
-}
-
-fn truncate_at_char_boundary(mut text: String, max_bytes: usize) -> String {
-    if text.len() > max_bytes {
-        text.truncate(text.floor_char_boundary(max_bytes));
-    }
-    text
 }

@@ -13,4 +13,8 @@ workspace = true
 [dependencies]
 base64 = "0.23.1"
 encoding_rs = "0.8"
+flate2 = "1.1"
 mail-parser = { version = "1.0.5", features = ["full_encoding"] }
+pdf-extract = "0.12.1"
+quick-xml = "0.42"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
