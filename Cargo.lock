@@ -2645,7 +2645,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-app"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "mailstore-core",
  "mailstore-imap",
@@ -2668,7 +2668,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "getrandom 0.4.3",
  "mailstore-imap",
@@ -2687,7 +2687,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-imap"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "async-imap",
  "futures-util",
@@ -2704,7 +2704,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-imap-fake"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "rcgen",
@@ -2716,7 +2716,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-oauth-fake"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "rcgen",
@@ -2731,7 +2731,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-parse"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "encoding_rs",
@@ -2744,7 +2744,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-providers"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2771,7 +2771,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-store"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "base16ct",
  "getrandom 0.4.3",
@@ -2789,7 +2789,7 @@ dependencies = [
 
 [[package]]
 name = "mailstore-vault"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "aead-stream",
  "argon2",
@@ -6286,7 +6286,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "ra-ap-rustc_lexer",
  "serde_json",
