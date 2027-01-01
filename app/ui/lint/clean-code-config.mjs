@@ -15,10 +15,29 @@ const LITERAL_TEXT_PATTERN = '/[A-Za-z]/'
 const TRANSLATABLE_ATTRIBUTES = '/^(alt|title|placeholder|aria-label)$/'
 const I18N_MESSAGE = 'User-facing text must go through an i18n key.'
 
+const TEMPLATE_WITH_TEXT = `TemplateLiteral:has(> TemplateElement[value.raw=${LITERAL_TEXT_PATTERN}])`
+const STRING_WITH_TEXT = `Literal[value=${LITERAL_TEXT_PATTERN}]`
+const VISIBLE_POSITIONS = [
+  'JSXElement > JSXExpressionContainer',
+  'JSXFragment > JSXExpressionContainer',
+  `JSXAttribute[name.name=${TRANSLATABLE_ATTRIBUTES}] > JSXExpressionContainer`,
+]
+const TEXT_CARRIERS = [TEMPLATE_WITH_TEXT, STRING_WITH_TEXT]
+
+function textInBranches(position) {
+  return TEXT_CARRIERS.flatMap((carrier) => [
+    `${position} > ConditionalExpression > ${carrier}.consequent`,
+    `${position} > ConditionalExpression > ${carrier}.alternate`,
+    `${position} > LogicalExpression[operator!="??"] > ${carrier}`,
+  ])
+}
+
 const literalTextSelectors = [
   `JSXText[value=${LITERAL_TEXT_PATTERN}]`,
-  `JSXExpressionContainer > Literal[value=${LITERAL_TEXT_PATTERN}]`,
-  `JSXAttribute[name.name=${TRANSLATABLE_ATTRIBUTES}] > Literal`,
+  `JSXExpressionContainer > ${STRING_WITH_TEXT}`,
+  `JSXAttribute[name.name=${TRANSLATABLE_ATTRIBUTES}] > ${STRING_WITH_TEXT}`,
+  ...VISIBLE_POSITIONS.map((position) => `${position} > ${TEMPLATE_WITH_TEXT}`),
+  ...VISIBLE_POSITIONS.flatMap(textInBranches),
 ].map((selector) => ({ selector, message: I18N_MESSAGE }))
 
 const skipNonCode = { skipBlankLines: true, skipComments: true }

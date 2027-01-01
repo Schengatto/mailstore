@@ -125,6 +125,20 @@ describe('clean-code ESLint config', () => {
     ['text node', 'export const view = <p>Hello</p>'],
     ['string expression', "export const view = <p>{'Hello'}</p>"],
     ['alt attribute', 'export const view = <img alt="Logo" />'],
+    ['template literal child', 'export const view = <p>{`Hello ${name}`}</p>'],
+    ['template literal in fragment', 'export const view = <>{`Hello ${name}`}</>'],
+    ['template literal in alt', 'export const view = <img alt={`Logo ${name}`} />'],
+    ['template literal in title', 'export const view = <a title={`Go ${name}`} />'],
+    ['template literal in placeholder', 'export const view = <input placeholder={`Type ${n}`} />'],
+    ['template literal in aria-label', 'export const view = <a aria-label={`Open ${n}`} />'],
+    ['ternary string branch', "export const view = <p>{ok ? 'Yes' : t('no')}</p>"],
+    ['ternary alternate branch', "export const view = <p>{ok ? t('yes') : 'No'}</p>"],
+    ['ternary template branch', "export const view = <p>{ok ? `Hi ${n}` : t('no')}</p>"],
+    ['and string branch', "export const view = <p>{ok && 'Saved'}</p>"],
+    ['or string branch', "export const view = <p>{label || 'Untitled'}</p>"],
+    ['and template branch', 'export const view = <p>{ok && `Saved ${n}`}</p>'],
+    ['ternary in title', "export const view = <a title={ok ? 'Open' : t('x')} />"],
+    ['and in aria-label', "export const view = <a aria-label={ok && 'Open'} />"],
   ])('reports literal text in JSX: %s', async (_, code) => {
     expect(await lintRuleIds(code)).toContain('no-restricted-syntax')
   })
@@ -132,6 +146,15 @@ describe('clean-code ESLint config', () => {
   it.each([
     ['translated text', "export const view = <p>{t('greeting')}</p>"],
     ['whitespace only', 'export const view = <p> </p>'],
+    ['template literal in className', 'export const view = <p className={`row ${state}`} />'],
+    ['template literal in key', 'export const view = <p key={`row-${id}`} />'],
+    ['template literal without letters', 'export const view = <p>{`${count}`}</p>'],
+    ['template literal with only symbols', 'export const view = <p>{`${a} / ${b}`}</p>'],
+    ['ternary strings in className', "export const view = <p className={ok ? 'on' : 'off'} />"],
+    ['and template in className', 'export const view = <p className={ok && `on ${s}`} />'],
+    ['translated ternary', "export const view = <p>{ok ? t('yes') : t('no')}</p>"],
+    ['empty alt', 'export const view = <img alt="" />'],
+    ['empty template alt', 'export const view = <img alt={``} />'],
   ])('accepts JSX without literal text: %s', async (_, code) => {
     expect(await lintRuleIds(code)).not.toContain('no-restricted-syntax')
   })
