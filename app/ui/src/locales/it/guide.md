@@ -46,7 +46,7 @@ Quando crei un archivio cifrato, MailStore mostra un codice di recupero: otto gr
 caratteri. **Viene mostrato una sola volta.**
 
 - Scrivilo o stampalo subito.
-- Conservalo separato dall'unità. Chi ha sia l'unità sia il codice può aprire l'archivio.
+- Conservalo separatamente dall'unità. Chi ha sia l'unità sia il codice può aprire l'archivio.
 - Se dimentichi la password, il codice apre l'archivio e ti permette di impostarne una nuova.
 - Il codice resta lo stesso quando cambi la password.
 
@@ -134,7 +134,9 @@ Puoi salvare un allegato o aprirlo con un altro programma.
 - Un file che salvi è un file normale. La password dell'archivio non lo protegge.
 - In un archivio cifrato, MailStore ti chiede conferma prima di aprire un allegato con un altro
   programma. Scrive sul computer una copia temporanea leggibile, e la cancella quando blocchi
-  l'archivio o chiudi MailStore. Dopo un arresto anomalo la copia può rimanere lì.
+  l'archivio o chiudi MailStore. Dopo un arresto anomalo la copia può rimanere lì. Può rimanere
+  anche se un altro programma ha ancora il file aperto quando blocchi l'archivio o chiudi
+  MailStore.
 
 ## Cerca
 
@@ -172,8 +174,10 @@ ancora sul server. Il server non viene toccato.
 - La cancellazione non è una distruzione sicura dei dati. Il file di un messaggio tenuto aperto da
   un altro programma può restare sull'unità. In un archivio in chiaro si può ancora leggere.
 
-Se rimuovi un account, la password o l'autorizzazione salvata viene cancellata, ma i suoi messaggi
-restano nell'archivio. Cancella prima i messaggi se non vuoi conservarli.
+Se rimuovi un account, vengono cancellate la password o l'autorizzazione salvata e le sue cartelle,
+ma i suoi messaggi restano nell'archivio. I messaggi che nessun altro account contiene non
+compaiono più in nessuna cartella e li trovi solo con la ricerca. Cancella prima i messaggi se non
+vuoi conservarli.
 
 ## Blocca l'archivio e scollega l'unità
 

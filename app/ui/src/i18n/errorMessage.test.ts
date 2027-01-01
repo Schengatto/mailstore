@@ -15,6 +15,10 @@ describe('error message tables', () => {
     >()
     expectTypeOf<keyof typeof englishErrors.fields>().toEqualTypeOf<InputField>()
   })
+
+  it('have the same shape in Italian and in English', () => {
+    expectTypeOf(italianErrors).toEqualTypeOf<typeof englishErrors>()
+  })
 })
 
 describe.each([

@@ -130,7 +130,8 @@ You can save an attachment or open it with another program.
 - A file that you save is a normal file. It is not protected by the archive password.
 - In an encrypted archive, MailStore asks you to confirm before it opens an attachment with another
   program. It writes a readable temporary copy on the computer, and deletes it when you lock the
-  archive or close MailStore. After a crash, the copy can stay there.
+  archive or close MailStore. After a crash, the copy can stay there. It can also stay there if
+  another program still has the file open when you lock the archive or close MailStore.
 
 ## Search
 
@@ -166,8 +167,9 @@ it is still on the server. The server is not touched.
 - Deleting is not a secure wipe. A message file that another program holds open can stay on the
   drive. In a plaintext archive it can still be read.
 
-If you remove an account, its saved password or sign-in is deleted, but its messages stay in the
-archive. Delete the messages first if you do not want to keep them.
+If you remove an account, its saved password or sign-in and its folders are deleted, but its
+messages stay in the archive. Messages that no other account holds then appear in no folder, and
+you can find them only with search. Delete the messages first if you do not want to keep them.
 
 ## Lock the archive and remove the drive
 
