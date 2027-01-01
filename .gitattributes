@@ -4,3 +4,4 @@
 *.icns binary
 crates/mailstore-parse/tests/fixtures/*.eml -text
 crates/mailstore-parse/tests/fixtures/extract/* -text
+crates/mailstore-legacy/tests/fixtures/** -text
