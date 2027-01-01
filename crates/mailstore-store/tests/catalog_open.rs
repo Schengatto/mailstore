@@ -8,7 +8,7 @@ mod support {
     use super::*;
 
     pub fn subkeys_for(seed: u8) -> Subkeys {
-        let dek = Dek::from_bytes([seed; 32]);
+        let dek = Dek::from_bytes(&[seed; 32]);
         let archive_id = ArchiveId::from_bytes([seed; 16]);
         derive_subkeys(&dek, &archive_id).unwrap()
     }

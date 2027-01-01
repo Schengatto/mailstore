@@ -269,13 +269,15 @@ New commands without a legacy channel: `archive_create`, `archive_open`, `vault_
 | `AccountNotFound` | `CoreError::AccountNotFound` |
 | `ArchiveUnavailable` | `StoreError::ArchiveUnavailable` |
 | `ArchiveNotEmpty` | `StoreError::VaultExists`, `StoreError::CatalogExists`, `CoreError::ArchiveNotEmpty` |
+| `EncryptionDowngradeBlocked` | `CoreError::EncryptionDowngradeBlocked`: the header of an archive this computer knows as encrypted says plaintext (see `vault-session.md`, "Mode pinning") |
+| `KnownArchivesUnavailable` | `CoreError::KnownArchivesUnavailable`: the record of known encrypted archives is unreadable, corrupt or cannot be written |
 | `ArchiveNotFound` | `StoreError::VaultMissing`, `StoreError::CatalogMissing` |
 | `ArchiveInUse { holder, stale }` | `StoreError::ArchiveInUse` |
 | `ArchiveLockLost` | `StoreError::ArchiveLockLost` |
 | `ArchiveTooNew` | `StoreError::CatalogTooNew`, `VaultError::UnsupportedVersion` |
 | `ArchiveCorrupt` | `StoreError::DigestMismatch`, `UnexpectedEntry`, `CatalogKeyRejected`, `CatalogUnencrypted`, `Tombstones`; `VaultError::MalformedHeader`, `KdfParamsOutOfBounds`, `BlobCorrupted`, `BlobTruncated`, `UnsupportedBlobVersion`, `BlobTooLarge` |
-| `VaultUnavailable` | `VaultError::RandomUnavailable`, `VaultError::KeyDerivation` |
-| `StorageFailed` | every other `StoreError`, including future variants |
+| `VaultUnavailable` | `VaultError::RandomUnavailable`, `VaultError::KeyDerivation`, `VaultError::EncryptionFailed` |
+| `StorageFailed` | every other `StoreError`, including future variants; `VaultError::HeaderSerialization` |
 | `TempStorageFailed` | `CoreError::TempStorage` |
 | `FolderNotFound` | `CoreError::FolderNotFound` |
 | `MessageNotFound` | `CoreError::MessageNotFound` |

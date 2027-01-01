@@ -41,6 +41,10 @@ fn malformed(error: impl std::fmt::Display) -> VaultError {
     VaultError::MalformedHeader(error.to_string())
 }
 
+fn unserializable(error: impl std::fmt::Display) -> VaultError {
+    VaultError::HeaderSerialization(error.to_string())
+}
+
 fn count_slots(slots: &[KeySlot], kind: SlotKind) -> usize {
     slots.iter().filter(|slot| slot.kind() == kind).count()
 }
@@ -68,7 +72,7 @@ impl VaultHeader {
             mode: self.mode,
             slots: self.slots.clone(),
         };
-        let mut json = serde_json::to_vec_pretty(&document).map_err(malformed)?;
+        let mut json = serde_json::to_vec_pretty(&document).map_err(unserializable)?;
         json.push(b'\n');
         Ok(json)
     }
@@ -137,5 +141,26 @@ impl VaultHeader {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_failures_map_to_malformed_header() {
+        assert!(matches!(
+            malformed("bad"),
+            VaultError::MalformedHeader(text) if text == "bad"
+        ));
+    }
+
+    #[test]
+    fn serialization_failures_map_to_their_own_variant() {
+        assert!(matches!(
+            unserializable("bad"),
+            VaultError::HeaderSerialization(text) if text == "bad"
+        ));
     }
 }

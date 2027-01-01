@@ -9,6 +9,7 @@ use mailstore_store::{DeviceId, LockOwner};
 
 use crate::clock::Clock;
 use crate::idle_timeout::IdleTimeout;
+use crate::known_archives::KnownArchives;
 use crate::open_archive::{PreparedArchive, Protection};
 use crate::session::VaultSession;
 use crate::temp_attachments::TempAttachments;
@@ -60,7 +61,9 @@ pub(super) fn installed_session(
     idle_limit: Duration,
 ) -> VaultSession<FakeClock> {
     let owner = LockOwner::new(DeviceId::generate().unwrap(), std::process::id());
-    let (prepared, _code) = PreparedArchive::create(root, owner, Protection::Plaintext).unwrap();
+    let known_archives = KnownArchives::in_directory(scratch);
+    let (prepared, _code) =
+        PreparedArchive::create(root, owner, Protection::Plaintext, &known_archives).unwrap();
     let attachments = TempAttachments::new(scratch.join("attachments"));
     let mut session = VaultSession::new(clock.clone(), IdleTimeout::After(idle_limit), attachments);
     session.install(prepared);

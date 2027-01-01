@@ -18,6 +18,8 @@ mailstore-providers = { path = "../mailstore-providers" }
 mailstore-store = { path = "../mailstore-store" }
 mailstore-vault = { path = "../mailstore-vault" }
 secrecy = "0.10.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["sync", "rt"] }
 

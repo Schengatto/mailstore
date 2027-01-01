@@ -13,6 +13,8 @@ impl From<CoreError> for IpcError {
                 field: field.into(),
             },
             CoreError::ArchiveNotEmpty => Self::ArchiveNotEmpty,
+            CoreError::EncryptionDowngradeBlocked => Self::EncryptionDowngradeBlocked,
+            CoreError::KnownArchivesUnavailable => Self::KnownArchivesUnavailable,
             CoreError::UnknownProvider => Self::UnknownProvider,
             CoreError::AccountNotFound => Self::AccountNotFound,
             CoreError::FolderNotFound => Self::FolderNotFound,

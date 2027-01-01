@@ -5,44 +5,70 @@ use zeroize::Zeroizing;
 
 use crate::error::VaultError;
 use crate::keys::expand_subkey;
-use crate::random::random_bytes;
+use crate::random::fill_random;
+use crate::secret_bytes::init_secret_bytes;
 
 const RECOVERY_KEK_INFO: &[u8] = b"mailstore/v1/recovery-kek";
-const GROUP_LENGTH: usize = 4;
+const CODE_BYTES: usize = 16;
+const DIGIT_COUNT: usize = CODE_BYTES * 2;
+const BYTES_PER_GROUP: usize = 2;
+const PRINTABLE_LENGTH: usize = DIGIT_COUNT + CODE_BYTES / BYTES_PER_GROUP - 1;
+const UPPER_HEX_DIGITS: [char; 16] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
+];
 
 #[derive(Debug)]
-pub struct RecoveryCode(SecretBox<[u8; 16]>);
+pub struct RecoveryCode(SecretBox<[u8; CODE_BYTES]>);
 
 impl RecoveryCode {
     pub(crate) fn generate() -> Result<Self, VaultError> {
-        random_bytes().map(|bytes| Self(SecretBox::new(Box::new(bytes))))
+        init_secret_bytes(|bytes| fill_random(bytes)).map(Self)
     }
 
     pub fn parse(text: &str) -> Result<Self, VaultError> {
-        let digits: Zeroizing<String> = Zeroizing::new(
-            text.chars()
-                .filter(|character| !character.is_ascii_whitespace() && *character != '-')
-                .collect(),
-        );
-        let decoded = Zeroizing::new(
-            base16ct::mixed::decode_vec(digits.as_bytes())
-                .map_err(|_| VaultError::MalformedRecoveryCode)?,
-        );
-        let bytes = <[u8; 16]>::try_from(decoded.as_slice())
-            .map_err(|_| VaultError::MalformedRecoveryCode)?;
-        Ok(Self(SecretBox::new(Box::new(bytes))))
+        let digits = collect_digits(text)?;
+        init_secret_bytes(|bytes| {
+            let decoded = base16ct::mixed::decode(digits.as_slice(), bytes.as_mut_slice())
+                .map_err(|_| VaultError::MalformedRecoveryCode)?;
+            if decoded.len() == CODE_BYTES {
+                Ok(())
+            } else {
+                Err(VaultError::MalformedRecoveryCode)
+            }
+        })
+        .map(Self)
     }
 
     pub fn to_printable(&self) -> SecretString {
-        let digits = Zeroizing::new(base16ct::upper::encode_string(self.0.expose_secret()));
-        let mut printable = String::with_capacity(digits.len() + digits.len() / GROUP_LENGTH);
-        for (index, digit) in digits.chars().enumerate() {
-            if index > 0 && index % GROUP_LENGTH == 0 {
+        let mut printable = String::with_capacity(PRINTABLE_LENGTH);
+        for (index, byte) in self.0.expose_secret().iter().enumerate() {
+            if index > 0 && index % BYTES_PER_GROUP == 0 {
                 printable.push('-');
             }
-            printable.push(digit);
+            printable.push(UPPER_HEX_DIGITS[usize::from(byte >> 4)]);
+            printable.push(UPPER_HEX_DIGITS[usize::from(byte & 0x0f)]);
         }
         SecretString::from(printable)
+    }
+}
+
+fn collect_digits(text: &str) -> Result<Zeroizing<[u8; DIGIT_COUNT]>, VaultError> {
+    let mut digits = Zeroizing::new([0u8; DIGIT_COUNT]);
+    let mut count = 0;
+    let significant = text
+        .bytes()
+        .filter(|byte| !byte.is_ascii_whitespace() && *byte != b'-');
+    for byte in significant {
+        let slot = digits
+            .get_mut(count)
+            .ok_or(VaultError::MalformedRecoveryCode)?;
+        *slot = byte;
+        count += 1;
+    }
+    if count == DIGIT_COUNT {
+        Ok(digits)
+    } else {
+        Err(VaultError::MalformedRecoveryCode)
     }
 }
 

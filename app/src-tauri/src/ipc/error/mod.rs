@@ -73,6 +73,8 @@ pub enum IpcError {
     AttachmentTooLarge,
     ArchiveUnavailable,
     ArchiveNotEmpty,
+    EncryptionDowngradeBlocked,
+    KnownArchivesUnavailable,
     ArchiveNotFound,
     ArchiveInUse { holder: LockHolderView, stale: bool },
     ArchiveLockLost,

@@ -7,7 +7,7 @@ const GOLDEN_BLOB_LEN: usize = 79;
 
 #[test]
 fn golden_blob_v1_decodes() {
-    let dek = Dek::from_bytes(core::array::from_fn(|index| index as u8));
+    let dek = Dek::from_bytes(&core::array::from_fn(|index| index as u8));
     let archive_id = ArchiveId::from_bytes(core::array::from_fn(|index| 0xa0 + index as u8));
     let subkeys = derive_subkeys(&dek, &archive_id).unwrap();
     let file = base16ct::lower::decode_vec(include_str!("vectors/blob-v1.hex").trim_end()).unwrap();

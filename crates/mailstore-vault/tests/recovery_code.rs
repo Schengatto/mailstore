@@ -54,3 +54,21 @@ fn parse_rejects_non_hex() {
         Err(VaultError::MalformedRecoveryCode)
     ));
 }
+
+#[test]
+fn parse_rejects_multibyte_characters() {
+    let text = "0011-2233-4455-6677-8899-AABB-CCDD-EE\u{e9}";
+    assert!(matches!(
+        RecoveryCode::parse(text),
+        Err(VaultError::MalformedRecoveryCode)
+    ));
+}
+
+#[test]
+fn parse_rejects_a_long_input_of_separators_and_digits() {
+    let text = format!("{PRINTABLE}-{PRINTABLE}");
+    assert!(matches!(
+        RecoveryCode::parse(&text),
+        Err(VaultError::MalformedRecoveryCode)
+    ));
+}

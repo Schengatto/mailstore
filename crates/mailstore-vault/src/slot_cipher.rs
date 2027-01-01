@@ -51,8 +51,8 @@ pub(crate) fn wrap_dek(
     };
     let wrapped = cipher
         .encrypt(&XNonce::from(nonce), payload)
-        .map_err(|_| VaultError::KeyDerivation)?;
-    let wrapped_dek = <[u8; 48]>::try_from(wrapped).map_err(|_| VaultError::KeyDerivation)?;
+        .map_err(|_| VaultError::EncryptionFailed)?;
+    let wrapped_dek = <[u8; 48]>::try_from(wrapped).map_err(|_| VaultError::EncryptionFailed)?;
     Ok((nonce, wrapped_dek))
 }
 
@@ -74,10 +74,13 @@ pub(crate) fn unwrap_dek(
             .decrypt(&XNonce::from(*nonce), payload)
             .map_err(|_| VaultError::InvalidCredentials)?,
     );
-    let key = Zeroizing::new(
-        <[u8; 32]>::try_from(plain.as_slice()).map_err(|_| VaultError::InvalidCredentials)?,
-    );
-    Ok(Dek::from_bytes(*key))
+    Dek::init_with(|key| {
+        if plain.len() != key.len() {
+            return Err(VaultError::InvalidCredentials);
+        }
+        key.copy_from_slice(&plain);
+        Ok(())
+    })
 }
 
 #[cfg(test)]

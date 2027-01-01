@@ -15,6 +15,10 @@ pub enum CoreError {
     InvalidInput(InputField),
     #[error("the archive folder already contains archive data")]
     ArchiveNotEmpty,
+    #[error("the archive was encrypted when it was last opened on this computer")]
+    EncryptionDowngradeBlocked,
+    #[error("the record of known encrypted archives is unreadable or cannot be written")]
+    KnownArchivesUnavailable,
     #[error("unknown provider")]
     UnknownProvider,
     #[error("account not found")]

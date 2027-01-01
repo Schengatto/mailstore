@@ -1,5 +1,6 @@
 mod archive_lock;
 mod archive_usage;
+mod atomic_file;
 mod blob_store;
 mod catalog;
 mod digest;
@@ -23,6 +24,7 @@ pub use archive_lock::{
     WallClock,
 };
 pub use archive_usage::{ArchiveUsage, archive_usage};
+pub use atomic_file::{read_file_bounded, write_file_atomically};
 pub use blob_store::{BLOBS_DIR, BlobStore};
 pub use catalog::{
     AccountChanges, AccountId, AccountRecord, CATALOG_FILE, CATALOG_SIDE_FILE_SUFFIXES, Catalog,

@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use mailstore_core::{
-    CoreError, InputField, LockHolder, LockOwner, OpenRequest, PreparedArchive, RootSource,
+    CoreError, InputField, KnownArchives, LockHolder, LockOwner, OpenRequest, PreparedArchive,
+    RootSource,
 };
 use mailstore_store::StoreError;
 
@@ -14,6 +15,7 @@ pub struct OpenAttempt<'a> {
     pub owner: LockOwner,
     pub credential: &'a ParsedCredential,
     pub confirm_takeover: bool,
+    pub known_archives: &'a KnownArchives,
 }
 
 pub fn open_and_install(
@@ -27,6 +29,7 @@ pub fn open_and_install(
         owner: attempt.owner,
         credential: attempt.credential.as_open(),
         takeover: takeover.as_ref(),
+        known_archives: attempt.known_archives,
     };
     match PreparedArchive::open(request) {
         Ok(prepared) => install(session, prepared),

@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mailstore_core::maintenance;
-use mailstore_core::{LockOwner, PreparedArchive, RootSource, SharedSession, SystemClock};
+use mailstore_core::{
+    KnownArchives, LockOwner, PreparedArchive, RootSource, SharedSession, SystemClock,
+};
 use secrecy::ExposeSecret;
 use tauri::State;
 
@@ -16,20 +18,26 @@ use crate::ipc::dto::{
 
 #[tauri::command]
 #[specta::specta]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri injects each managed state as its own parameter"
+)]
 pub async fn archive_create(
     session: State<'_, SharedSession<SystemClock>>,
     owner: State<'_, LockOwner>,
+    known_archives: State<'_, Arc<KnownArchives>>,
     root: String,
     protection: ProtectionInput,
 ) -> Result<CreatedArchive, IpcError> {
     let session = Arc::clone(&session);
     let owner = *owner;
+    let known_archives = Arc::clone(&known_archives);
     blocking(move || {
         let protection = protection.into_parsed()?;
         let root = PathBuf::from(root);
         lock_session(&session)?.begin_open()?;
         let (prepared, recovery_code) =
-            PreparedArchive::create(&root, owner, protection.as_core())?;
+            PreparedArchive::create(&root, owner, protection.as_core(), &known_archives)?;
         lock_session(&session)?.install(prepared);
         Ok(CreatedArchive {
             recovery_code: recovery_code.map(|code| code.to_printable().expose_secret().to_owned()),
@@ -43,10 +51,12 @@ pub async fn archive_create(
 pub async fn archive_open(
     session: State<'_, SharedSession<SystemClock>>,
     owner: State<'_, LockOwner>,
+    known_archives: State<'_, Arc<KnownArchives>>,
     input: ArchiveOpenInput,
 ) -> Result<VaultStatus, IpcError> {
     let session = Arc::clone(&session);
     let owner = *owner;
+    let known_archives = Arc::clone(&known_archives);
     blocking(move || {
         let credential = input.credential.into_parsed()?;
         let root = PathBuf::from(input.root);
@@ -55,6 +65,7 @@ pub async fn archive_open(
             owner,
             credential: &credential,
             confirm_takeover: input.confirm_takeover,
+            known_archives: &known_archives,
         };
         open_and_install(&session, &attempt)
     })

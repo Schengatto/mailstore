@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use mailstore_core::{
-    CoreError, InputField, LockOwner, RootSource, SharedSession, SystemClock, change_password,
+    CoreError, InputField, KnownArchives, LockOwner, RootSource, SharedSession, SystemClock,
+    change_password,
 };
 use mailstore_vault::{VaultError, VaultMode};
 use tauri::State;
@@ -29,10 +30,12 @@ pub async fn vault_status(
 pub async fn vault_unlock(
     session: State<'_, SharedSession<SystemClock>>,
     owner: State<'_, LockOwner>,
+    known_archives: State<'_, Arc<KnownArchives>>,
     credential: CredentialInput,
 ) -> Result<VaultStatus, IpcError> {
     let session = Arc::clone(&session);
     let owner = *owner;
+    let known_archives = Arc::clone(&known_archives);
     blocking(move || {
         let credential = credential.into_parsed()?;
         let root = remembered_root(&session)?;
@@ -41,6 +44,7 @@ pub async fn vault_unlock(
             owner,
             credential: &credential,
             confirm_takeover: false,
+            known_archives: &known_archives,
         };
         open_and_install(&session, &attempt)
     })

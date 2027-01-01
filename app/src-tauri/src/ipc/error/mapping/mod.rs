@@ -74,7 +74,10 @@ impl From<VaultError> for IpcError {
             | VaultError::BlobTruncated
             | VaultError::UnsupportedBlobVersion(_)
             | VaultError::BlobTooLarge => Self::ArchiveCorrupt,
-            VaultError::RandomUnavailable | VaultError::KeyDerivation => Self::VaultUnavailable,
+            VaultError::HeaderSerialization(_) => Self::StorageFailed,
+            VaultError::RandomUnavailable
+            | VaultError::KeyDerivation
+            | VaultError::EncryptionFailed => Self::VaultUnavailable,
         }
     }
 }

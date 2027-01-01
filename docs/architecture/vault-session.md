@@ -105,6 +105,7 @@ An attachment that the user opens in an external viewer is written to a temp dir
 - File names come from e-mail and are untrusted. A name is rejected with
   `InvalidAttachmentName` when it is empty, `.` or `..`, or contains `/`, `\`, `:` or any
   ASCII control character (NUL included).
+
 ## Known limits
 
 - When Tauri's `AppHandle::exit` falls back to `std::process::exit`, it skips
@@ -116,6 +117,50 @@ An attachment that the user opens in an external viewer is written to a temp dir
 - `SystemClock` uses `Instant`. On Linux and macOS it does not count time while the machine
   is suspended, so after a resume the session can stay unlocked for the rest of the
   timeout. On Windows sleep is normally counted. A suspend-aware clock is tracked in MAIL-56.
+
+## Mode pinning
+
+An attacker with write access to the archive media can replace `vault.json` with a
+plaintext header and make the app open the archive as unencrypted. The app pins the mode
+on its own side.
+
+- `KnownArchives` (`crates/mailstore-core/src/known_archives`) keeps `known-archives.json` in
+  the app data directory, never on the archive media. It lists the archives known to be
+  encrypted: the canonical root path and the archive id. It holds no secret.
+- A successful create or open of an encrypted archive records it, after the unlock and
+  the catalog open. Plaintext archives are never recorded.
+- A plaintext header whose root or archive id is listed fails with
+  `EncryptionDowngradeBlocked` (`CoreError`, same IPC code). The check runs before the
+  lock file is written and again under the lock, so nothing is written to the archive.
+  The id match also covers a copy moved to another path.
+- Creating an archive in an empty folder replaces the records of that root first. The
+  record is written before the vault header, so a failure leaves no archive and no lost
+  recovery code.
+- Failure mode is closed: a record that is unreadable, corrupt, of an unknown version or
+  larger than 4 MiB fails the open and the create with `KnownArchivesUnavailable`. It
+  never reads as "nothing known". `KnownArchives::reset` deletes the file to recover.
+- Removal: `KnownArchives::forget`, `forget_archive_at` and `reset`. There is no Tauri
+  command yet: the UI that would call it arrives with MAIL-43, and the archive deletion of
+  MAIL-25 calls `forget_archive_at` (or replaces the record on create).
+- The file is JSON, written atomically (staged, synced, renamed) and read with a size cap.
+
+Limits:
+
+- The first open of an archive on a new device is unprotected: nothing is known yet.
+- Moving the archive to another path on a device with a fresh app data directory is
+  unprotected.
+- Two app instances can lose an update of the record: the read-modify-write has a lock per
+  process, not across processes.
+- A plaintext header over an encrypted catalog still fails later, because the catalog key
+  cannot be derived. The pin stops the downgrade before the vault layer trusts the header.
+
+## Secret copies in memory
+
+- Passwords and recovery codes are normalized, parsed and derived in buffers that are
+  wiped on drop. Argon2's block memory is supplied by the caller and wiped after the
+  derivation, also on error.
+- Argon2's internal stack temporaries, the zstd compression buffers and the IPC-layer
+  copies of secrets (MAIL-72) and OAuth token buffers (MAIL-73) are not covered.
 
 ## Rule for new data commands
 

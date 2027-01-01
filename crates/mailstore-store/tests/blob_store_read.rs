@@ -13,7 +13,7 @@ mod support {
     use super::*;
 
     pub fn for_each_sealing(check: impl Fn(BlobSealing<'_>)) {
-        let dek = Dek::from_bytes(core::array::from_fn(|index| index as u8));
+        let dek = Dek::from_bytes(&core::array::from_fn(|index| index as u8));
         let archive_id = ArchiveId::from_bytes([7; 16]);
         let subkeys = derive_subkeys(&dek, &archive_id).unwrap();
         check(BlobSealing::Encrypted {

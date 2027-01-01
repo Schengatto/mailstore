@@ -1,16 +1,17 @@
 use std::ops::RangeInclusive;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mailstore_core::{
-    ArchiveAccess, CatalogSink, Clock, IdleTimeout, PreparedArchive, Protection, SinkArchive,
-    TempAttachments, VaultSession,
+    ArchiveAccess, CatalogSink, Clock, IdleTimeout, KnownArchives, PreparedArchive, Protection,
+    SinkArchive, TempAttachments, VaultSession,
 };
 use mailstore_imap::SyncReport;
 use mailstore_imap_fake::FakeFolder;
 use mailstore_store::{AccountId, DeviceId, LockOwner, SystemWallClock};
 use mailstore_vault::RecoveryCode;
+use tempfile::TempDir;
 
 use super::{CountingAnalyzer, account_with, inbox_with_messages, run_sync, start_server};
 
@@ -55,11 +56,21 @@ pub fn test_owner() -> LockOwner {
     LockOwner::new(DeviceId::generate().unwrap(), std::process::id())
 }
 
+pub fn shared_known_archives() -> &'static KnownArchives {
+    static SHARED: OnceLock<(TempDir, KnownArchives)> = OnceLock::new();
+    let (_directory, known_archives) = SHARED.get_or_init(|| {
+        let directory = TempDir::new().unwrap();
+        let known_archives = KnownArchives::in_directory(directory.path());
+        (directory, known_archives)
+    });
+    known_archives
+}
+
 pub fn create_archive(
     root: &Path,
     protection: Protection<'_>,
 ) -> (PreparedArchive, Option<RecoveryCode>) {
-    PreparedArchive::create(root, test_owner(), protection).unwrap()
+    PreparedArchive::create(root, test_owner(), protection, shared_known_archives()).unwrap()
 }
 
 pub fn fake_clock_session(scratch: &Path) -> (VaultSession<FakeClock>, FakeClock) {
