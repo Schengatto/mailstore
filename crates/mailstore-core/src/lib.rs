@@ -43,7 +43,7 @@ pub use input::{
     InputField, MAX_ROOT_PATH_BYTES, RootSource, require_archive_root_path, require_secret,
     require_text, resolve_archive_root,
 };
-pub use known_archives::KnownArchives;
+pub use known_archives::{KnownArchives, RecordFailure};
 pub use lock_heartbeat::{SharedArchiveLock, spawn_lock_heartbeat};
 pub use mailstore_store::{
     AccountId, DeviceId, FolderEntry, FolderId, LockHolder, LockOwner, MessageCursor,

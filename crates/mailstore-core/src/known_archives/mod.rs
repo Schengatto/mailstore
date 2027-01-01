@@ -8,9 +8,13 @@ use mailstore_vault::{ArchiveId, VaultHeader, VaultMode};
 use crate::error::CoreError;
 use crate::input::RootSource;
 
+mod failure;
 mod registry;
+mod root_key;
 
+pub use failure::RecordFailure;
 use registry::Registry;
+use root_key::root_key;
 
 const FILE_NAME: &str = "known-archives.json";
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
@@ -21,10 +25,6 @@ pub struct KnownArchives {
     exclusive: Arc<Mutex<()>>,
 }
 
-fn root_key(root: &Path) -> String {
-    root.to_string_lossy().into_owned()
-}
-
 impl KnownArchives {
     pub fn in_directory(directory: &Path) -> Self {
         Self {
@@ -33,22 +33,28 @@ impl KnownArchives {
         }
     }
 
-    pub fn forget(&self, root: &Path, archive_id: Option<&ArchiveId>) -> Result<(), CoreError> {
-        self.update(|registry| registry.forget(&root_key(root), archive_id))
+    pub fn forget(
+        &self,
+        root: RootSource<'_>,
+        archive_id: Option<&ArchiveId>,
+    ) -> Result<bool, CoreError> {
+        let root = root_key(&root.resolve()?);
+        self.update(|registry| registry.forget(&root, archive_id))
     }
 
-    pub fn forget_archive_at(&self, root: RootSource<'_>) -> Result<(), CoreError> {
+    pub fn forget_archive_at(&self, root: RootSource<'_>) -> Result<bool, CoreError> {
         let root = root.resolve()?;
         let archive_id = read_vault_header(&root)
             .ok()
             .map(|header| *header.archive_id());
-        self.forget(&root, archive_id.as_ref())
+        self.forget(RootSource::Resolved(&root), archive_id.as_ref())
     }
 
     pub fn reset(&self) -> Result<(), CoreError> {
+        let _exclusive = self.hold();
         match std::fs::remove_file(&self.file) {
             Err(error) if error.kind() != ErrorKind::NotFound => {
-                Err(CoreError::KnownArchivesUnavailable)
+                Err(RecordFailure::Unwritable(error.kind()).into())
             }
             _ => Ok(()),
         }
@@ -78,15 +84,32 @@ impl KnownArchives {
             return Ok(());
         }
         self.update(|registry| registry.remember(&root_key(root), *header.archive_id()))
+            .map(drop)
     }
 
-    pub(crate) fn replace_for_new_archive(
+    pub(crate) fn require_creatable(
         &self,
         root: &Path,
         header: &VaultHeader,
     ) -> Result<(), CoreError> {
-        let archive_id = (header.mode() == VaultMode::Encrypted).then(|| *header.archive_id());
+        if header.mode() == VaultMode::Plaintext {
+            return self.require_not_downgraded(root, header);
+        }
+        let _exclusive = self.hold();
+        self.load().map(drop)
+    }
+
+    pub(crate) fn record_created(
+        &self,
+        root: &Path,
+        header: &VaultHeader,
+    ) -> Result<(), CoreError> {
+        if header.mode() != VaultMode::Encrypted {
+            return Ok(());
+        }
+        let archive_id = Some(*header.archive_id());
         self.update(|registry| registry.replace_root(&root_key(root), archive_id))
+            .map(drop)
     }
 
     fn hold(&self) -> MutexGuard<'_, ()> {
@@ -95,29 +118,31 @@ impl KnownArchives {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn update(&self, change: impl FnOnce(&mut Registry) -> bool) -> Result<(), CoreError> {
+    fn update(&self, change: impl FnOnce(&mut Registry) -> bool) -> Result<bool, CoreError> {
         let _exclusive = self.hold();
         let mut registry = self.load()?;
-        if change(&mut registry) {
+        let changed = change(&mut registry);
+        if changed {
             self.save(&registry)?;
         }
-        Ok(())
+        Ok(changed)
     }
 
     fn load(&self) -> Result<Registry, CoreError> {
         let bytes = read_file_bounded(&self.file, MAX_FILE_BYTES)
-            .map_err(|_| CoreError::KnownArchivesUnavailable)?;
+            .map_err(|error| RecordFailure::Unreadable(error.kind()))?;
         match bytes {
             None => Ok(Registry::default()),
-            Some(bytes) => Registry::parse(&bytes).ok_or(CoreError::KnownArchivesUnavailable),
+            Some(bytes) => Ok(Registry::parse(&bytes)?),
         }
     }
 
     fn save(&self, registry: &Registry) -> Result<(), CoreError> {
-        let json = registry
-            .to_json()
-            .filter(|json| json.len() as u64 <= MAX_FILE_BYTES)
-            .ok_or(CoreError::KnownArchivesUnavailable)?;
-        write_file_atomically(&self.file, &json).map_err(|_| CoreError::KnownArchivesUnavailable)
+        let json = registry.to_json()?;
+        if json.len() as u64 > MAX_FILE_BYTES {
+            return Err(RecordFailure::Unwritable(ErrorKind::InvalidData).into());
+        }
+        write_file_atomically(&self.file, &json)
+            .map_err(|error| RecordFailure::Unwritable(error.kind()).into())
     }
 }

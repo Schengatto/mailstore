@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-use mailstore_core::{CoreError, ImapFailure, InputField as CoreField, LockOwner};
+use mailstore_core::{CoreError, ImapFailure, InputField as CoreField, LockOwner, RecordFailure};
 use mailstore_providers::{OAuthClientKind, OAuthError};
 use mailstore_store::{ArchiveLock, DeviceId, StoreError, SystemWallClock};
 use mailstore_vault::VaultError;
@@ -235,7 +235,7 @@ fn pinning_errors_map_to_ipc_codes() {
         &IpcError::EncryptionDowngradeBlocked,
     );
     assert_maps(
-        CoreError::KnownArchivesUnavailable,
+        CoreError::KnownArchivesUnavailable(RecordFailure::Corrupt),
         &IpcError::KnownArchivesUnavailable,
     );
 }

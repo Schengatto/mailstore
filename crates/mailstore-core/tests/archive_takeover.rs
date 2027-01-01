@@ -11,7 +11,7 @@ use mailstore_core::{
 use mailstore_store::StoreError;
 use support::archive::{
     FOREIGN_TOKEN, LOCK_LOST_DEADLINE, LONG_AGO_MS, POLL_STEP, create_archive, fake_clock_session,
-    now_ms, shared_known_archives, test_owner, write_foreign_lock,
+    now_ms, scratch_known_archives, test_owner, write_foreign_lock,
 };
 use tempfile::TempDir;
 
@@ -25,7 +25,7 @@ fn open_with_takeover(
         owner: test_owner(),
         credential: OpenCredential::None,
         takeover,
-        known_archives: shared_known_archives(),
+        known_archives: &scratch_known_archives(),
     })
 }
 

@@ -121,36 +121,58 @@ An attachment that the user opens in an external viewer is written to a temp dir
 ## Mode pinning
 
 An attacker with write access to the archive media can replace `vault.json` with a
-plaintext header and make the app open the archive as unencrypted. The app pins the mode
-on its own side.
+plaintext header and make the app open the archive as unencrypted. The app keeps a record
+of its own to catch this. It is a mitigation against an accidental or opportunistic
+downgrade, not a security boundary against an attacker who controls the media path (see
+"Limits").
 
 - `KnownArchives` (`crates/mailstore-core/src/known_archives`) keeps `known-archives.json` in
   the app data directory, never on the archive media. It lists the archives known to be
   encrypted: the canonical root path and the archive id. It holds no secret.
-- A successful create or open of an encrypted archive records it, after the unlock and
-  the catalog open. Plaintext archives are never recorded.
+- The root key is the canonical path as a string. On Windows and macOS it is case-folded
+  (a false match only blocks, which is the safe direction). Trailing separators, `..`,
+  symlinks and junctions converge through canonicalization.
+- A successful open of an encrypted archive records it, after the unlock and the catalog
+  open. A create records it only after the header and the catalog are written; a failed
+  record write removes the new archive again. Plaintext archives are never recorded.
 - A plaintext header whose root or archive id is listed fails with
-  `EncryptionDowngradeBlocked` (`CoreError`, same IPC code). The check runs before the
-  lock file is written and again under the lock, so nothing is written to the archive.
-  The id match also covers a copy moved to another path.
-- Creating an archive in an empty folder replaces the records of that root first. The
-  record is written before the vault header, so a failure leaves no archive and no lost
-  recovery code.
+  `EncryptionDowngradeBlocked`. The check runs before the archive lock is taken, so a
+  refused archive gets no lock file, and again under the lock. Nothing is written to the
+  archive.
+- A plaintext create on a root recorded as encrypted fails with the same error and writes
+  nothing: the pin is never dropped silently. An encrypted create on a recorded root
+  replaces the records of that root. Creating a plaintext archive there needs an explicit
+  `forget` first.
 - Failure mode is closed: a record that is unreadable, corrupt, of an unknown version or
-  larger than 4 MiB fails the open and the create with `KnownArchivesUnavailable`. It
-  never reads as "nothing known". `KnownArchives::reset` deletes the file to recover.
-- Removal: `KnownArchives::forget`, `forget_archive_at` and `reset`. There is no Tauri
-  command yet: the UI that would call it arrives with MAIL-43, and the archive deletion of
-  MAIL-25 calls `forget_archive_at` (or replaces the record on create).
+  larger than 4 MiB fails the plaintext open, the encrypted open (after the unlock) and
+  the create with `KnownArchivesUnavailable`. It never reads as "nothing known". The core
+  error carries the cause (`RecordFailure`: kind of I/O error, corrupt, unsupported
+  version), never a path. The UI text tells the user to delete `known-archives.json` until
+  MAIL-43 adds a dialog.
+- Removal, core only: `KnownArchives::forget(RootSource, Option<&ArchiveId>)` and
+  `forget_archive_at(RootSource)` canonicalize the root and return whether a record was
+  removed. `forget_archive_at` takes the archive id from the header found there, which is
+  data from the media. `reset` deletes the whole file. There is no Tauri command: the
+  UI that would call it arrives with MAIL-43, and the archive deletion of MAIL-25 calls
+  `forget_archive_at`.
 - The file is JSON, written atomically (staged, synced, renamed) and read with a size cap.
 
 Limits:
 
+- The pin is a path identity. The archive id key only covers honest copies and moves: an
+  attacker writes a plaintext header with a fresh random id, so the id never matches.
+- An attacker-side rename of the archive folder or of any ancestor, or a remount of the
+  medium under another drive letter or mount point, gives a new root key and bypasses the
+  pin on the same device. A removable medium that changes its drive letter is the common
+  case. A case-only rename is covered on Windows and macOS only.
 - The first open of an archive on a new device is unprotected: nothing is known yet.
 - Moving the archive to another path on a device with a fresh app data directory is
   unprotected.
+- A volume and directory identity (volume serial plus file index) as a third key would
+  narrow the rename and remount gap. It is not implemented.
 - Two app instances can lose an update of the record: the read-modify-write has a lock per
-  process, not across processes.
+  process, not across processes. A lost update drops one pin until the archive is opened
+  encrypted again.
 - A plaintext header over an encrypted catalog still fails later, because the catalog key
   cannot be derived. The pin stops the downgrade before the vault layer trusts the header.
 
@@ -159,8 +181,10 @@ Limits:
 - Passwords and recovery codes are normalized, parsed and derived in buffers that are
   wiped on drop. Argon2's block memory is supplied by the caller and wiped after the
   derivation, also on error.
-- Argon2's internal stack temporaries, the zstd compression buffers and the IPC-layer
-  copies of secrets (MAIL-72) and OAuth token buffers (MAIL-73) are not covered.
+- Not covered: Argon2's internal stack temporaries, the iterator buffers of the NFC
+  normalization (the decomposition and recomposition iterators keep up to four characters on the
+  stack and spill to the heap for longer runs of combining marks), the zstd compression
+  buffers, the IPC-layer copies of secrets (MAIL-72) and the OAuth token buffers (MAIL-73).
 
 ## Rule for new data commands
 

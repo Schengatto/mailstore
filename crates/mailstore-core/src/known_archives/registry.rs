@@ -1,5 +1,9 @@
+use std::io::ErrorKind;
+
 use mailstore_vault::ArchiveId;
 use serde::{Deserialize, Serialize};
+
+use super::RecordFailure;
 
 const REGISTRY_VERSION: u32 = 1;
 
@@ -36,13 +40,18 @@ impl Default for Registry {
 }
 
 impl Registry {
-    pub(super) fn parse(bytes: &[u8]) -> Option<Self> {
-        let registry: Self = serde_json::from_slice(bytes).ok()?;
-        (registry.version == REGISTRY_VERSION).then_some(registry)
+    pub(super) fn parse(bytes: &[u8]) -> Result<Self, RecordFailure> {
+        let registry: Self = serde_json::from_slice(bytes).map_err(|_| RecordFailure::Corrupt)?;
+        if registry.version == REGISTRY_VERSION {
+            Ok(registry)
+        } else {
+            Err(RecordFailure::UnsupportedVersion)
+        }
     }
 
-    pub(super) fn to_json(&self) -> Option<Vec<u8>> {
-        serde_json::to_vec_pretty(self).ok()
+    pub(super) fn to_json(&self) -> Result<Vec<u8>, RecordFailure> {
+        serde_json::to_vec_pretty(self)
+            .map_err(|_| RecordFailure::Unwritable(ErrorKind::InvalidData))
     }
 
     pub(super) fn pins(&self, root: &str, archive_id: &ArchiveId) -> bool {
@@ -149,12 +158,15 @@ mod tests {
     fn parse_round_trips_and_rejects_bad_input() {
         let registry = registry_with(&[("/a", 1)]);
         let json = registry.to_json().unwrap();
-        assert_eq!(Registry::parse(&json), Some(registry));
-        assert_eq!(Registry::parse(b"not json"), None);
-        assert_eq!(Registry::parse(br#"{"version":2,"archives":[]}"#), None);
+        assert_eq!(Registry::parse(&json), Ok(registry));
+        assert_eq!(Registry::parse(b"not json"), Err(RecordFailure::Corrupt));
+        assert_eq!(
+            Registry::parse(br#"{"version":2,"archives":[]}"#),
+            Err(RecordFailure::UnsupportedVersion)
+        );
         assert_eq!(
             Registry::parse(br#"{"version":1,"archives":[],"extra":1}"#),
-            None
+            Err(RecordFailure::Corrupt)
         );
     }
 }

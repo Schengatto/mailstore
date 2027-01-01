@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use mailstore_core::{
-    CoreError, InputField, KnownArchives, LockOwner, RootSource, SharedSession, SystemClock,
-    change_password,
+    CoreError, InputField, RootSource, SharedSession, SystemClock, change_password,
 };
 use mailstore_vault::{VaultError, VaultMode};
 use tauri::State;
@@ -11,6 +10,7 @@ use super::open::{OpenAttempt, open_and_install, remembered_root};
 use super::runtime::{Session, blocking, lock_session};
 use crate::ipc::IpcError;
 use crate::ipc::dto::{CredentialInput, VaultStatus, calibrated_params, secret};
+use crate::state::AppState;
 
 #[tauri::command]
 #[specta::specta]
@@ -29,13 +29,12 @@ pub async fn vault_status(
 #[specta::specta]
 pub async fn vault_unlock(
     session: State<'_, SharedSession<SystemClock>>,
-    owner: State<'_, LockOwner>,
-    known_archives: State<'_, Arc<KnownArchives>>,
+    state: State<'_, AppState>,
     credential: CredentialInput,
 ) -> Result<VaultStatus, IpcError> {
     let session = Arc::clone(&session);
-    let owner = *owner;
-    let known_archives = Arc::clone(&known_archives);
+    let owner = state.owner;
+    let known_archives = Arc::clone(&state.known_archives);
     blocking(move || {
         let credential = credential.into_parsed()?;
         let root = remembered_root(&session)?;

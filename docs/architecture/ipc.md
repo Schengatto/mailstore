@@ -12,7 +12,7 @@ and the code disagree, the code is the source of truth; report the difference.
 | `ipc/mod.rs` | `contract_builder()` lists every command and event. `bindings_builder()` instantiates it for `Wry`. Errors use `ErrorHandlingMode::Result`. |
 | `ipc/commands/` | The command functions, one file per area (`archive`, `vault`, `providers`, `accounts`, `oauth`, `settings`, `folders`, `messages`, `search`, `sync`), plus `open` (two-phase open), `sync_run` (the background run behind `sync_start`) and `runtime` (`blocking`, `with_archive`, `lock_session`). |
 | `app/src-tauri/src/sync_events.rs` | `SyncEventSink`, the managed state that delivers `SyncProgressEvent` to the webview. Tests replace it with a recording sink. |
-| `app/src-tauri/src/state.rs` | `AppState`: `providers` (catalog), `owner` (lock owner), `remote` (one `Arc<RemoteServices>` that holds the single `AccessTokens`), `platform` (`PlatformServices`). |
+| `app/src-tauri/src/state.rs` | `AppState`: `providers` (catalog), `owner` (lock owner), `known_archives` (`Arc<KnownArchives>`, the pin record), `remote` (one `Arc<RemoteServices>` that holds the single `AccessTokens`), `platform` (`PlatformServices`). |
 | `ipc/dto/` | Argument and result types shared with the UI. `Nullable<T>` is an alias of `Option<T>` that the generated TypeScript renders as `T \| null`. |
 | `ipc/error/` | `IpcError`, the only error type a command returns, and the core, store, vault, oauth and imap mappings. |
 | `ipc/paging.rs` | Generic `PageRequest<K>` and `Page<T, K>` for the paging contract. |
@@ -270,7 +270,7 @@ New commands without a legacy channel: `archive_create`, `archive_open`, `vault_
 | `ArchiveUnavailable` | `StoreError::ArchiveUnavailable` |
 | `ArchiveNotEmpty` | `StoreError::VaultExists`, `StoreError::CatalogExists`, `CoreError::ArchiveNotEmpty` |
 | `EncryptionDowngradeBlocked` | `CoreError::EncryptionDowngradeBlocked`: the header of an archive this computer knows as encrypted says plaintext (see `vault-session.md`, "Mode pinning") |
-| `KnownArchivesUnavailable` | `CoreError::KnownArchivesUnavailable`: the record of known encrypted archives is unreadable, corrupt or cannot be written |
+| `KnownArchivesUnavailable` | `CoreError::KnownArchivesUnavailable`: the record of known encrypted archives is unreadable, corrupt, of an unsupported version or cannot be written. The core error carries the cause (`RecordFailure`); the IPC code does not |
 | `ArchiveNotFound` | `StoreError::VaultMissing`, `StoreError::CatalogMissing` |
 | `ArchiveInUse { holder, stale }` | `StoreError::ArchiveInUse` |
 | `ArchiveLockLost` | `StoreError::ArchiveLockLost` |
@@ -369,6 +369,12 @@ this contract for catalog lists. MAIL-41 ships only the shared pieces.
   raw-input rules and is only canonicalized and normalized again. A user-picked mapped
   drive therefore opens, and unlocks again after every lock or idle timeout, even though
   its resolved form is a UNC path that the raw-input rules reject.
+- `archive_create`, `archive_open` and `vault_unlock` take `State<AppState>` and pass its
+  `known_archives` to the core. A plaintext header of an archive recorded as encrypted
+  fails with `EncryptionDowngradeBlocked`: the core checks before it takes the archive lock,
+  checks again under the lock, and records the pin only after the unlock and the catalog
+  open (create: after the header and the catalog are written). See `vault-session.md`,
+  "Mode pinning".
 - `archive_open` resolves the root before it locks the session, and the pending takeover
   is noted and matched on the resolved root. Two spellings of the same folder (for
   example one with a `..` segment) therefore bind to the same takeover. An

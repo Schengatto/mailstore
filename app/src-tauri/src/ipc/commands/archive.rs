@@ -2,9 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mailstore_core::maintenance;
-use mailstore_core::{
-    KnownArchives, LockOwner, PreparedArchive, RootSource, SharedSession, SystemClock,
-};
+use mailstore_core::{PreparedArchive, RootSource, SharedSession, SystemClock};
 use secrecy::ExposeSecret;
 use tauri::State;
 
@@ -15,23 +13,19 @@ use crate::ipc::dto::{
     ArchiveOpenInput, ArchiveStats, CreatedArchive, IntegrityReport, ProtectionInput,
     RebuildSummaryView, VaultStatus,
 };
+use crate::state::AppState;
 
 #[tauri::command]
 #[specta::specta]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Tauri injects each managed state as its own parameter"
-)]
 pub async fn archive_create(
     session: State<'_, SharedSession<SystemClock>>,
-    owner: State<'_, LockOwner>,
-    known_archives: State<'_, Arc<KnownArchives>>,
+    state: State<'_, AppState>,
     root: String,
     protection: ProtectionInput,
 ) -> Result<CreatedArchive, IpcError> {
     let session = Arc::clone(&session);
-    let owner = *owner;
-    let known_archives = Arc::clone(&known_archives);
+    let owner = state.owner;
+    let known_archives = Arc::clone(&state.known_archives);
     blocking(move || {
         let protection = protection.into_parsed()?;
         let root = PathBuf::from(root);
@@ -50,13 +44,12 @@ pub async fn archive_create(
 #[specta::specta]
 pub async fn archive_open(
     session: State<'_, SharedSession<SystemClock>>,
-    owner: State<'_, LockOwner>,
-    known_archives: State<'_, Arc<KnownArchives>>,
+    state: State<'_, AppState>,
     input: ArchiveOpenInput,
 ) -> Result<VaultStatus, IpcError> {
     let session = Arc::clone(&session);
-    let owner = *owner;
-    let known_archives = Arc::clone(&known_archives);
+    let owner = state.owner;
+    let known_archives = Arc::clone(&state.known_archives);
     blocking(move || {
         let credential = input.credential.into_parsed()?;
         let root = PathBuf::from(input.root);

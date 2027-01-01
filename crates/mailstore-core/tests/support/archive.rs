@@ -1,6 +1,6 @@
-use std::ops::RangeInclusive;
+use std::ops::{Deref, RangeInclusive};
 use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use mailstore_core::{
@@ -56,21 +56,33 @@ pub fn test_owner() -> LockOwner {
     LockOwner::new(DeviceId::generate().unwrap(), std::process::id())
 }
 
-pub fn shared_known_archives() -> &'static KnownArchives {
-    static SHARED: OnceLock<(TempDir, KnownArchives)> = OnceLock::new();
-    let (_directory, known_archives) = SHARED.get_or_init(|| {
-        let directory = TempDir::new().unwrap();
-        let known_archives = KnownArchives::in_directory(directory.path());
-        (directory, known_archives)
-    });
-    known_archives
+pub struct ScratchKnownArchives {
+    _directory: TempDir,
+    known_archives: KnownArchives,
+}
+
+impl Deref for ScratchKnownArchives {
+    type Target = KnownArchives;
+
+    fn deref(&self) -> &KnownArchives {
+        &self.known_archives
+    }
+}
+
+pub fn scratch_known_archives() -> ScratchKnownArchives {
+    let directory = TempDir::new().unwrap();
+    let known_archives = KnownArchives::in_directory(directory.path());
+    ScratchKnownArchives {
+        _directory: directory,
+        known_archives,
+    }
 }
 
 pub fn create_archive(
     root: &Path,
     protection: Protection<'_>,
 ) -> (PreparedArchive, Option<RecoveryCode>) {
-    PreparedArchive::create(root, test_owner(), protection, shared_known_archives()).unwrap()
+    PreparedArchive::create(root, test_owner(), protection, &scratch_known_archives()).unwrap()
 }
 
 pub fn fake_clock_session(scratch: &Path) -> (VaultSession<FakeClock>, FakeClock) {

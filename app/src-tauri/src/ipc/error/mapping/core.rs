@@ -14,7 +14,7 @@ impl From<CoreError> for IpcError {
             },
             CoreError::ArchiveNotEmpty => Self::ArchiveNotEmpty,
             CoreError::EncryptionDowngradeBlocked => Self::EncryptionDowngradeBlocked,
-            CoreError::KnownArchivesUnavailable => Self::KnownArchivesUnavailable,
+            CoreError::KnownArchivesUnavailable(_) => Self::KnownArchivesUnavailable,
             CoreError::UnknownProvider => Self::UnknownProvider,
             CoreError::AccountNotFound => Self::AccountNotFound,
             CoreError::FolderNotFound => Self::FolderNotFound,

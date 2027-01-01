@@ -142,6 +142,10 @@ id only makes our own old locks look foreign, which the stale rule already handl
 - Owner: the app loads `DeviceId::load_or_create(<app_data_dir>/device-id)` once at startup
   and passes `LockOwner::current(device_id)` to every open and create call. The session does
   not store it.
+- Pin check: `PreparedArchive::open` reads the header and refuses a downgraded one
+  (`EncryptionDowngradeBlocked`) before it takes the lock, so a refused archive gets no
+  lock file, then reads and checks it again under the lock. A header that cannot be read
+  is left to the locked read, so `ArchiveInUse` and `ArchiveNotFound` keep their order.
 - Acquire before unlock: `PreparedArchive::open` and `PreparedArchive::create` call
   `ArchiveLock::acquire(archive_root, owner, SystemWallClock)` before the key derivation.
   This also sweeps temp files. With a confirmed takeover, `OpenRequest::takeover` makes it

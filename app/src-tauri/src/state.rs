@@ -38,8 +38,6 @@ pub struct AppState {
 impl AppState {
     pub fn install<R: Runtime>(self, manager: &impl Manager<R>) {
         manager.manage(Arc::clone(&self.providers));
-        manager.manage(self.owner);
-        manager.manage(Arc::clone(&self.known_archives));
         manager.manage(self);
     }
 }

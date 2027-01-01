@@ -26,7 +26,8 @@ impl RecoveryCode {
     }
 
     pub fn parse(text: &str) -> Result<Self, VaultError> {
-        let digits = collect_digits(text)?;
+        let mut digits = Zeroizing::new([0u8; DIGIT_COUNT]);
+        collect_digits(text, &mut digits)?;
         init_secret_bytes(|bytes| {
             let decoded = base16ct::mixed::decode(digits.as_slice(), bytes.as_mut_slice())
                 .map_err(|_| VaultError::MalformedRecoveryCode)?;
@@ -52,8 +53,7 @@ impl RecoveryCode {
     }
 }
 
-fn collect_digits(text: &str) -> Result<Zeroizing<[u8; DIGIT_COUNT]>, VaultError> {
-    let mut digits = Zeroizing::new([0u8; DIGIT_COUNT]);
+fn collect_digits(text: &str, digits: &mut [u8; DIGIT_COUNT]) -> Result<(), VaultError> {
     let mut count = 0;
     let significant = text
         .bytes()
@@ -66,7 +66,7 @@ fn collect_digits(text: &str) -> Result<Zeroizing<[u8; DIGIT_COUNT]>, VaultError
         count += 1;
     }
     if count == DIGIT_COUNT {
-        Ok(digits)
+        Ok(())
     } else {
         Err(VaultError::MalformedRecoveryCode)
     }

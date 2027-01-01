@@ -38,10 +38,12 @@ mod tests {
     }
 
     #[test]
-    fn growth_keeps_the_content_and_does_not_reallocate_in_the_common_case() {
-        let text = "pass\u{f73}word\u{344}".repeat(8);
+    fn the_preallocated_buffer_holds_an_expanding_text_without_growing() {
+        let text = "pass\u{344}word\u{344}".repeat(8);
         let normalized = nfc_normalized(&text);
         assert_eq!(normalized.as_str(), text.nfc().collect::<String>());
+        assert!(normalized.len() > text.len());
+        assert_eq!(normalized.capacity(), text.len() * WORST_CASE_EXPANSION);
     }
 
     #[test]

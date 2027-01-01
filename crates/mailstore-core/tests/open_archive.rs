@@ -12,7 +12,7 @@ use mailstore_store::{CATALOG_FILE, StoreError, VAULT_FILE};
 use mailstore_vault::{RecoveryCode, VaultError, VaultMode};
 use secrecy::{ExposeSecret, SecretString};
 use support::TEST_PARAMS;
-use support::archive::{create_archive, fake_clock_session, shared_known_archives, test_owner};
+use support::archive::{create_archive, fake_clock_session, scratch_known_archives, test_owner};
 use tempfile::TempDir;
 
 const LOCK_FILE: &str = ".lock";
@@ -37,7 +37,7 @@ fn open_from(
         owner: test_owner(),
         credential,
         takeover: None,
-        known_archives: shared_known_archives(),
+        known_archives: &scratch_known_archives(),
     })
 }
 
@@ -90,7 +90,7 @@ fn create_on_an_existing_archive_is_refused() {
         root.path(),
         test_owner(),
         Protection::Plaintext,
-        shared_known_archives(),
+        &scratch_known_archives(),
     );
 
     assert!(matches!(
@@ -274,7 +274,7 @@ fn catalog_side_entry_blocks_creation_and_allows_a_retry_once_removed() {
         root.path(),
         test_owner(),
         Protection::Plaintext,
-        shared_known_archives(),
+        &scratch_known_archives(),
     );
 
     assert!(matches!(failed, Err(CoreError::ArchiveNotEmpty)));
@@ -286,7 +286,7 @@ fn catalog_side_entry_blocks_creation_and_allows_a_retry_once_removed() {
             root.path(),
             test_owner(),
             Protection::Plaintext,
-            shared_known_archives(),
+            &scratch_known_archives(),
         )
         .is_ok()
     );
@@ -303,7 +303,7 @@ fn pre_existing_catalog_side_files_are_left_in_place() {
             root.path(),
             test_owner(),
             Protection::Plaintext,
-            shared_known_archives(),
+            &scratch_known_archives(),
         );
 
         assert!(matches!(failed, Err(CoreError::ArchiveNotEmpty)));

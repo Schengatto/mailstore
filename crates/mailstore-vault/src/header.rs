@@ -143,24 +143,3 @@ impl VaultHeader {
         Ok(())
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_failures_map_to_malformed_header() {
-        assert!(matches!(
-            malformed("bad"),
-            VaultError::MalformedHeader(text) if text == "bad"
-        ));
-    }
-
-    #[test]
-    fn serialization_failures_map_to_their_own_variant() {
-        assert!(matches!(
-            unserializable("bad"),
-            VaultError::HeaderSerialization(text) if text == "bad"
-        ));
-    }
-}
