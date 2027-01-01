@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::harness::{Harness, generic_account_input, none_credential};
 use crate::ipc::render_bindings;
 
-const COMMAND_NAMES: [&str; 22] = [
+const COMMAND_NAMES: [&str; 23] = [
     "archiveCreate",
     "archiveOpen",
     "archiveStats",
@@ -14,6 +14,7 @@ const COMMAND_NAMES: [&str; 22] = [
     "archiveRebuildFts",
     "accountsAuthorizeOauth",
     "messagesGetContent",
+    "messagesGetAttachment",
     "vaultStatus",
     "vaultUnlock",
     "vaultLock",

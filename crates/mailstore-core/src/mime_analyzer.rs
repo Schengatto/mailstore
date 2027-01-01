@@ -4,13 +4,14 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use mailstore_parse::{MailSummary, ParsedMail};
 use mailstore_store::{MessageAnalyzer, MessageMetadata, MessageText, TextExtractor};
 
+use crate::attachment_text::attachment_text;
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MimeAnalyzer;
 
 impl MessageAnalyzer for MimeAnalyzer {
     fn analyze(&self, raw: &[u8]) -> (MessageMetadata, MessageText) {
-        catch_unwind(AssertUnwindSafe(|| split(ParsedMail::parse(raw).summary())))
-            .unwrap_or_default()
+        analyze_with(raw, attachment_text)
     }
 }
 
@@ -20,6 +21,19 @@ impl TextExtractor for MimeAnalyzer {
         message.read_to_end(&mut raw)?;
         Ok(self.analyze(&raw).1)
     }
+}
+
+pub(crate) fn analyze_with(
+    raw: &[u8],
+    attachments: impl FnOnce(&ParsedMail<'_>) -> String,
+) -> (MessageMetadata, MessageText) {
+    catch_unwind(AssertUnwindSafe(|| {
+        let mail = ParsedMail::parse(raw);
+        let (metadata, mut text) = split(mail.summary());
+        text.attachments_text = attachments(&mail);
+        (metadata, text)
+    }))
+    .unwrap_or_default()
 }
 
 fn split(summary: MailSummary) -> (MessageMetadata, MessageText) {

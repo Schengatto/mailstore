@@ -14,6 +14,7 @@ export const commands = {
 	archiveRebuildFts: (options?: InvokeOptions) => typedError<RebuildSummaryView, IpcError>(__TAURI_INVOKE("archive_rebuild_fts", undefined, options)),
 	accountsAuthorizeOauth: (request: OAuthAuthorizeInput, options?: InvokeOptions) => typedError<Account, IpcError>(__TAURI_INVOKE("accounts_authorize_oauth", { request }, options)),
 	messagesGetContent: (messageId: MessageKey, options?: InvokeOptions) => typedError<MessageContentView, IpcError>(__TAURI_INVOKE("messages_get_content", { messageId }, options)),
+	messagesGetAttachment: (messageId: MessageKey, index: number, options?: InvokeOptions) => typedError<ArrayBuffer, IpcError>(__TAURI_INVOKE("messages_get_attachment", { messageId, index }, options)),
 	vaultStatus: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_status", undefined, options)),
 	vaultUnlock: (credential: CredentialInput, options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_unlock", { credential }, options)),
 	vaultLock: (options?: InvokeOptions) => typedError<VaultStatus, IpcError>(__TAURI_INVOKE("vault_lock", undefined, options)),
@@ -94,6 +95,11 @@ export type ArchiveStats = {
 	blobBytes: number,
 };
 
+export type AttachmentHeader = {
+	fileName: string,
+	contentType: string,
+};
+
 export type AttachmentView = {
 	index: number,
 	fileName: string,
@@ -140,7 +146,7 @@ export type IntegrityReport = {
 	problems: number,
 };
 
-export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "FolderNotFound" } | { code: "MessageNotFound" } | { code: "MessageUnparsable" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" } | { code: "ReauthorizationRequired" } | { code: "OAuthFailed" } | { code: "OAuthCancelled" } | { code: "OAuthOffline" } | { code: "OAuthNotConfigured" } | { code: "OAuthRefreshTokenMissing" } | { code: "OAuthIdentityRejected" } | { code: "SyncAlreadyRunning" } | { code: "SyncInProgress" } | { code: "ImapConnectionFailed" } | { code: "ImapTlsFailed" } | { code: "ImapAuthenticationFailed" } | { code: "ImapTimeout" } | { code: "ImapProtocolError" } | { code: "SyncInternal" };
+export type IpcError = { code: "VaultLocked" } | { code: "CredentialRequired" } | { code: "InvalidAttachmentName" } | { code: "NoArchiveOpen" } | { code: "InvalidInput"; field: InputField } | { code: "InvalidCredentials" } | { code: "NotEncrypted" } | { code: "UnknownProvider" } | { code: "AccountNotFound" } | { code: "FolderNotFound" } | { code: "MessageNotFound" } | { code: "MessageUnparsable" } | { code: "AttachmentNotFound" } | { code: "AttachmentTooLarge" } | { code: "ArchiveUnavailable" } | { code: "ArchiveNotEmpty" } | { code: "ArchiveNotFound" } | { code: "ArchiveInUse"; holder: LockHolderView; stale: boolean } | { code: "ArchiveLockLost" } | { code: "ArchiveTooNew" } | { code: "ArchiveCorrupt" } | { code: "VaultUnavailable" } | { code: "StorageFailed" } | { code: "TempStorageFailed" } | { code: "SessionUnavailable" } | { code: "ReauthorizationRequired" } | { code: "OAuthFailed" } | { code: "OAuthCancelled" } | { code: "OAuthOffline" } | { code: "OAuthNotConfigured" } | { code: "OAuthRefreshTokenMissing" } | { code: "OAuthIdentityRejected" } | { code: "SyncAlreadyRunning" } | { code: "SyncInProgress" } | { code: "ImapConnectionFailed" } | { code: "ImapTlsFailed" } | { code: "ImapAuthenticationFailed" } | { code: "ImapTimeout" } | { code: "ImapProtocolError" } | { code: "SyncInternal" };
 
 export type LockHolderView = {
 	deviceId: string | null,

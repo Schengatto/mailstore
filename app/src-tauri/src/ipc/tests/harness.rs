@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use mailstore_core::{SharedSession, SystemClock};
 use serde_json::{Value, json};
-use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{
     INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
 };
@@ -70,6 +70,11 @@ impl Harness {
     }
 
     pub fn call(&self, command: &str, arguments: Value) -> Result<Value, Value> {
+        self.invoke(command, arguments)
+            .map(|body| body.deserialize::<Value>().unwrap())
+    }
+
+    pub fn invoke(&self, command: &str, arguments: Value) -> Result<InvokeResponseBody, Value> {
         let request = InvokeRequest {
             cmd: command.into(),
             callback: CallbackFn(0),
@@ -79,7 +84,7 @@ impl Harness {
             headers: Default::default(),
             invoke_key: INVOKE_KEY.to_string(),
         };
-        get_ipc_response(&self.webview, request).map(|body| body.deserialize::<Value>().unwrap())
+        get_ipc_response(&self.webview, request)
     }
 
     pub fn create_plaintext_archive(&self) {

@@ -1,5 +1,6 @@
 mod access_tokens;
 pub mod accounts;
+mod attachment_text;
 mod catalog_sink;
 mod clock;
 mod contained;
@@ -16,6 +17,7 @@ mod mime_analyzer;
 mod oauth_login;
 mod open_archive;
 mod paging;
+mod rebuild_extractor;
 mod remote;
 pub mod search;
 mod session;
@@ -30,8 +32,8 @@ pub use catalog_sink::{CatalogSink, SinkArchive};
 pub use clock::{Clock, SystemClock};
 pub use contained::contained;
 pub use content::{
-    AttachmentInfo, ContentView, MAX_VIEW_ATTACHMENTS, MAX_VIEW_HTML_BYTES, MAX_VIEW_TEXT_BYTES,
-    message_content, read_message,
+    AttachmentFile, AttachmentInfo, ContentView, MAX_VIEW_ATTACHMENTS, MAX_VIEW_HTML_BYTES,
+    MAX_VIEW_TEXT_BYTES, message_attachment, message_content, read_message,
 };
 pub use error::CoreError;
 pub use idle_timeout::IdleTimeout;

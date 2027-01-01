@@ -1,3 +1,4 @@
+mod attachment;
 mod caps;
 
 use std::fmt;
@@ -10,6 +11,7 @@ use crate::contained::contained;
 use crate::error::CoreError;
 use crate::open_archive::ArchiveAccess;
 
+pub use attachment::{AttachmentFile, message_attachment};
 pub use caps::{MAX_VIEW_ATTACHMENTS, MAX_VIEW_HTML_BYTES, MAX_VIEW_TEXT_BYTES};
 pub use mailstore_parse::AttachmentInfo;
 

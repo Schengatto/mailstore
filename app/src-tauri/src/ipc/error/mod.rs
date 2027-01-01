@@ -69,6 +69,8 @@ pub enum IpcError {
     FolderNotFound,
     MessageNotFound,
     MessageUnparsable,
+    AttachmentNotFound,
+    AttachmentTooLarge,
     ArchiveUnavailable,
     ArchiveNotEmpty,
     ArchiveNotFound,

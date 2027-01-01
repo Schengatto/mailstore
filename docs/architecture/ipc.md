@@ -120,6 +120,7 @@ round trip through the generated bindings without a Tauri runtime.
 | `messages_list` | `folderId: FolderKey`, `page: PageRequest<MessageCursor>` | `Page<MessageSummary, MessageCursor>` | async |
 | `messages_get` | `messageId: MessageKey` | `MessageDetail` | async |
 | `messages_get_content` | `messageId: MessageKey` | `MessageContentView` | async |
+| `messages_get_attachment` | `messageId: MessageKey`, `index: number` | `ArrayBuffer` (raw frame, see below) | async |
 | `messages_delete` | `messageId: MessageKey` | `null` | async |
 | `messages_delete_folder` | `folderId: FolderKey` | `MessageCount` (messages removed) | async |
 | `search_query` | `query: string`, `page: PageRequest<SearchCursor>` | `Page<MessageSummary, SearchCursor>` | async |
@@ -155,9 +156,32 @@ round trip through the generated bindings without a Tauri runtime.
   `textTruncated`), `bodyHtml` 16 MiB (above that `null` and `htmlOmitted`), 1 000
   attachments (the rest counted in `attachmentsOmitted`). The HTML and the file names are
   not sanitized; the viewer must do it (MAIL-45). A parser panic gives `MessageUnparsable`.
+- `messages_get_attachment` returns the attachment at `index`, the `AttachmentView.index` of
+  the content view, as one raw frame: a little-endian `u32` with the length of the header,
+  the header as UTF-8 JSON (`AttachmentHeader`: `{ fileName, contentType }`, the name already
+  passed through `safe_file_name` and the type reduced to a plain `type/subtype` or
+  `application/octet-stream`), then the decoded bytes. `decodeAttachmentPayload` in
+  `app/ui/src/ipc/attachmentPayload.ts` reads it and throws `AttachmentPayloadError` for a
+  truncated or malformed frame. An unknown index is `AttachmentNotFound`,
+  and more than `MAX_ATTACHMENT_BYTES` (100 MiB) is `AttachmentTooLarge`. The command writes
+  nothing to disk.
+- Raw transport choice. A `Vec<u8>` field would cross IPC as a JSON number array, several
+  times the size of the attachment, and base64 adds a third plus a decode in the webview. A
+  raw `InvokeResponseBody` arrives as an `ArrayBuffer`, but it carries no other data, so the
+  name and type travel in the frame. `specta` cannot describe `tauri::ipc::Response`, so
+  `AttachmentPayload` implements `IpcResponse` and declares its TypeScript type as
+  `ArrayBuffer`. The raw body needs Tauri's custom protocol, which the CSP allows; its
+  `postMessage` fallback delivers a number array, which the decoder also accepts.
 - `archive_rebuild_fts` rebuilds the full-text index from the stored messages and returns
   counts only. It holds the session mutex for the whole call, like `archive_vacuum`, and
   fails with `SyncInProgress` while any sync runs.
+- A rebuild is an administrative one-off and can be long. While it runs, every data command
+  and the vault lock (idle timeout included) wait for the session mutex. Each message can
+  spend about 30 seconds in attachment extraction, so hostile or very slow attachments are
+  limited for the whole call: time above one second per message is added up, and after
+  10 minutes of it the remaining messages are indexed without attachment text (running it
+  again stops at the same place). The worst case is about 10 minutes, plus one second of
+  extraction per message, plus reading, parsing and decoding.
 - `sync_start` returns after one short mutex section, before any network work. Its only
   synchronous errors are `VaultLocked`, `NoArchiveOpen`, `AccountNotFound` and
   `SyncAlreadyRunning`. The run itself happens on `tauri::async_runtime::spawn_blocking`
@@ -191,7 +215,7 @@ behalf of another task.
 - [x] 12. `messages:list-by-folder` -> `messages_list` (MAIL-65; paginated, see "Pagination contract")
 - [x] 13. `messages:get` -> `messages_get` (MAIL-65)
 - [x] 14. `messages:get-content` -> `messages_get_content` (MAIL-66)
-- [ ] 15. `messages:get-attachment` -> MAIL-78 (the content view lists attachments; the bytes are not served yet)
+- [x] 15. `messages:get-attachment` -> `messages_get_attachment` (MAIL-78; by attachment index, not by file name)
 - [x] 16. `messages:delete` -> `messages_delete` (MAIL-65)
 - [x] 17. `messages:delete-folder` -> `messages_delete_folder` (MAIL-65)
 - [x] 18. `search:query` -> `search_query` (MAIL-65; paginated, offset cursor)
@@ -251,6 +275,8 @@ New commands without a legacy channel: `archive_create`, `archive_open`, `vault_
 | `MessageNotFound` | `CoreError::MessageNotFound` |
 | `SessionUnavailable` | a poisoned session mutex, a failed `spawn_blocking` join |
 | `MessageUnparsable` | `CoreError::MessageUnparsable` |
+| `AttachmentNotFound` | `CoreError::AttachmentNotFound` |
+| `AttachmentTooLarge` | `CoreError::AttachmentTooLarge` |
 | `ReauthorizationRequired` | `CoreError::ReauthorizationRequired`: no stored token record, no refresh token, or the provider rejected the refresh token (`invalid_grant`) |
 | `OAuthFailed` | every `CoreError::OAuth` not listed below, including `TokenEndpointTimeout` and `BrowserLaunchFailed` |
 | `OAuthCancelled` | `OAuthError::AccessDenied`, `OAuthError::CallbackTimeout` |
@@ -370,6 +396,8 @@ A sync never holds the session mutex for its whole run.
 - Locking the vault (`vault_lock`, idle timeout, exit, a new archive open) revokes every
   lease first: it cancels the token, takes the gate and sets it `Revoked`, and only then
   releases the archive lock. The sync ends with `Cancelled { reason: "VaultLocked" }`.
+- The gate is held while a message is archived, attachment text extraction included, so a
+  lock can wait for the bounded extraction of one message (see `parse.md`, "`MimeAnalyzer`").
 - Lock order: the session mutex, then a gate. Never a gate, then the session mutex.
 - Destructive operations fail with `SyncInProgress` while a sync runs. `accounts_delete`,
   `folders_delete` and `messages_delete_folder` are refused only when the account that owns

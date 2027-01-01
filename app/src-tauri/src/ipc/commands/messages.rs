@@ -4,8 +4,8 @@ use tauri::State;
 use super::runtime::with_archive;
 use crate::ipc::IpcError;
 use crate::ipc::dto::{
-    FolderKey, MessageContentView, MessageCount, MessageCursor, MessageDetail, MessageKey,
-    MessageSummary,
+    AttachmentPayload, FolderKey, MessageContentView, MessageCount, MessageCursor, MessageDetail,
+    MessageKey, MessageSummary,
 };
 use crate::ipc::paging::{Page, PageRequest};
 
@@ -48,6 +48,22 @@ pub async fn messages_get_content(
     .await?;
     let view = content::message_content(raw).await?;
     Ok(view.into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn messages_get_attachment(
+    session: State<'_, SharedSession<SystemClock>>,
+    message_id: MessageKey,
+    index: u32,
+) -> Result<AttachmentPayload, IpcError> {
+    let raw = with_archive(&session, move |access| {
+        content::read_message(access, message_id.message_id())
+    })
+    .await?;
+    let index = usize::try_from(index).unwrap_or(usize::MAX);
+    let attachment = content::message_attachment(raw, index).await?;
+    Ok(attachment.into())
 }
 
 #[tauri::command]
