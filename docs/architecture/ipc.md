@@ -69,7 +69,13 @@ The only event. The UI listens with `events.syncProgressEvent.listen(...)` (wire
 - The enum uses `#[serde(tag = "code")]`, so the UI receives `{ code: "VaultLocked" }`.
 - `From<CoreError>`, `From<StoreError>` and `From<VaultError>` map errors to a code. Messages
   and details never cross the boundary.
-- The UI maps each code to a translated message.
+- The UI maps each code to a translated message. `errorMessage` in
+  `app/ui/src/i18n/errorMessage.ts` takes any rejection and returns the text for an
+  `InvalidInput` field or for another known code, and one generic text for everything else,
+  plain strings included.
+- The texts are in `app/ui/src/locales/<language>/errors.json`. The type check fails when a
+  code or field has no English text, and the locale parity test fails when Italian differs
+  in keys.
 
 A command resolves to `{ status: "ok"; data }` or `{ status: "error"; error }`. In Result mode
 the generated `typedError` rethrows only `Error` instances. Framework-level Tauri failures
@@ -234,7 +240,7 @@ behalf of another task.
 - [ ] 31. `settings:set` -> `settings_set` (MAIL-41)
 - [ ] 32. `app:quit` -> MAIL-42 (window close; `RunEvent::Exit` locks)
 - [ ] 33. `app:open-external` -> MAIL-45
-- [ ] 34. `app:read-guide` -> MAIL-44
+- [x] 34. `app:read-guide` -> bundled guide assets, no command (MAIL-44)
 - [ ] 35. `app:open-attachment` -> MAIL-45
 - [ ] 36. `app:save-attachment` -> MAIL-45
 - [ ] 37. `preview:open-window` -> MAIL-45
