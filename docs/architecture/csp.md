@@ -9,15 +9,15 @@ Both were checked at runtime on Windows (WebView2, Tauri 2.12) in MAIL-53.
 
 ## Result
 
-| Check                                | `pnpm tauri dev` (devUrl)      | release build (`tauri.localhost`)  |
-| ------------------------------------ | ------------------------------ | ---------------------------------- |
-| Window loads, `<main>` rendered      | yes                            | yes                                |
-| CSP applied to the document          | **no**                         | yes (response header)              |
-| CSP violation at load                | none (nothing enforced)        | none                               |
-| `vault_status` over IPC              | resolves (`locked: true`)      | resolves (`locked: true`)          |
-| Vite HMR websocket                   | connects (101)                 | not applicable                     |
-| Stylesheet                           | injected `<style>`, applied    | `<link>` to a bundled file, applied |
-| Inline script, remote `fetch`        | allowed                        | blocked                            |
+| Check                           | `pnpm tauri dev` (devUrl)   | release build (`tauri.localhost`)   |
+| ------------------------------- | --------------------------- | ----------------------------------- |
+| Window loads, `<main>` rendered | yes                         | yes                                 |
+| CSP applied to the document     | **no**                      | yes (response header)               |
+| CSP violation at load           | none (nothing enforced)     | none                                |
+| `vault_status` over IPC         | resolves (`locked: true`)   | resolves (`locked: true`)           |
+| Vite HMR websocket              | connects (101)              | not applicable                      |
+| Stylesheet                      | injected `<style>`, applied | `<link>` to a bundled file, applied |
+| Inline script, remote `fetch`   | allowed                     | blocked                             |
 
 `devCsp` is never enforced for a page served from `devUrl` on desktop: the document from
 Vite has no `Content-Security-Policy` header and no meta tag, and an inline script, a
@@ -52,7 +52,7 @@ List pages at `http://127.0.0.1:9222/json`, open the `webSocketDebuggerUrl` of t
 
 1. enable `Runtime`, `Log` and `Network`, then `Page.reload`;
 2. read `Log.entryAdded` for lines starting `Refused` or containing `violates the following
-   Content Security Policy`;
+Content Security Policy`;
 3. evaluate `window.__TAURI_INTERNALS__.invoke('vault_status')`;
 4. on a release build, read the `content-security-policy` header from
    `Network.responseReceived` of the document.
