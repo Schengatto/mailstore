@@ -57,6 +57,10 @@ const UNIT_ERRORS: [(IpcError, &str); 38] = [
     (IpcError::SyncInternal, "SyncInternal"),
 ];
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per error code keeps the match exhaustive"
+)]
 fn code_of(error: &IpcError) -> &'static str {
     match error {
         IpcError::VaultLocked => "VaultLocked",
@@ -212,6 +216,10 @@ fn core_errors_map_to_ipc_codes() {
     );
     assert_maps(CoreError::SyncAlreadyRunning, &IpcError::SyncAlreadyRunning);
     assert_maps(CoreError::SyncInProgress, &IpcError::SyncInProgress);
+}
+
+#[test]
+fn message_errors_map_to_ipc_codes() {
     assert_maps(CoreError::MessageUnparsable, &IpcError::MessageUnparsable);
     assert_maps(CoreError::AttachmentNotFound, &IpcError::AttachmentNotFound);
     assert_maps(CoreError::AttachmentTooLarge, &IpcError::AttachmentTooLarge);
