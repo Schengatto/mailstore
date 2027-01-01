@@ -1,4 +1,4 @@
-use std::fs;
+use std::fs::{self, File};
 
 use super::*;
 
@@ -44,6 +44,31 @@ fn copy_is_retried_when_the_source_changes_once() {
     .unwrap();
     assert_eq!(attempts, 2);
     assert_eq!(fs::read(snapshot.catalog_path()).unwrap(), b"db\0");
+}
+
+#[cfg(test)]
+fn overwrite_keeping_time(path: &Path, content: &[u8]) {
+    let modified = fs::metadata(path).unwrap().modified().unwrap();
+    fs::write(path, content).unwrap();
+    let file = File::options().write(true).open(path).unwrap();
+    file.set_modified(modified).unwrap();
+}
+
+#[test]
+fn rewritten_header_with_the_same_length_and_time_is_detected() {
+    for (name, rewritten) in [(CATALOG_FILE, b"DB".as_slice()), (WAL_FILE, b"WAL")] {
+        let source = source_with(b"db", b"wal");
+        let mut attempts = 0;
+        copy_until_stable(source.path(), || {
+            attempts += 1;
+            if attempts == 1 {
+                overwrite_keeping_time(&source.path().join(name), rewritten);
+            }
+            copy_catalog(source.path(), MAX_CATALOG_BYTES)
+        })
+        .unwrap();
+        assert_eq!(attempts, 2, "{name}");
+    }
 }
 
 #[test]

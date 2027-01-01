@@ -32,9 +32,9 @@ impl LegacyDataDir {
             return Ok(Vec::new());
         }
         let mut names = Vec::new();
-        for entry in fs::read_dir(archives)? {
-            let name = entry?.file_name().into_string().unwrap_or_default();
-            if is_archive_name(&name) && self.is_listable(&name)? {
+        for entry in fs::read_dir(archives)?.flatten() {
+            let name = entry.file_name().into_string().unwrap_or_default();
+            if is_archive_name(&name) && self.is_listable(&name) {
                 names.push(name);
             }
         }
@@ -66,12 +66,8 @@ impl LegacyDataDir {
         Ok(holds_catalog.then_some(archive))
     }
 
-    fn is_listable(&self, name: &str) -> Result<bool, LegacyError> {
-        match self.archive_dir(name) {
-            Ok(archive_dir) => Ok(archive_dir.is_some()),
-            Err(LegacyError::UnexpectedEntry) => Ok(false),
-            Err(error) => Err(error),
-        }
+    fn is_listable(&self, name: &str) -> bool {
+        matches!(self.archive_dir(name), Ok(Some(_)))
     }
 }
 

@@ -55,15 +55,13 @@ fn messages_are_read_with_addresses_and_attachment_flag() {
 }
 
 #[test]
-fn messages_keep_recipients_attachment_flag_and_blob_path() {
+fn messages_keep_recipients_attachment_flag_and_index_time() {
     let messages = open_default(&fixture("clean")).messages().unwrap();
     let report = &messages[1];
     assert_eq!(report.to_addrs, ["bob@example.org", "carol@example.net"]);
     assert_eq!(report.cc_addrs, ["dave@example.net"]);
     assert!(report.has_attachments);
     assert_eq!(report.indexed_at, 1_790_000_102);
-    let hex = report.content_hash.as_str();
-    assert_eq!(report.blob_path, format!("blobs/{}/{hex}.eml", &hex[..2]));
 }
 
 #[test]

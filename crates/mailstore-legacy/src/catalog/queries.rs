@@ -1,4 +1,5 @@
 use rusqlite::Row;
+use rusqlite::types::Value;
 
 use crate::content_hash::ContentHash;
 use crate::error::LegacyError;
@@ -13,12 +14,13 @@ const ACCOUNTS: &str = "SELECT id, provider_id, display_name, kind, host, port, 
 const FOLDERS: &str = "SELECT id, account_id, path, delimiter, uidvalidity, uidnext \
     FROM folders ORDER BY id";
 const MESSAGES: &str = "SELECT id, content_hash, message_id, subject, from_addr, to_addrs, \
-    cc_addrs, date_sent, size_bytes, has_attachments, blob_path, indexed_at \
+    cc_addrs, date_sent, size_bytes, has_attachments, indexed_at \
     FROM messages ORDER BY id";
 const PLACEMENTS: &str = "SELECT id, message_id, folder_id, imap_uid, imap_uidvalidity, flags, \
     fetched_at FROM message_placements ORDER BY id";
 const TOMBSTONES: &str = "SELECT content_hash, deleted_at FROM deleted_messages \
     ORDER BY content_hash";
+const MAX_REAL_SECONDS: f64 = 1e15;
 
 impl LegacyArchive {
     pub fn accounts(&self) -> Result<Vec<LegacyAccount>, LegacyError> {
@@ -64,7 +66,7 @@ fn account(row: &Row<'_>) -> Result<LegacyAccount, LegacyError> {
         port: ranged(row, "accounts", "port")?,
         use_ssl: row.get("use_ssl")?,
         username: row.get("username")?,
-        last_sync_at: row.get("last_sync_at")?,
+        last_sync_at: optional_seconds(row, "accounts", "last_sync_at")?,
     })
 }
 
@@ -88,10 +90,9 @@ fn message(row: &Row<'_>) -> Result<LegacyMessage, LegacyError> {
         from_addr: row.get("from_addr")?,
         to_addrs: string_list(row, "messages", "to_addrs")?,
         cc_addrs: string_list(row, "messages", "cc_addrs")?,
-        date_sent: row.get("date_sent")?,
+        date_sent: optional_seconds(row, "messages", "date_sent")?,
         size_bytes: ranged(row, "messages", "size_bytes")?,
         has_attachments: row.get("has_attachments")?,
-        blob_path: row.get("blob_path")?,
         indexed_at: row.get("indexed_at")?,
     })
 }
@@ -117,6 +118,21 @@ fn tombstone(row: &Row<'_>) -> Result<LegacyTombstone, LegacyError> {
 
 fn content_hash(row: &Row<'_>) -> Result<ContentHash, LegacyError> {
     ContentHash::parse(row.get::<_, String>("content_hash")?)
+}
+
+fn optional_seconds(
+    row: &Row<'_>,
+    table: &'static str,
+    column: &'static str,
+) -> Result<Option<i64>, LegacyError> {
+    match row.get::<_, Value>(column)? {
+        Value::Null => Ok(None),
+        Value::Integer(seconds) => Ok(Some(seconds)),
+        Value::Real(seconds) if seconds.abs() <= MAX_REAL_SECONDS => {
+            Ok(Some(seconds.floor() as i64))
+        }
+        _ => Err(LegacyError::ValueOutOfRange { table, column }),
+    }
 }
 
 fn ranged<T: TryFrom<i64>>(

@@ -8,6 +8,8 @@ use crate::error::LegacyError;
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
 #[cfg(windows)]
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+#[cfg(windows)]
+const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
 
 pub(crate) fn real_directory_exists(path: &Path) -> Result<bool, LegacyError> {
     Ok(checked_metadata(path, Metadata::is_dir)?.is_some())
@@ -62,7 +64,7 @@ fn open_without_following(path: &Path) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
     fs::OpenOptions::new()
         .read(true)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
         .open(path)
 }
 
@@ -97,3 +99,6 @@ fn is_refused_link(error: &io::Error) -> bool {
 fn is_refused_link(_error: &io::Error) -> bool {
     false
 }
+
+#[cfg(test)]
+mod tests;

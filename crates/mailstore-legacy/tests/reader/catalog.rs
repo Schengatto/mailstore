@@ -101,6 +101,41 @@ fn numbers_outside_their_range_are_refused() {
 }
 
 #[test]
+fn fractional_times_are_rounded_down() {
+    let data = copy_of("clean");
+    edit_catalog(
+        data.path(),
+        "UPDATE messages SET date_sent = 1789990100.75; \
+         UPDATE accounts SET last_sync_at = 1790000000.5",
+    );
+    let archive = open_default(data.path());
+    let messages = archive.messages().unwrap();
+    assert_eq!(messages[0].date_sent, Some(1_789_990_100));
+    let accounts = archive.accounts().unwrap();
+    assert_eq!(accounts[0].last_sync_at, Some(1_790_000_000));
+}
+
+#[test]
+fn times_that_are_not_numbers_are_refused() {
+    let data = copy_of("clean");
+    edit_catalog(
+        data.path(),
+        "UPDATE messages SET date_sent = 'soon'; UPDATE accounts SET last_sync_at = 1e300",
+    );
+    let archive = open_default(data.path());
+    let errors = [
+        archive.messages().unwrap_err(),
+        archive.accounts().unwrap_err(),
+    ];
+    for error in errors {
+        assert!(
+            matches!(error, LegacyError::ValueOutOfRange { .. }),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn invalid_content_hashes_are_refused_for_messages_and_tombstones() {
     let data = copy_of("clean");
     edit_catalog(

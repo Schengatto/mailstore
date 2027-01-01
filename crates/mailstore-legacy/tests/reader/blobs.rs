@@ -58,6 +58,6 @@ fn stored_blob_path_is_never_used_to_read() {
         "UPDATE messages SET blob_path = '../../elsewhere'",
     );
     let archive = open_default(data.path());
-    assert_eq!(archive.messages().unwrap()[0].blob_path, "../../elsewhere");
+    assert_eq!(archive.messages().unwrap().len(), 4);
     assert!(archive.read_message(&hash).is_ok());
 }

@@ -44,3 +44,6 @@ fn load(path: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, LegacyError> {
     let bytes = bytes.ok_or(LegacyError::CredentialsTooLarge)?;
     Ok(Some(Zeroizing::new(bytes)))
 }
+
+#[cfg(test)]
+mod tests;

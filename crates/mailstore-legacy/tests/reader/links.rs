@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 use mailstore_legacy::{LegacyDataDir, LegacyError};
@@ -82,16 +83,83 @@ fn special_entry_in_place_of_the_wal_or_credentials_is_refused() {
     assert!(matches!(credentials, Err(LegacyError::UnexpectedEntry)));
 }
 
+#[cfg(test)]
+fn replaced_with_file_link(file: &Path) -> bool {
+    let moved = file.with_extension("moved");
+    fs::rename(file, &moved).unwrap();
+    let is_linked = link_file(&moved, file);
+    if !is_linked {
+        let name = file.file_name().unwrap().to_string_lossy();
+        let notice = format!("SKIPPED: no privilege to create a file symlink for {name}");
+        writeln!(std::io::stderr(), "{notice}").unwrap();
+    }
+    is_linked
+}
+
 #[test]
-fn linked_source_file_is_refused_where_links_can_be_made() {
+fn linked_catalog_file_is_refused_or_skipped_without_symlink_privilege() {
     let data = copy_of("clean");
-    let file = data.path().join("credentials.json");
-    let moved = data.path().join("moved.json");
-    fs::rename(&file, &moved).unwrap();
-    if !link_file(&moved, &file) {
+    if !replaced_with_file_link(&default_archive_dir(data.path()).join("catalog.db")) {
+        return;
+    }
+    let data_dir = LegacyDataDir::open(data.path()).unwrap();
+    assert!(data_dir.archive_names().unwrap().is_empty());
+    let result = data_dir.open_archive("default");
+    assert!(matches!(result, Err(LegacyError::UnexpectedEntry)));
+}
+
+#[test]
+fn linked_wal_file_is_refused_or_skipped_without_symlink_privilege() {
+    let data = copy_of("wal");
+    if !replaced_with_file_link(&default_archive_dir(data.path()).join("catalog.db-wal")) {
+        return;
+    }
+    let data_dir = LegacyDataDir::open(data.path()).unwrap();
+    let result = data_dir.open_archive("default");
+    assert!(matches!(result, Err(LegacyError::UnexpectedEntry)));
+}
+
+#[test]
+fn linked_blob_file_is_refused_or_skipped_without_symlink_privilege() {
+    let data = copy_of("clean");
+    let archive = open_default(data.path());
+    let hash = archive.messages().unwrap().remove(0).content_hash;
+    let hex = hash.as_str();
+    let blobs = default_archive_dir(data.path()).join("blobs");
+    if !replaced_with_file_link(&blobs.join(&hex[..2]).join(format!("{hex}.eml"))) {
+        return;
+    }
+    let result = archive.read_message(&hash);
+    assert!(matches!(result, Err(LegacyError::UnexpectedEntry)));
+}
+
+#[test]
+fn linked_credentials_file_is_refused_or_skipped_without_symlink_privilege() {
+    let data = copy_of("clean");
+    if !replaced_with_file_link(&data.path().join("credentials.json")) {
         return;
     }
     let data_dir = LegacyDataDir::open(data.path()).unwrap();
     let result = data_dir.credentials(None);
     assert!(matches!(result, Err(LegacyError::UnexpectedEntry)));
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_archive_folder_is_skipped_by_the_listing() {
+    use std::os::unix::fs::PermissionsExt;
+    let data = copy_of("clean");
+    let archive = default_archive_dir(data.path());
+    let locked = archive.with_file_name("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::copy(archive.join("catalog.db"), locked.join("catalog.db")).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let is_enforced = fs::metadata(locked.join("catalog.db")).is_err();
+    let names = LegacyDataDir::open(data.path()).unwrap().archive_names();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+    if !is_enforced {
+        writeln!(std::io::stderr(), "SKIPPED: permissions are not enforced").unwrap();
+        return;
+    }
+    assert_eq!(names.unwrap(), ["default"]);
 }

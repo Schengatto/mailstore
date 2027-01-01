@@ -35,7 +35,6 @@ pub struct LegacyMessage {
     pub date_sent: Option<i64>,
     pub size_bytes: u64,
     pub has_attachments: bool,
-    pub blob_path: String,
     pub indexed_at: i64,
 }
 

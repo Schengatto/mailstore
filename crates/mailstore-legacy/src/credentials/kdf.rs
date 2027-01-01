@@ -7,6 +7,7 @@ const MAX_N: u32 = 1 << 20;
 const MAX_R: u32 = 32;
 const MAX_P: u32 = 16;
 const MAX_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_WORK: u64 = 1 << 23;
 
 #[derive(Debug)]
 pub(super) struct ScryptCost {
@@ -17,16 +18,12 @@ pub(super) struct ScryptCost {
 
 impl ScryptCost {
     pub(super) fn new(n: u32, r: u32, p: u32) -> Result<Self, LegacyError> {
-        let is_bounded = n.is_power_of_two()
-            && (2..=MAX_N).contains(&n)
-            && (1..=MAX_R).contains(&r)
-            && (1..=MAX_P).contains(&p)
-            && 128 * u64::from(n) * u64::from(r) <= MAX_MEMORY_BYTES;
-        let log_n = u8::try_from(n.trailing_zeros()).ok();
-        match log_n.filter(|_| is_bounded) {
-            Some(log_n) => Ok(Self { log_n, r, p }),
-            None => Err(LegacyError::ScryptParametersOutOfBounds),
+        if !is_within_bounds(n, r, p) {
+            return Err(LegacyError::ScryptParametersOutOfBounds);
         }
+        let log_n = u8::try_from(n.trailing_zeros())
+            .map_err(|_| LegacyError::ScryptParametersOutOfBounds)?;
+        Ok(Self { log_n, r, p })
     }
 
     pub(super) fn derive_key(
@@ -43,11 +40,19 @@ impl ScryptCost {
     }
 }
 
+fn is_within_bounds(n: u32, r: u32, p: u32) -> bool {
+    n.is_power_of_two()
+        && (2..=MAX_N).contains(&n)
+        && (1..=MAX_R).contains(&r)
+        && (1..=MAX_P).contains(&p)
+        && 128 * u64::from(n) * u64::from(r) <= MAX_MEMORY_BYTES
+        && u64::from(n) * u64::from(r) * u64::from(p) <= MAX_WORK
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[cfg(test)]
     fn is_rejected(n: u32, r: u32, p: u32) -> bool {
         matches!(
             ScryptCost::new(n, r, p),
@@ -60,7 +65,7 @@ mod tests {
         for (n, r, p) in [
             (1 << 17, 8, 1),
             (2, 1, 1),
-            (1 << 20, 2, 16),
+            (1 << 20, 2, 4),
             (1 << 16, 32, 1),
         ] {
             assert!(!is_rejected(n, r, p), "{n} {r} {p}");
@@ -90,5 +95,13 @@ mod tests {
         assert!(is_rejected(1 << 20, 32, 1));
         assert!(is_rejected(1 << 19, 8, 1));
         assert!(!is_rejected(1 << 18, 8, 1));
+    }
+
+    #[test]
+    fn work_over_the_cap_is_rejected() {
+        assert!(!is_rejected(1 << 17, 8, 8));
+        assert!(is_rejected(1 << 17, 8, 9));
+        assert!(is_rejected(1 << 20, 2, 5));
+        assert!(is_rejected(1 << 18, 8, 16));
     }
 }
