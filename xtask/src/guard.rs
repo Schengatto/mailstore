@@ -1,62 +1,31 @@
 use crate::config_mirror::{ESLINT_CONFIG, check_clippy_config, check_eslint_config};
 use crate::file_system::{read_text, rust_files_under, slash_path};
+use crate::guard_config::{SourceFacts, SourceGuardConfig, load_config, stale_entry_violations};
 use crate::guard_error::GuardError;
 use crate::release_versions::release_version_violations;
 use crate::rust_source::{code_line_count, comment_lines};
 use crate::thresholds::{CLEAN_CODE, Violation};
 use crate::workspace_members::member_manifest_violations;
-use serde_json::Value;
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 const SCANNED_DIRECTORIES: [&str; 3] = ["crates", "app/src-tauri", "xtask"];
-const GUARD_CONFIG: &str = "source-guard.json";
 const CLIPPY_CONFIG: &str = "clippy.toml";
-
-struct SourceGuardConfig {
-    comment_allowlist: HashSet<String>,
-    file_length_debt: HashSet<String>,
-}
 
 pub fn run_guard(repo_root: &Path) -> Result<Vec<Violation>, GuardError> {
     let config = load_config(repo_root)?;
     let mut violations = member_manifest_violations(repo_root)?;
     violations.extend(release_version_violations(repo_root)?);
     violations.extend(config_mirror_violations(repo_root)?);
+    let mut scanned = Vec::new();
     for directory in SCANNED_DIRECTORIES {
         for file in rust_files_under(repo_root, &repo_root.join(directory))? {
-            violations.extend(source_violations(repo_root, &file, &config)?);
+            let facts = read_facts(repo_root, &file)?;
+            violations.extend(source_violations(&facts, &config));
+            scanned.push(facts);
         }
     }
+    violations.extend(stale_entry_violations(&config, &scanned));
     Ok(violations)
-}
-
-fn load_config(repo_root: &Path) -> Result<SourceGuardConfig, GuardError> {
-    let path = repo_root.join(GUARD_CONFIG);
-    let json: Value =
-        serde_json::from_str(&read_text(&path)?).map_err(|source| GuardError::Json {
-            path: path.clone(),
-            source,
-        })?;
-    Ok(SourceGuardConfig {
-        comment_allowlist: string_set(&json, &path, "commentAllowlist")?,
-        file_length_debt: string_set(&json, &path, "fileLengthDebt")?,
-    })
-}
-
-fn string_set(json: &Value, path: &Path, key: &str) -> Result<HashSet<String>, GuardError> {
-    let items = json
-        .get(key)
-        .and_then(Value::as_array)
-        .ok_or_else(|| GuardError::MissingKey {
-            path: path.to_path_buf(),
-            key: key.to_owned(),
-        })?;
-    Ok(items
-        .iter()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect())
 }
 
 fn config_mirror_violations(repo_root: &Path) -> Result<Vec<Violation>, GuardError> {
@@ -73,31 +42,32 @@ fn config_mirror_violations(repo_root: &Path) -> Result<Vec<Violation>, GuardErr
     Ok(clippy.chain(eslint).collect())
 }
 
-fn source_violations(
-    repo_root: &Path,
-    file: &Path,
-    config: &SourceGuardConfig,
-) -> Result<Vec<Violation>, GuardError> {
+fn read_facts(repo_root: &Path, file: &Path) -> Result<SourceFacts, GuardError> {
     let source = read_text(file)?;
-    let path = slash_path(repo_root, file);
+    Ok(SourceFacts {
+        path: slash_path(repo_root, file),
+        comment_lines: comment_lines(&source),
+        code_lines: code_line_count(&source),
+    })
+}
+
+fn source_violations(facts: &SourceFacts, config: &SourceGuardConfig) -> Vec<Violation> {
     let mut violations = Vec::new();
-    if !config.comment_allowlist.contains(&path) {
-        for line in comment_lines(&source) {
-            violations.push(violation(
-                &path,
-                Some(line),
-                "comments are not allowed".to_owned(),
-            ));
+    if !config.comment_allowlist.contains(&facts.path) {
+        for line in &facts.comment_lines {
+            let message = "comments are not allowed".to_owned();
+            violations.push(violation(&facts.path, Some(*line), message));
         }
     }
-    if !is_exempt_from_file_length(&path, config) {
-        let code_lines = code_line_count(&source);
-        if code_lines > CLEAN_CODE.file_lines {
-            let message = format!("{code_lines} code lines, limit {}", CLEAN_CODE.file_lines);
-            violations.push(violation(&path, None, message));
-        }
+    let exempt = is_exempt_from_file_length(&facts.path, config);
+    if !exempt && facts.code_lines > CLEAN_CODE.file_lines {
+        let message = format!(
+            "{} code lines, limit {}",
+            facts.code_lines, CLEAN_CODE.file_lines
+        );
+        violations.push(violation(&facts.path, None, message));
     }
-    Ok(violations)
+    violations
 }
 
 fn is_exempt_from_file_length(path: &str, config: &SourceGuardConfig) -> bool {
@@ -115,6 +85,7 @@ fn violation(path: &str, line: Option<usize>, message: String) -> Violation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::guard_config::GUARD_CONFIG;
     use crate::release_fixtures::write_aligned_release_files;
     use crate::temp_tree::TempTree;
 
@@ -198,6 +169,41 @@ mod tests {
         let violations = run_guard(tree.root()).unwrap();
         assert_eq!(violations.len(), 1);
         assert_eq!(violations[0].line, Some(182));
+    }
+
+    #[test]
+    fn exempts_nested_files_of_a_tests_directory() {
+        let tree = repo("guard-tests-nested");
+        tree.write("crates/a/tests/common/long.rs", &long_source());
+        assert!(run_guard(tree.root()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn accepts_file_of_exactly_180_code_lines() {
+        let tree = repo("guard-at-limit");
+        tree.write("crates/a/src/lib.rs", &"let x = 1;\n".repeat(180));
+        assert!(run_guard(tree.root()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn reports_stale_allowlist_and_debt_entries() {
+        let tree = repo_with_guard_config(
+            "guard-stale",
+            "{\"commentAllowlist\":[\"crates/a/src/lib.rs\"],\"fileLengthDebt\":[\"crates/a/src/gone.rs\"]}",
+        );
+        tree.write("crates/a/src/lib.rs", "pub fn a() {}\n");
+        let messages: Vec<String> = run_guard(tree.root())
+            .unwrap()
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            messages,
+            vec![
+                "source-guard.json: stale commentAllowlist entry crates/a/src/lib.rs: it holds no comments",
+                "source-guard.json: stale fileLengthDebt entry crates/a/src/gone.rs: it matches no scanned Rust file",
+            ]
+        );
     }
 
     #[test]

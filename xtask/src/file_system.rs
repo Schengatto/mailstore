@@ -90,6 +90,12 @@ mod tests {
     }
 
     #[test]
+    fn replaces_backslashes_on_every_platform() {
+        let path = Path::new("repo/crates\\a\\lib.rs");
+        assert_eq!(slash_path(Path::new("repo"), path), "crates/a/lib.rs");
+    }
+
+    #[test]
     fn lists_rust_files_and_skips_ignored_directories() {
         let tree = TempTree::new("file-system-skip");
         tree.write("crates/a/Cargo.toml", "");

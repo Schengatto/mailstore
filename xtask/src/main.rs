@@ -1,33 +1,11 @@
 use std::process::ExitCode;
-use xtask::run_guard;
-
-const USAGE: &str = "usage: cargo guard";
+use xtask::run_cli;
 
 fn main() -> ExitCode {
-    match std::env::args().nth(1).as_deref() {
-        Some("guard") => guard_command(),
-        _ => {
-            eprintln!("{USAGE}");
-            ExitCode::from(2)
-        }
-    }
-}
-
-fn guard_command() -> ExitCode {
-    let outcome = std::env::current_dir()
-        .map_err(|error| error.to_string())
-        .and_then(|root| run_guard(&root).map_err(|error| error.to_string()));
-    match outcome {
-        Ok(violations) if violations.is_empty() => ExitCode::SUCCESS,
-        Ok(violations) => {
-            for violation in &violations {
-                eprintln!("{violation}");
-            }
-            ExitCode::from(1)
-        }
-        Err(message) => {
-            eprintln!("guard failed: {message}");
-            ExitCode::from(2)
-        }
-    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Ok(start_directory) = std::env::current_dir() else {
+        eprintln!("guard failed: cannot read the current directory");
+        return ExitCode::from(xtask::cli::EXIT_FAILURE);
+    };
+    ExitCode::from(run_cli(&args, &start_directory, &mut std::io::stderr()))
 }
