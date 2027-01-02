@@ -19,6 +19,7 @@ session.
 - **Provider catalog**: `docs/architecture/provider-catalog.md`.
 - **Parse**: `docs/architecture/parse.md`.
 - **OAuth**: `docs/architecture/oauth.md`.
+- **Legacy reader**: `docs/architecture/legacy-reader.md`.
 - **Legacy app**: `Schengatto/mailstore-linux` (Electron). Read it for behaviour to port;
   never copy its Italian identifiers or comments.
 
