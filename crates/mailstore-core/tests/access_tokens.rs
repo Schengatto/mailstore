@@ -388,7 +388,8 @@ fn switch_to_second_archive(fixture: &Fixture) -> TempDir {
     let (prepared, _code) = create_archive(second_root.path(), Protection::Plaintext);
     let mut session = fixture.session.lock().unwrap();
     session.lock().unwrap();
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     second_root
 }
 

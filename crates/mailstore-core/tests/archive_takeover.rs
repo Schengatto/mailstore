@@ -62,7 +62,8 @@ fn stale_foreign_lock_is_taken_over_with_the_noted_holder() {
     let prepared = open_with_takeover(root.path(), noted.as_ref()).unwrap();
 
     assert!(!lock_text(root.path()).contains(FOREIGN_TOKEN));
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     assert!(session.archive().unwrap().ensure_writable().is_ok());
 }
 
@@ -110,7 +111,8 @@ fn installing_an_archive_discards_the_noted_holder() {
     session.note_in_use(root.path(), holder);
 
     let (prepared, _code) = create_archive(fresh_root.path(), Protection::Plaintext);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
 
     assert!(session.takeover_holder(root.path()).is_none());
 }
@@ -121,7 +123,8 @@ fn lock_replaced_by_a_foreign_owner_stops_being_writable_and_blocks_vacuum() {
     let scratch = TempDir::new().unwrap();
     let (mut session, _clock) = fake_clock_session(scratch.path());
     let (prepared, _code) = create_archive(root.path(), Protection::Plaintext);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     write_foreign_lock(root.path(), now_ms());
 
     let deadline = Instant::now() + LOCK_LOST_DEADLINE;

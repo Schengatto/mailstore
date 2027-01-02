@@ -190,7 +190,8 @@ fn lock_removes_the_lock_file_and_keeps_the_remembered_archive() {
     let scratch = TempDir::new().unwrap();
     let (mut session, _clock) = fake_clock_session(scratch.path());
     let (prepared, _code) = create_encrypted(root.path());
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
 
     session.lock().unwrap();
 
@@ -210,17 +211,18 @@ fn reopen_through_the_remembered_archive() {
     let scratch = TempDir::new().unwrap();
     let (mut session, _clock) = fake_clock_session(scratch.path());
     let (prepared, _code) = create_encrypted(root.path());
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     session.lock().unwrap();
     let remembered_root = session.remembered().unwrap().root().to_path_buf();
 
-    session.begin_open().unwrap();
+    let ticket = session.begin_open().unwrap();
     let reopened = open_from(
         RootSource::Resolved(&remembered_root),
         OpenCredential::Password(&password()),
     )
     .unwrap();
-    session.install(reopened);
+    session.install(ticket, reopened).unwrap();
 
     let access = session.archive().unwrap();
     assert_eq!(access.root(), resolve_archive_root(root.path()).unwrap());
@@ -235,7 +237,8 @@ fn begin_open_releases_the_current_archive_so_the_same_root_reopens() {
     let scratch = TempDir::new().unwrap();
     let (mut session, _clock) = fake_clock_session(scratch.path());
     let (prepared, _code) = create_archive(root.path(), Protection::Plaintext);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
 
     session.begin_open().unwrap();
 
@@ -249,7 +252,8 @@ fn idle_timeout_releases_the_lock() {
     let scratch = TempDir::new().unwrap();
     let (mut session, clock) = fake_clock_session(scratch.path());
     let (prepared, _code) = create_archive(root.path(), Protection::Plaintext);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     session.set_idle_timeout(IdleTimeout::After(Duration::from_secs(60)));
 
     clock.advance(Duration::from_secs(60));
@@ -295,11 +299,87 @@ fn installing_over_an_open_archive_releases_its_lock() {
     let scratch = TempDir::new().unwrap();
     let (mut session, _clock) = fake_clock_session(scratch.path());
     let (first, _code) = create_archive(first_root.path(), Protection::Plaintext);
-    session.install(first);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, first).unwrap();
 
     let (second, _code) = create_archive(second_root.path(), Protection::Plaintext);
-    session.install(second);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, second).unwrap();
 
     assert!(!lock_file_exists(first_root.path()));
     assert!(lock_file_exists(second_root.path()));
+}
+
+#[test]
+fn lock_during_an_open_leaves_the_session_locked_and_releases_the_archive() {
+    let root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _clock) = fake_clock_session(scratch.path());
+    let ticket = session.begin_open().unwrap();
+    let (prepared, _code) = create_archive(root.path(), Protection::Plaintext);
+
+    session.lock().unwrap();
+    let result = session.install(ticket, prepared);
+
+    assert!(matches!(result, Err(CoreError::VaultLocked)));
+    assert!(session.is_locked());
+    assert!(matches!(session.archive(), Err(CoreError::VaultLocked)));
+    assert!(session.remembered().is_none());
+    assert!(!lock_file_exists(root.path()));
+}
+
+#[test]
+fn lock_during_an_open_of_a_running_session_keeps_it_locked() {
+    let first_root = TempDir::new().unwrap();
+    let second_root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _clock) = fake_clock_session(scratch.path());
+    let (first, _code) = create_archive(first_root.path(), Protection::Plaintext);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, first).unwrap();
+    let ticket = session.begin_open().unwrap();
+    let (second, _code) = create_archive(second_root.path(), Protection::Plaintext);
+
+    session.lock().unwrap();
+
+    assert!(session.install(ticket, second).is_err());
+    assert!(session.is_locked());
+}
+
+#[test]
+fn an_older_open_is_refused_when_a_newer_one_began() {
+    let older_root = TempDir::new().unwrap();
+    let newer_root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _clock) = fake_clock_session(scratch.path());
+    let older_ticket = session.begin_open().unwrap();
+    let (older, _code) = create_archive(older_root.path(), Protection::Plaintext);
+    let newer_ticket = session.begin_open().unwrap();
+    let (newer, _code) = create_archive(newer_root.path(), Protection::Plaintext);
+
+    assert!(matches!(
+        session.install(older_ticket, older),
+        Err(CoreError::VaultLocked)
+    ));
+    session.install(newer_ticket, newer).unwrap();
+
+    assert_eq!(
+        session.archive().unwrap().root(),
+        resolve_archive_root(newer_root.path()).unwrap()
+    );
+    assert!(!lock_file_exists(older_root.path()));
+}
+
+#[test]
+fn a_fresh_ticket_installs_after_an_earlier_lock() {
+    let root = TempDir::new().unwrap();
+    let scratch = TempDir::new().unwrap();
+    let (mut session, _clock) = fake_clock_session(scratch.path());
+    session.lock().unwrap();
+    let ticket = session.begin_open().unwrap();
+    let (prepared, _code) = create_archive(root.path(), Protection::Plaintext);
+
+    session.install(ticket, prepared).unwrap();
+
+    assert!(!session.is_locked());
 }

@@ -14,6 +14,13 @@ mod state;
 mod sync_events;
 
 const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(5);
+const STALE_TEMP_GRACE: Duration = Duration::from_secs(60);
+
+fn sweep_stale_attachments() {
+    if let Err(error) = TempAttachments::sweep_stale(&std::env::temp_dir(), STALE_TEMP_GRACE) {
+        eprintln!("could not remove stale temporary attachments: {error}");
+    }
+}
 
 fn new_shared_session() -> Result<SharedSession<SystemClock>, CoreError> {
     let attachments = TempAttachments::in_os_temp_dir()?;
@@ -36,6 +43,7 @@ fn lock_on_exit(session: &SharedSession<SystemClock>, event: &RunEvent) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    sweep_stale_attachments();
     let session = new_shared_session()
         .unwrap_or_else(|error| exit_with_error("error while preparing MailStore", error));
     if let Err(error) = spawn_idle_watchdog(&session, IDLE_CHECK_INTERVAL) {

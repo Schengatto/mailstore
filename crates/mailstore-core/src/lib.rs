@@ -56,7 +56,7 @@ pub use open_archive::{
 };
 pub use paging::{DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT, Page, PageRequest, page_limit};
 pub use remote::RemoteServices;
-pub use session::VaultSession;
+pub use session::{OpenTicket, VaultSession};
 pub use sync::{
     CancelReason, LeaseGuard, LeaseId, LeaseState, PreparedSync, SyncAccount, SyncContext, SyncJob,
     SyncLease, SyncRunOutcome, SyncSummary, cancel_sync, prepare_sync, run_sync,

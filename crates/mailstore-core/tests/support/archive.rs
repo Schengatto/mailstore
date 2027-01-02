@@ -78,7 +78,8 @@ pub fn installed_session(
 ) -> VaultSession<FakeClock> {
     let (prepared, _code) = create_archive(root, protection);
     let (mut session, _clock) = fake_clock_session(scratch);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     session
 }
 
