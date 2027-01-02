@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use mailstore_core::{
-    CoreError, InputField, LockHolder, LockOwner, OpenRequest, PreparedArchive, RootSource,
+    CoreError, InputField, LockHolder, LockOwner, OpenRequest, OpenTicket, PreparedArchive,
+    RootSource,
 };
 use mailstore_store::StoreError;
 
@@ -21,7 +22,7 @@ pub fn open_and_install(
     attempt: &OpenAttempt<'_>,
 ) -> Result<VaultStatus, IpcError> {
     let root = attempt.root.resolve()?;
-    let takeover = begin_open(session, &root, attempt.confirm_takeover)?;
+    let (ticket, takeover) = begin_open(session, &root, attempt.confirm_takeover)?;
     let request = OpenRequest {
         root: RootSource::Resolved(&root),
         owner: attempt.owner,
@@ -29,7 +30,7 @@ pub fn open_and_install(
         takeover: takeover.as_ref(),
     };
     match PreparedArchive::open(request) {
-        Ok(prepared) => install(session, prepared),
+        Ok(prepared) => install(session, ticket, prepared),
         Err(error) => Err(remember_holder_and_convert(session, &root, error)),
     }
 }
@@ -46,7 +47,7 @@ fn begin_open(
     session: &Session,
     root: &Path,
     confirm_takeover: bool,
-) -> Result<Option<LockHolder>, IpcError> {
+) -> Result<(OpenTicket, Option<LockHolder>), IpcError> {
     let mut guard = lock_session(session)?;
     let takeover = if confirm_takeover {
         let holder = guard
@@ -56,13 +57,17 @@ fn begin_open(
     } else {
         None
     };
-    guard.begin_open()?;
-    Ok(takeover)
+    let ticket = guard.begin_open()?;
+    Ok((ticket, takeover))
 }
 
-fn install(session: &Session, prepared: PreparedArchive) -> Result<VaultStatus, IpcError> {
+fn install(
+    session: &Session,
+    ticket: OpenTicket,
+    prepared: PreparedArchive,
+) -> Result<VaultStatus, IpcError> {
     let mut guard = lock_session(session)?;
-    guard.install(prepared);
+    guard.install(ticket, prepared)?;
     Ok(VaultStatus::of(&guard))
 }
 

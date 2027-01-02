@@ -357,7 +357,8 @@ fn switch_to_second_archive(session: &SharedSession<FakeClock>, second_root: &Pa
     let (prepared, _code) = create_archive(second_root, Protection::Plaintext);
     let mut session = session.lock().unwrap();
     session.lock().unwrap();
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
 }
 
 #[cfg(test)]

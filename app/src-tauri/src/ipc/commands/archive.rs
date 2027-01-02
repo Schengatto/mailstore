@@ -27,10 +27,10 @@ pub async fn archive_create(
     blocking(move || {
         let protection = protection.into_parsed()?;
         let root = PathBuf::from(root);
-        lock_session(&session)?.begin_open()?;
+        let ticket = lock_session(&session)?.begin_open()?;
         let (prepared, recovery_code) =
             PreparedArchive::create(&root, owner, protection.as_core())?;
-        lock_session(&session)?.install(prepared);
+        lock_session(&session)?.install(ticket, prepared)?;
         Ok(CreatedArchive {
             recovery_code: recovery_code.map(|code| code.to_printable().expose_secret().to_owned()),
         })

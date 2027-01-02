@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime};
 
 use mailstore_vault::{Credential, VaultHeader};
 
@@ -21,7 +21,13 @@ enum SessionState {
         vault: UnlockedVault,
         archive: Option<OpenArchive>,
         last_activity: Instant,
+        last_activity_wall: SystemTime,
     },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct OpenTicket {
+    generation: u64,
 }
 
 pub struct VaultSession<C: Clock> {
@@ -32,6 +38,7 @@ pub struct VaultSession<C: Clock> {
     remembered: Option<RememberedArchive>,
     pending_takeover: Option<PendingTakeover>,
     next_lease_id: u64,
+    generation: u64,
 }
 
 fn release_archive(state: SessionState) -> Result<(), CoreError> {
@@ -52,6 +59,7 @@ impl<C: Clock> VaultSession<C> {
             remembered: None,
             pending_takeover: None,
             next_lease_id: 0,
+            generation: 0,
         }
     }
 
@@ -89,10 +97,12 @@ impl<C: Clock> VaultSession<C> {
             vault,
             archive,
             last_activity: self.clock.now(),
+            last_activity_wall: self.clock.wall(),
         };
     }
 
     pub fn lock(&mut self) -> Result<(), CoreError> {
+        self.generation = self.generation.wrapping_add(1);
         let previous = std::mem::replace(&mut self.state, SessionState::Locked);
         let released = release_archive(previous);
         let cleared = self.temp_attachments.clear();
@@ -102,30 +112,50 @@ impl<C: Clock> VaultSession<C> {
     }
 
     pub fn enforce_idle_timeout(&mut self) -> Result<bool, CoreError> {
-        let SessionState::Unlocked { last_activity, .. } = &self.state else {
-            return Ok(false);
-        };
-        let idle_for = self.clock.now().saturating_duration_since(*last_activity);
-        if !self.idle_timeout.has_expired(idle_for) {
+        if !self.idle_timeout.has_expired(self.idle_for()) {
             return Ok(false);
         }
         let _ = self.lock();
         Ok(true)
     }
 
+    fn idle_for(&self) -> Duration {
+        let SessionState::Unlocked {
+            last_activity,
+            last_activity_wall,
+            ..
+        } = &self.state
+        else {
+            return Duration::ZERO;
+        };
+        let monotonic = self.clock.now().saturating_duration_since(*last_activity);
+        let wall = self
+            .clock
+            .wall()
+            .duration_since(*last_activity_wall)
+            .unwrap_or_default();
+        monotonic.max(wall)
+    }
+
+    pub(crate) fn record_activity_now(&mut self) {
+        let (now, wall) = (self.clock.now(), self.clock.wall());
+        if let SessionState::Unlocked {
+            last_activity,
+            last_activity_wall,
+            ..
+        } = &mut self.state
+        {
+            *last_activity = now;
+            *last_activity_wall = wall;
+        }
+    }
+
     pub fn unlocked(&mut self) -> Result<&UnlockedVault, CoreError> {
         self.enforce_idle_timeout()?;
-        let now = self.clock.now();
-        match &mut self.state {
+        self.record_activity_now();
+        match &self.state {
             SessionState::Locked => Err(CoreError::VaultLocked),
-            SessionState::Unlocked {
-                vault,
-                last_activity,
-                ..
-            } => {
-                *last_activity = now;
-                Ok(vault)
-            }
+            SessionState::Unlocked { vault, .. } => Ok(vault),
         }
     }
 

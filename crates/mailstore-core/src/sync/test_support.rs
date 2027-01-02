@@ -63,6 +63,7 @@ pub(super) fn installed_session(
     let (prepared, _code) = PreparedArchive::create(root, owner, Protection::Plaintext).unwrap();
     let attachments = TempAttachments::new(scratch.join("attachments"));
     let mut session = VaultSession::new(clock.clone(), IdleTimeout::After(idle_limit), attachments);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     session
 }

@@ -158,7 +158,8 @@ fn stale_end_sync_keeps_new_lease() {
     session.lock().unwrap();
     let new_root = TempDir::new().unwrap();
     let (prepared, _code) = create_archive(new_root.path(), Protection::Plaintext);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     let new_account = create_account(&session.archive().unwrap(), "first@example.test");
     let new_lease = session.begin_sync(new_account).unwrap();
 

@@ -8,7 +8,7 @@ mod support {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
+    use std::time::{Duration, Instant, SystemTime};
 
     use mailstore_core::{Clock, IdleTimeout, TempAttachments, VaultSession};
     use mailstore_vault::create_plaintext_vault;
@@ -18,17 +18,31 @@ mod support {
     #[derive(Clone)]
     pub struct FakeClock {
         now: Arc<Mutex<Instant>>,
+        wall: Arc<Mutex<SystemTime>>,
     }
 
     impl FakeClock {
         pub fn advance(&self, duration: Duration) {
             *self.now.lock().unwrap() += duration;
+            *self.wall.lock().unwrap() += duration;
+        }
+
+        pub fn suspend(&self, duration: Duration) {
+            *self.wall.lock().unwrap() += duration;
+        }
+
+        pub fn jump_wall_back(&self, duration: Duration) {
+            *self.wall.lock().unwrap() -= duration;
         }
     }
 
     impl Clock for FakeClock {
         fn now(&self) -> Instant {
             *self.now.lock().unwrap()
+        }
+
+        fn wall(&self) -> SystemTime {
+            *self.wall.lock().unwrap()
         }
     }
 
@@ -43,6 +57,7 @@ mod support {
     pub fn unlocked_session(idle_timeout: IdleTimeout) -> (VaultSession<FakeClock>, FakeClock) {
         let clock = FakeClock {
             now: Arc::new(Mutex::new(Instant::now())),
+            wall: Arc::new(Mutex::new(SystemTime::now())),
         };
         let attachments = TempAttachments::new(unique_directory());
         let mut session = VaultSession::new(clock.clone(), idle_timeout, attachments);
@@ -130,5 +145,51 @@ fn shorter_timeout_applies_to_the_running_session() {
     clock.advance(minutes(2));
 
     assert_eq!(session.idle_timeout(), IdleTimeout::After(minutes(1)));
+    assert!(session.enforce_idle_timeout().unwrap());
+}
+
+#[test]
+fn suspend_gap_counts_towards_the_idle_timeout() {
+    let (mut session, clock) = unlocked_session(TEN_MINUTES);
+    let path = write_temp_attachment(&mut session);
+
+    clock.advance(minutes(1));
+    clock.suspend(minutes(9));
+
+    assert!(session.enforce_idle_timeout().unwrap());
+    assert!(session.is_locked());
+    assert!(!path.exists());
+}
+
+#[test]
+fn short_suspend_gap_keeps_the_session_unlocked() {
+    let (mut session, clock) = unlocked_session(TEN_MINUTES);
+
+    clock.advance(minutes(1));
+    clock.suspend(minutes(8));
+
+    assert!(!session.enforce_idle_timeout().unwrap());
+    assert!(session.unlocked().is_ok());
+}
+
+#[test]
+fn activity_after_a_suspend_gap_restarts_the_timer() {
+    let (mut session, clock) = unlocked_session(TEN_MINUTES);
+
+    clock.suspend(minutes(9));
+    session.record_activity().unwrap();
+    clock.advance(minutes(9));
+
+    assert!(!session.enforce_idle_timeout().unwrap());
+}
+
+#[test]
+fn wall_clock_moving_backwards_does_not_lock_or_extend_the_timeout() {
+    let (mut session, clock) = unlocked_session(TEN_MINUTES);
+
+    clock.jump_wall_back(minutes(30));
+    assert!(!session.enforce_idle_timeout().unwrap());
+
+    clock.advance(minutes(10));
     assert!(session.enforce_idle_timeout().unwrap());
 }

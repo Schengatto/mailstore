@@ -38,7 +38,8 @@ fn encrypted_session(root: &Path, scratch: &Path) -> (VaultSession<FakeClock>, R
     let password = old_password();
     let (prepared, code) = create_archive(root, Protection::Password(&password, TEST_PARAMS));
     let (mut session, _clock) = fake_clock_session(scratch);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
     (session, code.unwrap())
 }
 
@@ -134,7 +135,8 @@ fn plaintext_archive_cannot_change_password() {
     let scratch = TempDir::new().unwrap();
     let (mut session, _clock) = fake_clock_session(scratch.path());
     let (prepared, _code) = create_archive(root.path(), Protection::Plaintext);
-    session.install(prepared);
+    let ticket = session.begin_open().unwrap();
+    session.install(ticket, prepared).unwrap();
 
     let outcome = change_password(
         &mut session,
