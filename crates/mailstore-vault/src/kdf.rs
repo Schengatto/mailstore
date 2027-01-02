@@ -1,12 +1,13 @@
 use std::time::{Duration, Instant};
 
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 use secrecy::{ExposeSecret, SecretBox, SecretString};
 use serde::{Deserialize, Serialize};
-use unicode_normalization::UnicodeNormalization;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::VaultError;
+use crate::nfc_text::nfc_normalized;
+use crate::secret_bytes::init_secret_bytes;
 
 const KEK_LENGTH: usize = 32;
 const TARGET_MILLIS: u128 = 1000;
@@ -68,7 +69,23 @@ pub(crate) fn derive_password_kek(
     params: &Argon2idParams,
 ) -> Result<SecretBox<[u8; KEK_LENGTH]>, VaultError> {
     params.validate()?;
-    let normalized = Zeroizing::new(password.expose_secret().nfc().collect::<String>());
+    let normalized = nfc_normalized(password.expose_secret());
+    let argon2 = build_argon2(params)?;
+    let mut work_area = allocate_work_area(argon2.params().block_count())?;
+    init_secret_bytes(|kek| {
+        hash_into_kek(
+            &argon2,
+            &HashInput {
+                password: normalized.as_bytes(),
+                salt,
+            },
+            kek,
+            &mut work_area,
+        )
+    })
+}
+
+fn build_argon2(params: &Argon2idParams) -> Result<Argon2<'static>, VaultError> {
     let argon2_params = Params::new(
         params.memory_kib,
         params.iterations,
@@ -76,12 +93,37 @@ pub(crate) fn derive_password_kek(
         Some(KEK_LENGTH),
     )
     .map_err(|_| VaultError::KeyDerivation)?;
-    let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon2_params);
-    let mut kek = Box::new([0u8; KEK_LENGTH]);
-    argon2
-        .hash_password_into(normalized.as_bytes(), salt, kek.as_mut_slice())
+    Ok(Argon2::new(
+        Algorithm::Argon2id,
+        Version::V0x13,
+        argon2_params,
+    ))
+}
+
+fn allocate_work_area(block_count: usize) -> Result<Zeroizing<Vec<Block>>, VaultError> {
+    let mut blocks = Zeroizing::new(Vec::new());
+    blocks
+        .try_reserve_exact(block_count)
         .map_err(|_| VaultError::KeyDerivation)?;
-    Ok(SecretBox::new(kek))
+    blocks.resize(block_count, Block::new());
+    Ok(blocks)
+}
+
+struct HashInput<'a> {
+    password: &'a [u8],
+    salt: &'a [u8],
+}
+
+fn hash_into_kek(
+    argon2: &Argon2<'_>,
+    input: &HashInput<'_>,
+    kek: &mut [u8; KEK_LENGTH],
+    work_area: &mut [Block],
+) -> Result<(), VaultError> {
+    let outcome =
+        argon2.hash_password_into_with_memory(input.password, input.salt, kek, &mut *work_area);
+    work_area.iter_mut().for_each(Zeroize::zeroize);
+    outcome.map_err(|_| VaultError::KeyDerivation)
 }
 
 #[cfg(test)]
@@ -121,6 +163,84 @@ mod tests {
             kek_bytes("caf\u{e9}", &[3; 16]).unwrap(),
             kek_bytes("cafe\u{301}", &[3; 16]).unwrap()
         );
+    }
+
+    fn dirty_work_area(block_count: usize) -> Vec<Block> {
+        let mut block = Block::new();
+        block.as_mut().fill(u64::MAX);
+        vec![block; block_count]
+    }
+
+    fn is_wiped(work_area: &[Block]) -> bool {
+        work_area
+            .iter()
+            .all(|block| block.as_ref().iter().all(|word| *word == 0))
+    }
+
+    #[test]
+    fn work_area_is_wiped_after_a_successful_derivation() {
+        let argon2 = build_argon2(&FAST_PARAMS).unwrap();
+        let mut work_area = dirty_work_area(argon2.params().block_count());
+        let mut kek = [0u8; KEK_LENGTH];
+        hash_into_kek(
+            &argon2,
+            &HashInput {
+                password: b"secret",
+                salt: &[1; 16],
+            },
+            &mut kek,
+            &mut work_area,
+        )
+        .unwrap();
+        assert!(is_wiped(&work_area));
+        assert_ne!(kek, [0u8; KEK_LENGTH]);
+    }
+
+    #[test]
+    fn work_area_is_wiped_after_a_failed_derivation() {
+        let argon2 = build_argon2(&FAST_PARAMS).unwrap();
+        let mut work_area = dirty_work_area(argon2.params().block_count());
+        let mut kek = [0u8; KEK_LENGTH];
+        let result = hash_into_kek(
+            &argon2,
+            &HashInput {
+                password: b"secret",
+                salt: &[1; 4],
+            },
+            &mut kek,
+            &mut work_area,
+        );
+        assert!(matches!(result, Err(VaultError::KeyDerivation)));
+        assert!(is_wiped(&work_area));
+    }
+
+    #[test]
+    fn caller_provided_work_area_gives_the_same_key_as_the_allocating_call() {
+        let argon2 = build_argon2(&FAST_PARAMS).unwrap();
+        let mut work_area = dirty_work_area(argon2.params().block_count());
+        let mut with_area = [0u8; KEK_LENGTH];
+        hash_into_kek(
+            &argon2,
+            &HashInput {
+                password: b"secret",
+                salt: &[3; 16],
+            },
+            &mut with_area,
+            &mut work_area,
+        )
+        .unwrap();
+        let mut allocating = [0u8; KEK_LENGTH];
+        argon2
+            .hash_password_into(b"secret", &[3; 16], &mut allocating)
+            .unwrap();
+        assert_eq!(with_area, allocating);
+    }
+
+    #[test]
+    fn allocated_work_area_matches_the_block_count() {
+        let work_area = allocate_work_area(8).unwrap();
+        assert_eq!(work_area.len(), 8);
+        assert!(is_wiped(&work_area));
     }
 
     #[test]

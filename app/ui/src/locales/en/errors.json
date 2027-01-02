@@ -16,6 +16,8 @@
     "AttachmentTooLarge": "This attachment is larger than 100 MB and cannot be opened here. Download it from your email account instead.",
     "ArchiveUnavailable": "The archive folder cannot be reached. Check that the drive is connected, then try again.",
     "ArchiveNotEmpty": "This folder already holds an archive or part of one. Choose another folder, or open that archive.",
+    "EncryptionDowngradeBlocked": "This archive was recorded as encrypted on this computer, but its header now says it is not, so MailStore opened nothing and wrote nothing to it. The folder may have been tampered with or replaced. Restore a backup of the archive folder.",
+    "KnownArchivesUnavailable": "MailStore could not read or update its record of encrypted archives on this computer, so it did not open or create the archive. Check the free space and the permissions of the MailStore data folder. If the file known-archives.json in that folder is damaged, close MailStore and delete it, then try again.",
     "ArchiveNotFound": "No complete archive was found in this folder. Choose another folder or create a new archive. If you expected an archive here, it may be incomplete: restore a backup.",
     "ArchiveInUse": "Another MailStore session holds this archive, or did not close it properly. Close it wherever it is open; if it is not open anywhere, wait a few minutes, try again and take it over if MailStore offers to.",
     "ArchiveLockLost": "MailStore no longer has control of this archive, so it stopped writing to it. Check the drive and other computers, then lock the archive and open it again.",

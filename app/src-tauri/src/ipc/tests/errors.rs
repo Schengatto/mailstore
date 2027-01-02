@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-use mailstore_core::{CoreError, ImapFailure, InputField as CoreField, LockOwner};
+use mailstore_core::{CoreError, ImapFailure, InputField as CoreField, LockOwner, RecordFailure};
 use mailstore_providers::{OAuthClientKind, OAuthError};
 use mailstore_store::{ArchiveLock, DeviceId, StoreError, SystemWallClock};
 use mailstore_vault::VaultError;
@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::ipc::IpcError;
 use crate::ipc::error::{InputField, LockHolderView};
 
-const UNIT_ERRORS: [(IpcError, &str); 38] = [
+const UNIT_ERRORS: [(IpcError, &str); 40] = [
     (IpcError::VaultLocked, "VaultLocked"),
     (IpcError::CredentialRequired, "CredentialRequired"),
     (IpcError::InvalidAttachmentName, "InvalidAttachmentName"),
@@ -27,6 +27,14 @@ const UNIT_ERRORS: [(IpcError, &str); 38] = [
     (IpcError::ArchiveUnavailable, "ArchiveUnavailable"),
     (IpcError::ArchiveNotEmpty, "ArchiveNotEmpty"),
     (IpcError::ArchiveNotFound, "ArchiveNotFound"),
+    (
+        IpcError::EncryptionDowngradeBlocked,
+        "EncryptionDowngradeBlocked",
+    ),
+    (
+        IpcError::KnownArchivesUnavailable,
+        "KnownArchivesUnavailable",
+    ),
     (IpcError::ArchiveLockLost, "ArchiveLockLost"),
     (IpcError::ArchiveTooNew, "ArchiveTooNew"),
     (IpcError::ArchiveCorrupt, "ArchiveCorrupt"),
@@ -80,6 +88,8 @@ fn code_of(error: &IpcError) -> &'static str {
         IpcError::ArchiveUnavailable => "ArchiveUnavailable",
         IpcError::ArchiveNotEmpty => "ArchiveNotEmpty",
         IpcError::ArchiveNotFound => "ArchiveNotFound",
+        IpcError::EncryptionDowngradeBlocked => "EncryptionDowngradeBlocked",
+        IpcError::KnownArchivesUnavailable => "KnownArchivesUnavailable",
         IpcError::ArchiveInUse { .. } => "ArchiveInUse",
         IpcError::ArchiveLockLost => "ArchiveLockLost",
         IpcError::ArchiveTooNew => "ArchiveTooNew",
@@ -219,6 +229,18 @@ fn core_errors_map_to_ipc_codes() {
 }
 
 #[test]
+fn pinning_errors_map_to_ipc_codes() {
+    assert_maps(
+        CoreError::EncryptionDowngradeBlocked,
+        &IpcError::EncryptionDowngradeBlocked,
+    );
+    assert_maps(
+        CoreError::KnownArchivesUnavailable(RecordFailure::Corrupt),
+        &IpcError::KnownArchivesUnavailable,
+    );
+}
+
+#[test]
 fn message_errors_map_to_ipc_codes() {
     assert_maps(CoreError::MessageUnparsable, &IpcError::MessageUnparsable);
     assert_maps(CoreError::AttachmentNotFound, &IpcError::AttachmentNotFound);
@@ -346,6 +368,11 @@ fn vault_errors_map_to_ipc_codes() {
         (VaultError::BlobTooLarge, corrupt),
         (VaultError::RandomUnavailable, IpcError::VaultUnavailable),
         (VaultError::KeyDerivation, IpcError::VaultUnavailable),
+        (VaultError::EncryptionFailed, IpcError::VaultUnavailable),
+        (
+            VaultError::HeaderSerialization("x".into()),
+            IpcError::StorageFailed,
+        ),
     ];
 
     for (vault_error, expected) in cases {

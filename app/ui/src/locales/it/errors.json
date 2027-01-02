@@ -16,6 +16,8 @@
     "AttachmentTooLarge": "Questo allegato supera i 100 MB e non può essere aperto qui. Scaricalo dal tuo account di posta.",
     "ArchiveUnavailable": "La cartella dell'archivio non è raggiungibile. Controlla che l'unità sia collegata, poi riprova.",
     "ArchiveNotEmpty": "Questa cartella contiene già un archivio o una parte di esso. Scegli un'altra cartella oppure apri quell'archivio.",
+    "EncryptionDowngradeBlocked": "Questo archivio risulta cifrato su questo computer, ma ora la sua intestazione dice di no: MailStore non ha aperto nulla e non ha scritto nulla nell'archivio. La cartella potrebbe essere stata manomessa o sostituita. Ripristina un backup della cartella dell'archivio.",
+    "KnownArchivesUnavailable": "MailStore non è riuscito a leggere o aggiornare l'elenco degli archivi cifrati su questo computer, quindi non ha aperto né creato l'archivio. Controlla lo spazio libero e i permessi della cartella dati di MailStore. Se il file known-archives.json in quella cartella è danneggiato, chiudi MailStore ed eliminalo, poi riprova.",
     "ArchiveNotFound": "In questa cartella non è stato trovato un archivio completo. Scegli un'altra cartella o crea un nuovo archivio. Se ti aspettavi un archivio qui, potrebbe essere incompleto: ripristina un backup.",
     "ArchiveInUse": "Un'altra sessione di MailStore sta usando questo archivio, oppure non l'ha chiuso correttamente. Chiudilo dove è aperto; se non è aperto da nessuna parte, aspetta qualche minuto, riprova e prendine il controllo se MailStore te lo propone.",
     "ArchiveLockLost": "MailStore non ha più il controllo di questo archivio, quindi ha smesso di scriverci. Controlla l'unità e gli altri computer, poi blocca l'archivio e riaprilo.",

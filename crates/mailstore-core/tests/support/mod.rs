@@ -26,6 +26,7 @@ use secrecy::SecretString;
 
 pub mod archive;
 pub mod catalog_seed;
+pub mod pinning;
 
 pub const USERNAME: &str = "archiver";
 pub const PASSWORD: &str = "secret";

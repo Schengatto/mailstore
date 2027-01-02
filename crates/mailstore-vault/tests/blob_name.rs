@@ -2,7 +2,7 @@ use mailstore_vault::{ArchiveId, BlobName, Dek, derive_subkeys};
 use sha2::{Digest, Sha256};
 
 fn known_dek() -> Dek {
-    Dek::from_bytes(core::array::from_fn(|index| index as u8))
+    Dek::from_bytes(&core::array::from_fn(|index| index as u8))
 }
 
 fn known_archive_id() -> ArchiveId {

@@ -20,7 +20,7 @@ fn noise(len: usize, seed: u64) -> Vec<u8> {
 
 #[test]
 fn hundred_megabyte_message_round_trips() {
-    let dek = Dek::from_bytes(core::array::from_fn(|index| index as u8));
+    let dek = Dek::from_bytes(&core::array::from_fn(|index| index as u8));
     let archive_id = ArchiveId::from_bytes(core::array::from_fn(|index| 0xa0 + index as u8));
     let subkeys = derive_subkeys(&dek, &archive_id).unwrap();
 

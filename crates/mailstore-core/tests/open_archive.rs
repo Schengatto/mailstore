@@ -12,7 +12,7 @@ use mailstore_store::{CATALOG_FILE, StoreError, VAULT_FILE};
 use mailstore_vault::{RecoveryCode, VaultError, VaultMode};
 use secrecy::{ExposeSecret, SecretString};
 use support::TEST_PARAMS;
-use support::archive::{create_archive, fake_clock_session, test_owner};
+use support::archive::{create_archive, fake_clock_session, scratch_known_archives, test_owner};
 use tempfile::TempDir;
 
 const LOCK_FILE: &str = ".lock";
@@ -37,6 +37,7 @@ fn open_from(
         owner: test_owner(),
         credential,
         takeover: None,
+        known_archives: &scratch_known_archives(),
     })
 }
 
@@ -85,7 +86,12 @@ fn create_on_an_existing_archive_is_refused() {
     let root = TempDir::new().unwrap();
     drop(create_archive(root.path(), Protection::Plaintext));
 
-    let result = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
+    let result = PreparedArchive::create(
+        root.path(),
+        test_owner(),
+        Protection::Plaintext,
+        &scratch_known_archives(),
+    );
 
     assert!(matches!(
         result.map(|_| ()),
@@ -264,13 +270,26 @@ fn catalog_side_entry_blocks_creation_and_allows_a_retry_once_removed() {
     let blocker = root.path().join(format!("{CATALOG_FILE}-journal"));
     std::fs::create_dir(&blocker).unwrap();
 
-    let failed = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
+    let failed = PreparedArchive::create(
+        root.path(),
+        test_owner(),
+        Protection::Plaintext,
+        &scratch_known_archives(),
+    );
 
     assert!(matches!(failed, Err(CoreError::ArchiveNotEmpty)));
     assert!(!root.path().join(VAULT_FILE).exists());
     assert!(!lock_file_exists(root.path()));
     std::fs::remove_dir(&blocker).unwrap();
-    assert!(PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext).is_ok());
+    assert!(
+        PreparedArchive::create(
+            root.path(),
+            test_owner(),
+            Protection::Plaintext,
+            &scratch_known_archives(),
+        )
+        .is_ok()
+    );
 }
 
 #[test]
@@ -280,7 +299,12 @@ fn pre_existing_catalog_side_files_are_left_in_place() {
         let side_file = root.path().join(format!("{CATALOG_FILE}{suffix}"));
         std::fs::write(&side_file, b"foreign").unwrap();
 
-        let failed = PreparedArchive::create(root.path(), test_owner(), Protection::Plaintext);
+        let failed = PreparedArchive::create(
+            root.path(),
+            test_owner(),
+            Protection::Plaintext,
+            &scratch_known_archives(),
+        );
 
         assert!(matches!(failed, Err(CoreError::ArchiveNotEmpty)));
         assert_eq!(std::fs::read(&side_file).unwrap(), b"foreign");

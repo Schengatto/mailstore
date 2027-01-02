@@ -10,7 +10,9 @@ use mailstore_core::{
 use mailstore_vault::{RecoveryCode, VaultError};
 use secrecy::SecretString;
 use support::TEST_PARAMS;
-use support::archive::{FakeClock, create_archive, fake_clock_session, test_owner};
+use support::archive::{
+    FakeClock, create_archive, fake_clock_session, scratch_known_archives, test_owner,
+};
 use tempfile::TempDir;
 
 #[cfg(test)]
@@ -30,6 +32,7 @@ fn open_with(root: &Path, credential: OpenCredential<'_>) -> Result<PreparedArch
         owner: test_owner(),
         credential,
         takeover: None,
+        known_archives: &scratch_known_archives(),
     })
 }
 

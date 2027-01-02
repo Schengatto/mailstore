@@ -18,6 +18,10 @@ pub enum VaultError {
     RandomUnavailable,
     #[error("key derivation failed")]
     KeyDerivation,
+    #[error("authenticated encryption failed")]
+    EncryptionFailed,
+    #[error("vault header could not be serialized: {0}")]
+    HeaderSerialization(String),
     #[error("blob is corrupted or belongs to another archive")]
     BlobCorrupted,
     #[error("blob is truncated")]

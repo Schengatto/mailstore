@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use mailstore_core::{CoreError, DeviceId, LockOwner, RemoteServices};
+use mailstore_core::{CoreError, DeviceId, KnownArchives, LockOwner, RemoteServices};
 use mailstore_providers::{CatalogError, ProviderCatalog};
 use mailstore_store::StoreError;
 use tauri::{App, Manager, Runtime};
@@ -32,12 +32,12 @@ pub struct AppState {
     pub owner: LockOwner,
     pub remote: Arc<RemoteServices>,
     pub platform: SharedPlatform,
+    pub known_archives: Arc<KnownArchives>,
 }
 
 impl AppState {
     pub fn install<R: Runtime>(self, manager: &impl Manager<R>) {
         manager.manage(Arc::clone(&self.providers));
-        manager.manage(self.owner);
         manager.manage(self);
     }
 }
@@ -50,6 +50,7 @@ pub fn app_state_in(directory: &Path) -> Result<AppState, StateError> {
         owner: LockOwner::current(device_id),
         remote: Arc::new(RemoteServices::production()?),
         platform: platform_in(directory),
+        known_archives: Arc::new(KnownArchives::in_directory(directory)),
     })
 }
 

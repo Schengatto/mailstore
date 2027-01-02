@@ -14,6 +14,7 @@ use secrecy::SecretString;
 use super::PreparedArchive;
 use crate::error::CoreError;
 use crate::input::resolve_archive_root;
+use crate::known_archives::KnownArchives;
 use crate::unlocked_vault::UnlockedVault;
 
 pub enum Protection<'a> {
@@ -28,15 +29,21 @@ impl PreparedArchive {
         root: &Path,
         owner: LockOwner,
         protection: Protection<'_>,
+        known_archives: &KnownArchives,
     ) -> Result<(Self, Option<RecoveryCode>), CoreError> {
         let root = &resolve_archive_root(root)?;
         require_no_archive_entries(root)?;
         let lock = ArchiveLock::acquire(root, owner, SystemWallClock)?;
         let (header, vault, recovery_code) = build_vault(protection)?;
+        known_archives.require_creatable(root, &header)?;
         write_new_vault_header(root, &header)?;
         if let Err(error) = Catalog::create(root, vault.catalog_key()) {
             discard_partial_archive(root, &error);
             return Err(error.into());
+        }
+        if let Err(error) = known_archives.record_created(root, &header) {
+            discard_partial_archive(root, &StoreError::CatalogMissing);
+            return Err(error);
         }
         Ok((Self::assemble(root, header, vault, lock)?, recovery_code))
     }

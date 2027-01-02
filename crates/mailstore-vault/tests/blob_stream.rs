@@ -27,7 +27,7 @@ mod support {
     }
 
     fn known_dek() -> Dek {
-        Dek::from_bytes(core::array::from_fn(|index| index as u8))
+        Dek::from_bytes(&core::array::from_fn(|index| index as u8))
     }
 
     pub fn known_archive_id() -> ArchiveId {
@@ -251,7 +251,7 @@ fn unknown_version_is_rejected() {
 #[test]
 fn wrong_key_is_rejected() {
     let file = seal(b"hello");
-    let other = derive_subkeys(&Dek::from_bytes([7; 32]), &known_archive_id()).unwrap();
+    let other = derive_subkeys(&Dek::from_bytes(&[7; 32]), &known_archive_id()).unwrap();
     let err = open_with(&file, &other, &known_archive_id()).unwrap_err();
     assert!(matches!(vault_error(&err), VaultError::BlobCorrupted));
 }

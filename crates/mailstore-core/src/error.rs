@@ -1,5 +1,6 @@
 use crate::imap_failure::ImapFailure;
 use crate::input::InputField;
+use crate::known_archives::RecordFailure;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
@@ -15,6 +16,10 @@ pub enum CoreError {
     InvalidInput(InputField),
     #[error("the archive folder already contains archive data")]
     ArchiveNotEmpty,
+    #[error("the archive was encrypted when it was last opened on this computer")]
+    EncryptionDowngradeBlocked,
+    #[error("the record of known encrypted archives is unusable: {0}")]
+    KnownArchivesUnavailable(#[from] RecordFailure),
     #[error("unknown provider")]
     UnknownProvider,
     #[error("account not found")]

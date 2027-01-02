@@ -10,7 +10,7 @@ mod support {
     use super::*;
 
     pub fn subkeys_and_archive_id() -> (Subkeys, ArchiveId) {
-        let dek = Dek::from_bytes([5; 32]);
+        let dek = Dek::from_bytes(&[5; 32]);
         let archive_id = ArchiveId::from_bytes([5; 16]);
         let subkeys = derive_subkeys(&dek, &archive_id).unwrap();
         (subkeys, archive_id)

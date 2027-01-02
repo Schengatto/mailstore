@@ -2,7 +2,7 @@ use mailstore_vault::{ArchiveId, Dek, VaultError, derive_subkeys};
 use secrecy::{ExposeSecret, SecretBox};
 
 fn known_dek() -> Dek {
-    Dek::from_bytes(core::array::from_fn(|index| index as u8))
+    Dek::from_bytes(&core::array::from_fn(|index| index as u8))
 }
 
 fn known_archive_id() -> ArchiveId {

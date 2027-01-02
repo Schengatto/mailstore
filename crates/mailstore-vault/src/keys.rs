@@ -4,7 +4,8 @@ use sha2::Sha256;
 
 use crate::archive_id::ArchiveId;
 use crate::error::VaultError;
-use crate::random::random_bytes;
+use crate::random::fill_random;
+use crate::secret_bytes::init_secret_bytes;
 
 const DB_KEY_INFO: &[u8] = b"mailstore/v1/db-key";
 const BLOB_KEY_INFO: &[u8] = b"mailstore/v1/blob-key";
@@ -15,11 +16,19 @@ pub struct Dek(SecretBox<[u8; 32]>);
 
 impl Dek {
     pub fn generate() -> Result<Self, VaultError> {
-        random_bytes().map(Self::from_bytes)
+        Self::init_with(|key| fill_random(key))
     }
 
-    pub fn from_bytes(bytes: [u8; 32]) -> Self {
-        Self(SecretBox::new(Box::new(bytes)))
+    pub fn from_bytes(bytes: &[u8; 32]) -> Self {
+        Self(SecretBox::init_with_mut(|key: &mut [u8; 32]| {
+            key.copy_from_slice(bytes)
+        }))
+    }
+
+    pub(crate) fn init_with(
+        fill: impl FnOnce(&mut [u8; 32]) -> Result<(), VaultError>,
+    ) -> Result<Self, VaultError> {
+        init_secret_bytes(fill).map(Self)
     }
 
     pub(crate) fn expose(&self) -> &[u8; 32] {
@@ -61,8 +70,8 @@ pub(crate) fn expand_subkey(
     hkdf: &Hkdf<Sha256>,
     info: &[u8],
 ) -> Result<SecretBox<[u8; 32]>, VaultError> {
-    let mut key = Box::new([0u8; 32]);
-    hkdf.expand(info, key.as_mut_slice())
-        .map_err(|_| VaultError::KeyDerivation)?;
-    Ok(SecretBox::new(key))
+    init_secret_bytes(|key| {
+        hkdf.expand(info, key.as_mut_slice())
+            .map_err(|_| VaultError::KeyDerivation)
+    })
 }

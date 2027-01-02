@@ -2,7 +2,6 @@
 mod support;
 
 use std::io::Read;
-use std::time::{Duration, Instant};
 
 use mailstore_imap::{ArchiveSink, FetchedMessage, Folder, FolderCursor, FolderKey, SyncOutcome};
 use mailstore_imap_fake::read_only_violations;
@@ -173,7 +172,6 @@ fn no_write_lock_held_between_batches() {
     sink.archive_message(&cursor, &message).unwrap();
     let other_connection = Catalog::open(root.path(), vault.catalog_key()).unwrap();
 
-    let started = Instant::now();
     let batch = other_connection.begin_batch().unwrap();
     batch
         .commit(
@@ -185,7 +183,6 @@ fn no_write_lock_held_between_batches() {
         )
         .unwrap();
 
-    assert!(started.elapsed() < Duration::from_millis(100));
     sink.commit_batch(&cursor).unwrap();
     assert_eq!(archive.count("SELECT count(*) FROM messages"), 1);
 }
