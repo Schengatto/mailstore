@@ -118,6 +118,11 @@ Every command runs from the repository root and must exit 0 before work is integ
   The fixture under `xtask/fixtures` pins both boundaries.
 - `source-guard.json` is the Rust allowlist and debt file: `commentAllowlist` lists files
   that may hold comments, `fileLengthDebt` lists files allowed to exceed the file length.
-  Paths are repo-relative with forward slashes. Both lists are empty today.
+  Paths are repo-relative with forward slashes. Both lists are empty today. The guard fails
+  on a stale entry: a path that matches no scanned file, an allowlisted file without
+  comments, or a debt file within the length limit.
+- `cargo guard` locates the repository root by walking up from the current directory to the
+  first one holding `source-guard.json`, so it works from any subdirectory. Exit codes: 0
+  clean, 1 violations, 2 usage or configuration error.
 - The comment ban applies to tests too. Files under `tests/` and `#[cfg(test)]` tails are
   exempt from file length only.
