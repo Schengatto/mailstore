@@ -56,6 +56,10 @@ describe('clean-code ESLint config', () => {
     expect(await lintRuleIds(statements(181).join('\n'))).toContain('max-lines')
   })
 
+  it('accepts a file with exactly 180 code lines', async () => {
+    expect(await lintRuleIds(statements(180).join('\n'))).not.toContain('max-lines')
+  })
+
   it('does not count blank lines toward the file limit', async () => {
     expect(await lintRuleIds(statements(180).join('\n\n'))).not.toContain('max-lines')
   })
@@ -159,22 +163,44 @@ describe('clean-code ESLint config', () => {
     expect(await lintRuleIds(code)).not.toContain('no-restricted-syntax')
   })
 
-  it('exempts test files from thresholds but not from the comment ban', async () => {
-    const code = [...statements(181), '// x'].join('\n')
-    expect(await lintRuleIds(code, 'src/Fixture.test.tsx')).toEqual(['clean-code/no-comments'])
+  it('exempts test files from every threshold but not from the comment ban', async () => {
+    const code = [
+      ...statements(181),
+      functionWithBodyLines(40),
+      functionWithIfs(10),
+      nestedIfs(4),
+      'export const add = (a: number, b: number, c: number, d: number, e: number) => a',
+      '// x',
+    ].join('\n')
+    const thresholdRules = [
+      'max-lines',
+      'max-lines-per-function',
+      'complexity',
+      'max-depth',
+      'max-params',
+    ]
+    const productionRuleIds = await lintRuleIds(code)
+    for (const rule of thresholdRules) {
+      expect(productionRuleIds).toContain(rule)
+    }
+    const testRuleIds = await lintRuleIds(code, 'src/Fixture.test.tsx')
+    expect(testRuleIds.filter((ruleId) => thresholdRules.includes(ruleId))).toEqual([])
+    expect(testRuleIds).toContain('clean-code/no-comments')
   })
 
-  it('exempts debt files from thresholds', async () => {
+  it('exempts debt files from thresholds but still reports other files', async () => {
     const settings = { ...defaultSettings, debt: ['src/Legacy.tsx'] }
-    const ruleIds = await lintRuleIds(statements(181).join('\n'), 'src/Legacy.tsx', settings)
-    expect(ruleIds).not.toContain('max-lines')
+    const code = statements(181).join('\n')
+    expect(await lintRuleIds(code, 'src/Legacy.tsx', settings)).not.toContain('max-lines')
+    expect(await lintRuleIds(code, 'src/Other.tsx', settings)).toContain('max-lines')
   })
 
-  it('exempts allowlisted files from the comment ban', async () => {
+  it('exempts allowlisted files from the comment ban but still reports other files', async () => {
     const settings = { ...defaultSettings, commentAllowlist: ['src/Crypto.tsx'] }
     const code = '// secret\nexport const value = 1'
     expect(await lintRuleIds(code, 'src/Crypto.tsx', settings)).not.toContain(
       'clean-code/no-comments',
     )
+    expect(await lintRuleIds(code, 'src/Other.tsx', settings)).toContain('clean-code/no-comments')
   })
 })
